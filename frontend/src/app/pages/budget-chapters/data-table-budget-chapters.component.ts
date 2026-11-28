@@ -47,7 +47,7 @@ export class DataTableBudgetChaptersComponent extends AbstractDataTableComponent
     {field: 'description', header: 'Descrizione'},
     {field: 'utility_types', header: 'Tipi utenza'},
     {field: 'adjusted_budget', header: `Assestato ${new Date().getFullYear()}`},
-    {field: 'available', header: `Disponibile ${new Date().getFullYear()}`},
+    {field: 'available', header: `Da impegnare ${new Date().getFullYear()}`},
   ];
 
   private budget = inject(ChapterBudgetService);

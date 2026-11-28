@@ -109,6 +109,11 @@ services:
       # in environment.ts (porta 3000) non segue DOCKER_API_PORT se cambiato
       # per conflitti locali con altri progetti.
       - API_URL=http://localhost:${DOCKER_API_PORT:-3000}/api/v1
+      # Store di pnpm nel volume dei node_modules, non nella cartella montata
+      # da Windows: lì SQLite non apre l'indice dello store («unable to open
+      # database file») e `pnpm exec` all'avvio va in crash-loop.
+      - npm_config_store_dir=/app/node_modules/.pnpm-store
+      - pnpm_config_store_dir=/app/node_modules/.pnpm-store
     ports: !override
       - '${DOCKER_FRONTEND_PORT:-4300}:4300'
     volumes:

@@ -533,3 +533,6 @@ html.theme-dark .only-dark { display: revert !important; }
 }
 
 // Popup del pin complesso in mappa (CSS di Leaflet caricato dopo: prefisso html).
+
+// Intestazione con una definizione nel tooltip (sottolineato a puntini).
+.tip { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }

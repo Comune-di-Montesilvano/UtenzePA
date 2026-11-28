@@ -28,6 +28,32 @@ import {ConsipAgreementService} from './consip-agreement.service';
 // Il calcolo è del backend (GET /consip-agreement/:id/forecast); qui si
 // mostra, si ricalcola, si imposta il costo unitario a mano e si esporta in
 // Excel. La scheda carica il dato (le serve per il badge) e lo passa qui.
+// Definizioni delle colonne: tooltip nel tab e foglio «Legenda» dell'Excel.
+// «Fatture» qui sono le fatture delle utenze del capitolo, su qualunque
+// capitolo pagate: non il fatturato del capitolo della scheda (tab Esercizi).
+export const FORECAST_HINTS = {
+  budget: 'Stanziamento assestato del capitolo, altrimenti iniziale',
+  billed:
+    'Fatture dell’anno delle utenze che oggi sono sul capitolo, su qualunque capitolo la ragioneria le abbia pagate. Non è il fatturato del capitolo: quello è nella scheda del capitolo, tab Esercizi',
+  expected: 'Stima dei giorni dell’anno non ancora coperti da fatture, fino al 31 dicembre',
+  spend: 'Fatture dell’anno delle utenze del capitolo (su qualunque capitolo pagate) più la stima dei giorni non ancora fatturati',
+  need: 'Stima della spesa dell’anno intero delle utenze del capitolo, come se la fornitura continuasse anche dopo la scadenza degli ordini',
+  difference: 'Serve meno stanziato: + quanto aggiungere, − quanto avanza',
+} as const;
+
+export function forecastLegend(y: number): XlsxCell[][] {
+  return [
+    ['Colonna', 'Significato'],
+    [`Stanziato ${y - 1} / ${y}`, FORECAST_HINTS.budget],
+    [`Fatture ${y - 1} delle utenze (qualunque capitolo)`, FORECAST_HINTS.billed],
+    [`Stima non fatturato ${y - 1}`, FORECAST_HINTS.expected],
+    [`Spesa utenze ${y - 1}`, FORECAST_HINTS.spend],
+    [`Serve nel ${y}`, FORECAST_HINTS.need],
+    ['Differenza', FORECAST_HINTS.difference],
+    ['Utenze del capitolo', 'Utenze attive con questo capitolo, ognuna contata una sola volta (nel capitolo su cui si trova oggi)'],
+  ];
+}
+
 @Component({
   selector: 'app-agreement-forecast-tab',
   standalone: true,
@@ -137,11 +163,11 @@ import {ConsipAgreementService} from './consip-agreement.service';
             <thead>
               <tr>
                 <th>Capitolo</th>
-                <th class="num" matTooltip="Assestato, altrimenti iniziale">Stanziato {{ plan.year - 1 }}</th>
-                <th class="num" matTooltip="Fatture arrivate più la stima dei giorni non ancora fatturati">Spesa {{ plan.year - 1 }}</th>
-                <th class="num" matTooltip="Assestato, altrimenti iniziale">Stanziato {{ plan.year }}</th>
-                <th class="num" matTooltip="Stima dell'anno intero">Serve nel {{ plan.year }}</th>
-                <th class="num" matTooltip="Serve meno stanziato: + da aggiungere, − avanza">Differenza</th>
+                <th class="num"><span class="tip" [matTooltip]="hints.budget">Stanziato {{ plan.year - 1 }}</span></th>
+                <th class="num"><span class="tip" [matTooltip]="hints.spend">Spesa utenze {{ plan.year - 1 }}</span></th>
+                <th class="num"><span class="tip" [matTooltip]="hints.budget">Stanziato {{ plan.year }}</span></th>
+                <th class="num"><span class="tip" [matTooltip]="hints.need">Serve nel {{ plan.year }}</span></th>
+                <th class="num"><span class="tip" [matTooltip]="hints.difference">Differenza</span></th>
               </tr>
             </thead>
             <tbody>
@@ -187,7 +213,7 @@ import {ConsipAgreementService} from './consip-agreement.service';
                   <tr class="fc-detail">
                     <td colspan="6">
                       <div class="fc-facts">
-                        <span>Spesa {{ plan.year - 1 }}: fatture arrivate <strong>{{ eur(r.base_billed) }}</strong></span>
+                        <span><span class="tip" [matTooltip]="hints.billed">Spesa utenze {{ plan.year - 1 }}: fatture arrivate (su qualunque capitolo)</span> <strong>{{ eur(r.base_billed) }}</strong></span>
                         <span>stima del non ancora fatturato <strong>{{ eur(r.base_expected) }}</strong></span>
                         <span>Utenze del capitolo <strong>{{ r.utilities }}</strong></span>
                         @if (r.agreements.length) {
@@ -212,8 +238,10 @@ import {ConsipAgreementService} from './consip-agreement.service';
                         <table class="sheet-table fc-inner">
                           <thead>
                             <tr>
-                              <th>Codice</th><th class="num">Fatture {{ plan.year - 1 }}</th><th class="num">Stima {{ plan.year - 1 }}</th>
-                              <th class="num">Serve nel {{ plan.year }}</th><th>Origine della stima</th><th></th>
+                              <th>Codice</th>
+                              <th class="num"><span class="tip" [matTooltip]="hints.billed">Fatture {{ plan.year - 1 }}</span></th>
+                              <th class="num"><span class="tip" [matTooltip]="hints.expected">Stima non fatturato {{ plan.year - 1 }}</span></th>
+                              <th class="num"><span class="tip" [matTooltip]="hints.need">Serve nel {{ plan.year }}</span></th><th>Origine della stima</th><th></th>
                             </tr>
                           </thead>
                           <tbody>
@@ -395,6 +423,7 @@ export class AgreementForecastTabComponent implements OnChanges {
 
   readonly sourceLabel = SOURCE_LABEL;
   readonly eur = formatEuro;
+  readonly hints = FORECAST_HINTS;
 
   busy = false;
   // Esercizi per cui si può fare la richiesta: in corso e successivo (di
@@ -573,8 +602,8 @@ export class AgreementForecastTabComponent implements OnChanges {
     const y = plan.year;
     const c = (v: number | null): XlsxCell => (v === null ? null : Math.round(v * 100) / 100);
     const request: XlsxCell[][] = [
-      ['Capitolo', 'Utenze del capitolo', `Stanziato ${y - 1}`, `Fatture ${y - 1}`, `Stima non fatturato ${y - 1}`,
-        `Spesa ${y - 1}`, `Stanziato ${y}`, `Serve nel ${y}`, 'Differenza (+ da aggiungere, − avanza)',
+      ['Capitolo', 'Utenze del capitolo', `Stanziato ${y - 1}`, `Fatture ${y - 1} delle utenze (qualunque capitolo)`,
+        `Stima non fatturato ${y - 1}`, `Spesa utenze ${y - 1}`, `Stanziato ${y}`, `Serve nel ${y}`, 'Differenza (+ da aggiungere, − avanza)',
         `Di cui questa convenzione ${y}`, 'Altre convenzioni', 'Stima incerta', 'Utenze attive fuori convenzione'],
       ...plan.rows.map(r => [
         this.chapterLabel(r.chapter_id), r.utilities, c(r.base_budget), c(r.base_billed), c(r.base_expected), c(r.base_total),
@@ -595,7 +624,8 @@ export class AgreementForecastTabComponent implements OnChanges {
       ...[...this.excluded].map(id => [`Avanzo non usato: ${this.chapterLabel(id)}`, null, null]),
     ];
     const utilities: XlsxCell[][] = [
-      ['Capitolo', 'Codice', `Fatture ${y - 1}`, `Stima non fatturato ${y - 1}`, `Serve nel ${y}`, 'Origine della stima'],
+      ['Capitolo', 'Codice', `Fatture ${y - 1} (qualunque capitolo)`, `Stima non fatturato ${y - 1}`, `Serve nel ${y}`,
+        'Origine della stima'],
       ...plan.rows.flatMap(r => requestUtilities(f.utilities, r.chapter_id, y).map(u => [
         this.chapterLabel(r.chapter_id), u.utility_code ?? `id ${u.id}`, c(u.base_billed), c(u.base_expected), c(u.need),
         SOURCE_LABEL[u.source],
@@ -605,6 +635,7 @@ export class AgreementForecastTabComponent implements OnChanges {
       {name: `Richiesta ${y}`, rows: request, widths: [60, 12, 16, 16, 16, 16, 16, 16, 20, 18, 40, 10, 14]},
       {name: 'Spostamenti', rows: moves, widths: [60, 60, 16]},
       {name: 'Utenze', rows: utilities, widths: [60, 20, 16, 16, 16, 24]},
+      {name: 'Legenda', rows: forecastLegend(y), widths: [40, 120]},
     ]);
   }
 }
