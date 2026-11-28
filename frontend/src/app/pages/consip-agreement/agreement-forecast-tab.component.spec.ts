@@ -2,7 +2,7 @@ import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {of} from 'rxjs';
 import {EntityNavigatorService} from '../../core/services/entity-navigator.service';
 import {ToastService} from '../../core/services/toast.service';
-import {AgreementForecastTabComponent} from './agreement-forecast-tab.component';
+import {AgreementForecastTabComponent, forecastLegend} from './agreement-forecast-tab.component';
 import type {AgreementForecast, ForecastPrice} from './agreement-forecast.model';
 import {ConsipAgreementService} from './consip-agreement.service';
 
@@ -141,5 +141,13 @@ describe('AgreementForecastTabComponent', () => {
     row.dispatchEvent(new KeyboardEvent('keydown', {key: ' '}));
     fixture.detectChanges();
     expect(row.getAttribute('aria-expanded')).toBe('true');
+  });
+});
+
+describe('forecastLegend', () => {
+  it('spiega che le fatture sono delle utenze, su qualunque capitolo pagate', () => {
+    const legend = new Map(forecastLegend(2027).map(([col, text]) => [col, String(text)]));
+    expect(legend.get('Fatture 2026 delle utenze (qualunque capitolo)')).toContain('Non è il fatturato del capitolo');
+    expect(legend.get('Spesa utenze 2026')).toContain('su qualunque capitolo pagate');
   });
 });
