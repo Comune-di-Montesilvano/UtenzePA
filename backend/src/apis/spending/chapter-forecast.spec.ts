@@ -5,11 +5,13 @@ import { SupplyEventType } from '@apis/utility-supply/enum/supply-event-type.enu
 import type { SupplyEventLike } from '@apis/utility-supply/supply-state';
 import type { StatsLine } from './chapter-utility-stats';
 import {
+  aggregate,
   alertOf,
   billsYear,
   chapterType,
   currentYearPlan,
   withEmptyChapters,
+  withFees,
   type FcUtility,
   isBillsUtility,
   nextYearPlan,
@@ -468,6 +470,10 @@ describe('withEmptyChapters', () => {
         billed: 10,
         expected: 5,
         coverage: 1,
+        reliable: 15,
+        fee_billed: 0,
+        fee_expected: 0,
+        has_fee: false,
         tab: 'LIGHT' as const,
       },
     ];
@@ -487,6 +493,10 @@ describe('withEmptyChapters', () => {
       billed: 0,
       expected: 0,
       coverage: 0,
+      reliable: 0,
+      fee_billed: 0,
+      fee_expected: 0,
+      has_fee: false,
       tab: 'LIGHT',
     });
     expect(out).toContainEqual({
@@ -496,6 +506,10 @@ describe('withEmptyChapters', () => {
       billed: 0,
       expected: 0,
       coverage: 0,
+      reliable: 0,
+      fee_billed: 0,
+      fee_expected: 0,
+      has_fee: false,
       tab: 'LIGHT',
     });
     expect(out).toContainEqual({
@@ -505,8 +519,95 @@ describe('withEmptyChapters', () => {
       billed: 0,
       expected: 0,
       coverage: 0,
+      reliable: 0,
+      fee_billed: 0,
+      fee_expected: 0,
+      has_fee: false,
       tab: 'LIGHT',
     });
     expect(out).toHaveLength(4);
+  });
+});
+
+describe('aggregate', () => {
+  it('copertura sull’importo: quota da dati affidabili', () => {
+    const [row] = aggregate([
+      {
+        chapter_id: 1,
+        years: [
+          {
+            year: 2026,
+            billed: 60,
+            expected: 40,
+            days: 365,
+            reliable: 60,
+            source: 'spend',
+            unit_price: null,
+          },
+        ],
+      },
+    ]);
+    expect(row.coverage).toBeCloseTo(0.6, 4);
+    expect(row.has_fee).toBe(false);
+  });
+});
+
+describe('withFees', () => {
+  const fee = {
+    billed: 11000,
+    annual: 12000,
+    manual: false,
+    ended: false,
+    expected: 1000,
+    next: 16200,
+    has_fee: true,
+    increase_pct: 35,
+  };
+  const zero = (chapter_id: number, year: number) => ({
+    chapter_id,
+    year,
+    utilities: 0,
+    billed: 0,
+    expected: 0,
+    coverage: 0,
+    reliable: 0,
+    fee_billed: 0,
+    fee_expected: 0,
+    has_fee: false,
+    tab: 'LIGHT' as const,
+  });
+
+  it('somma il canone: anno in corso fatturato e previsto, anno dopo il canone con aumento', () => {
+    const rows = [
+      { ...zero(1, 2026), utilities: 3, billed: 100, expected: 50, reliable: 150, coverage: 1 },
+      zero(1, 2027),
+    ];
+    const [cur, next] = withFees(rows, new Map([[1, fee]]), 2026);
+    expect(cur).toMatchObject({
+      billed: 11100,
+      expected: 1050,
+      fee_billed: 11000,
+      fee_expected: 1000,
+      has_fee: true,
+      coverage: 1,
+    });
+    expect(next).toMatchObject({ expected: 16200, fee_expected: 16200, has_fee: true });
+  });
+
+  it('capitolo solo canone: copertura piena', () => {
+    const [cur] = withFees([zero(2, 2026)], new Map([[2, fee]]), 2026);
+    expect(cur.coverage).toBe(1);
+  });
+
+  it('canone finito senza importi: copertura piena, has_fee resta', () => {
+    const ended = { ...fee, billed: 0, expected: 0, next: 0, ended: true, has_fee: true };
+    const [cur] = withFees([zero(2, 2026)], new Map([[2, ended]]), 2026);
+    expect(cur.has_fee).toBe(true);
+    expect(cur.coverage).toBe(1);
+  });
+
+  it('capitoli senza canone invariati', () => {
+    const row = { ...zero(3, 2026), billed: 10, reliable: 10, coverage: 1 };
+    expect(withFees([row], new Map([[1, fee]]), 2026)).toEqual([row]);
   });
 });

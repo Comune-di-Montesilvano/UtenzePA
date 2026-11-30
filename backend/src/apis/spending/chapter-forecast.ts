@@ -19,6 +19,7 @@ import {
   SHORTFALL_MIN_RATIO,
 } from './consumption-price';
 import type { StatsLine } from './chapter-utility-stats';
+import type { ChapterFee } from './chapter-fee';
 import { lineFiscalYear } from './line-year';
 
 // Fabbisogno per tipo di utenza (roadmap voce 24, rilascio b). Funzioni pure,
@@ -363,14 +364,39 @@ export interface FcChapterYear {
   chapter_id: number | null;
   year: number;
   utilities: number;
+  // Consumi + canoni.
   billed: number;
   expected: number;
+  // Quota dell'importo (fatturato + previsto) da dati affidabili.
   coverage: number;
+  // Importo da dati affidabili.
+  reliable: number;
+  // Parte canoni (già dentro billed/expected).
+  fee_billed: number;
+  fee_expected: number;
+  has_fee: boolean;
 }
 
+const coverageOf = (reliable: number, amount: number, hasFee: boolean): number =>
+  amount > 0 ? Math.min(1, Math.round((reliable / amount) * 10000) / 10000) : hasFee ? 1 : 0;
+
+const emptyYear = (chapter_id: number | null, year: number): FcChapterYear => ({
+  chapter_id,
+  year,
+  utilities: 0,
+  billed: 0,
+  expected: 0,
+  coverage: 0,
+  reliable: 0,
+  fee_billed: 0,
+  fee_expected: 0,
+  has_fee: false,
+});
+
 // Ogni capitolo del tab ha una riga per anno, anche senza utenze (es. un
-// capitolo con natura e stanziamento ma utenze non ancora ricavate): la cache
-// letta dalle segnalazioni vede gli stessi capitoli della pagina.
+// capitolo con natura e stanziamento ma utenze non ancora ricavate, o pagato
+// solo a canone): la cache letta dalle segnalazioni vede gli stessi capitoli
+// della pagina.
 export function withEmptyChapters<T extends string, R extends FcChapterYear & { tab: T }>(
   rows: R[],
   tabOfChapter: Map<number, T>,
@@ -381,47 +407,70 @@ export function withEmptyChapters<T extends string, R extends FcChapterYear & { 
   for (const [id, tab] of tabOfChapter) {
     for (const year of years) {
       if (seen.has(`${id}|${year}`)) continue;
-      out.push({ chapter_id: id, year, utilities: 0, billed: 0, expected: 0, coverage: 0, tab });
+      out.push({ ...emptyYear(id, year), tab });
     }
   }
   return out;
 }
 
+// Somma i canoni alle righe dei capitoli: anno in corso fatturato e ancora da
+// fatturare, anno dopo il canone con l'aumento. I canoni sono dati affidabili.
+export function withFees<R extends FcChapterYear>(
+  rows: R[],
+  fees: Map<number, ChapterFee>,
+  year: number,
+): R[] {
+  return rows.map((r) => {
+    const fee = r.chapter_id === null ? undefined : fees.get(r.chapter_id);
+    if (!fee?.has_fee || (r.year !== year && r.year !== year + 1)) return r;
+    const feeBilled = r.year === year ? fee.billed : 0;
+    const feeExpected = r.year === year ? fee.expected : fee.next;
+    const billed = round2(r.billed + feeBilled);
+    const expected = round2(r.expected + feeExpected);
+    const reliable = round2(r.reliable + feeBilled + feeExpected);
+    return {
+      ...r,
+      billed,
+      expected,
+      reliable,
+      fee_billed: feeBilled,
+      fee_expected: feeExpected,
+      has_fee: true,
+      coverage: coverageOf(reliable, billed + expected, true),
+    };
+  });
+}
+
 export function aggregate(
   rows: { chapter_id: number | null; years: FcUtilityYear[] }[],
 ): FcChapterYear[] {
-  const map = new Map<string, FcChapterYear & { days: number; good: number }>();
+  const map = new Map<string, FcChapterYear>();
   for (const r of rows) {
     for (const y of r.years) {
       const key = `${r.chapter_id ?? ''}|${y.year}`;
       let b = map.get(key);
       if (!b) {
-        b = {
-          chapter_id: r.chapter_id,
-          year: y.year,
-          utilities: 0,
-          billed: 0,
-          expected: 0,
-          coverage: 0,
-          days: 0,
-          good: 0,
-        };
+        b = emptyYear(r.chapter_id, y.year);
         map.set(key, b);
       }
       b.utilities++;
       b.billed += y.billed;
       b.expected += y.expected;
-      // Copertura sull'importo: quota da dati affidabili.
-      b.days += y.billed + y.expected;
-      b.good += y.reliable;
+      b.reliable += y.reliable;
     }
   }
-  return [...map.values()].map(({ days, good, ...b }) => ({
-    ...b,
-    billed: round2(b.billed),
-    expected: round2(b.expected),
-    coverage: days ? Math.round((good / days) * 10000) / 10000 : 0,
-  }));
+  return [...map.values()].map((b) => {
+    const billed = round2(b.billed);
+    const expected = round2(b.expected);
+    const reliable = round2(b.reliable);
+    return {
+      ...b,
+      billed,
+      expected,
+      reliable,
+      coverage: coverageOf(reliable, billed + expected, false),
+    };
+  });
 }
 
 // Regola degli avvisi: mancanza oltre 200 € e oltre il 5 % della base, con
