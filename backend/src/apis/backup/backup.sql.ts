@@ -29,3 +29,15 @@ export async function replayDump(conn: Connection, batches: Iterable<string>): P
   }
   await conn.query('COMMIT');
 }
+
+// Un backup creato su una versione precedente non contiene le tabelle aggiunte
+// dalle migration successive: senza eliminarle restano orfane e bloccano la
+// riesecuzione di quelle migration.
+export async function dropTables(conn: Connection, tables: string[]): Promise<void> {
+  if (tables.length === 0) return;
+  await conn.query('SET FOREIGN_KEY_CHECKS=0');
+  for (const table of tables) {
+    await conn.query(`DROP TABLE IF EXISTS \`${table}\``);
+  }
+  await conn.query('SET FOREIGN_KEY_CHECKS=1');
+}

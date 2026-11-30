@@ -1,13 +1,15 @@
 import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
+import { ForecastService } from '@apis/forecast/forecast.service';
 import { ChapterDerivationService } from '@apis/spending-destinations/chapter-derivation.service';
 import { randomBytes } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as tar from 'tar';
 import { createConnection } from 'mysql2/promise';
+import { DataSource } from 'typeorm';
 import { maintenance } from '@common/maintenance/maintenance';
 import { RetentionPolicy, retentionPolicyFromEnv, selectBackupsToKeep } from './backup-retention';
-import { createTableSql, listTables, replayDump, tableRows } from './backup.sql';
+import { createTableSql, dropTables, listTables, replayDump, tableRows } from './backup.sql';
 
 // Due formati: ".sql" (solo dump, sempre) e ".tar.gz" (dump.sql + foto,
 // solo backup manuali — vedi createBackup). Entrambi coesistono nella
@@ -103,7 +105,11 @@ export class BackupService {
   // finirebbe tutto nella memoria del browser.
   private readonly downloadTickets = new Map<string, { filename: string; expiresAt: number }>();
 
-  constructor(@Optional() private readonly derivation?: ChapterDerivationService) {
+  constructor(
+    @Optional() private readonly derivation?: ChapterDerivationService,
+    @Optional() private readonly dataSource?: DataSource,
+    @Optional() private readonly forecast?: ForecastService,
+  ) {
     this.backupDir = process.env.BACKUP_DIR ?? path.join(process.cwd(), 'backups');
     fs.mkdirSync(this.backupDir, { recursive: true });
   }
@@ -379,18 +385,37 @@ export class BackupService {
     });
   }
 
+  private extractDumpTables(sqlContent: string): Set<string> {
+    const dropRegex = /^DROP TABLE IF EXISTS `([^`]+)`;$/gm;
+    return new Set([...sqlContent.matchAll(dropRegex)].map((m) => m[1]));
+  }
+
   private async restoreSqlFile(sqlFilePath: string, excludeTables: string[]): Promise<void> {
     const rawSql = fs.readFileSync(sqlFilePath, 'utf8');
+    const dumpTables = this.extractDumpTables(rawSql);
     const sqlContent = this.filterDumpTables(rawSql, excludeTables);
     const conn = await createConnection({ ...this.dbConfig(), multipleStatements: true });
     try {
       await replayDump(conn, sqlBatches(sqlContent));
+      if (dumpTables.size > 0) {
+        const keep = new Set([...dumpTables, ...excludeTables]);
+        const extra = (await listTables(conn)).filter((t) => !keep.has(t));
+        await dropTables(conn, extra);
+      }
       this.logger.log(`Restore completato da: ${sqlFilePath}`);
     } catch (err) {
       this.logger.error(`Restore fallito: ${(err as Error).message}`);
       throw err;
     } finally {
       await conn.end().catch(() => {});
+    }
+    if (dumpTables.size > 0 && this.dataSource?.isInitialized) {
+      const applied = await this.dataSource.runMigrations();
+      if (applied.length > 0) {
+        this.logger.log(
+          `Restore: applicate ${applied.length} migration successive al backup (${applied.map((m) => m.name).join(', ')})`,
+        );
+      }
     }
   }
 
@@ -460,8 +485,9 @@ export class BackupService {
     return (async () => {
       filePath = prepare();
       await this.restoreFromFile(filePath, excludeTables);
-      // Destinazioni e capitoli ripristinati: capitoli delle utenze riallineati.
+      // Destinazioni, capitoli e fabbisogno riallineati sui dati ripristinati.
       await this.derivation?.requestAllSafe();
+      this.forecast?.requestRefresh();
     })()
       .then(() => {
         this.jobs.lastRestore = { finishedAt: new Date() };

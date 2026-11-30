@@ -473,14 +473,65 @@ describe('BackupService', () => {
       expect(fs.existsSync(sqlFile)).toBe(false);
     });
 
-    it('startRestore riuscito: capitoli delle utenze ricalcolati sui dati ripristinati', async () => {
+    it('startRestore riuscito: capitoli delle utenze e fabbisogno ricalcolati sui dati ripristinati', async () => {
       const sqlFile = path.join(backupDir, 'u3.sql');
       fs.writeFileSync(sqlFile, 'INSERT INTO x VALUES (1);');
       mockConn.query.mockResolvedValue([[], []]);
       const derivation = { requestAllSafe: jest.fn(async () => undefined) };
-      const withDerivation = new BackupService(derivation as never);
-      await withDerivation.startRestore(() => sqlFile, []);
+      const forecast = { requestRefresh: jest.fn() };
+      const withHooks = new BackupService(derivation as never, undefined, forecast as never);
+      await withHooks.startRestore(() => sqlFile, []);
       expect(derivation.requestAllSafe).toHaveBeenCalledTimes(1);
+      expect(forecast.requestRefresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('restoreFromFile su un backup precedente elimina le tabelle nuove assenti dal dump e rilancia le migration', async () => {
+      const sqlFile = path.join(backupDir, 'older-version.sql');
+      fs.writeFileSync(
+        sqlFile,
+        [
+          'SET FOREIGN_KEY_CHECKS=0;',
+          'DROP TABLE IF EXISTS `migrations`;',
+          'CREATE TABLE `migrations` (`id` INT);',
+          'DROP TABLE IF EXISTS `system_users`;',
+          'CREATE TABLE `system_users` (`id` INT);',
+          'DROP TABLE IF EXISTS `assets`;',
+          'CREATE TABLE `assets` (`id` INT);',
+          'SET FOREIGN_KEY_CHECKS=1;',
+        ].join('\n'),
+      );
+      mockConn.query.mockImplementation(async (sql: string) => {
+        if (sql === 'SHOW TABLES') {
+          return [
+            [
+              { Tables_in_mydatabase: 'migrations' },
+              { Tables_in_mydatabase: 'system_users' },
+              { Tables_in_mydatabase: 'app_settings' },
+              { Tables_in_mydatabase: 'assets' },
+              { Tables_in_mydatabase: 'forecast_settings' },
+              { Tables_in_mydatabase: 'chapter_forecasts' },
+            ],
+            [],
+          ];
+        }
+        return [[], []];
+      });
+      const dataSource = {
+        isInitialized: true,
+        runMigrations: jest.fn(async () => [{ name: 'ChapterForecast1797100000000' }]),
+      };
+      const withDs = new BackupService(undefined, dataSource as never);
+
+      await withDs.restoreFromFile(sqlFile, ['system_users', 'app_settings']);
+
+      const queries = mockConn.query.mock.calls.map((c) => c[0] as string);
+      expect(queries).toContain('DROP TABLE IF EXISTS `forecast_settings`');
+      expect(queries).toContain('DROP TABLE IF EXISTS `chapter_forecasts`');
+      // Né le tabelle del dump né quelle in excludeTables devono essere toccate dalla pulizia extra.
+      expect(queries).not.toContain('DROP TABLE IF EXISTS `system_users`');
+      expect(queries).not.toContain('DROP TABLE IF EXISTS `app_settings`');
+      expect(queries).not.toContain('DROP TABLE IF EXISTS `assets`');
+      expect(dataSource.runMigrations).toHaveBeenCalledTimes(1);
     });
 
     it('startRestore: un errore toglie la manutenzione e resta nello stato', async () => {
