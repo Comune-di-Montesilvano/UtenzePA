@@ -1035,7 +1035,14 @@ describe('AnomaliesService (integrazione)', () => {
     // A: manca 4200; impegna i suoi 200, riceve 1000 da B (300 liberi + 700
     // d'impegno in eccesso), il resto è variazione.
     expect(a.chapters_commitments_short.items).toEqual([
-      { id: short, chapter: 'A1/0', description: 'Energia', missing: 4200, action: 'variation', commitment_ids: [k] },
+      {
+        id: short,
+        chapter: 'A1/0',
+        description: 'Energia',
+        missing: 4200,
+        action: 'variation',
+        commitment_ids: [k],
+      },
     ]);
     expect(a.chapters_variation_needed.items).toEqual([
       { id: short, chapter: 'A1/0', description: 'Energia', missing: 3000, available: 200 },
