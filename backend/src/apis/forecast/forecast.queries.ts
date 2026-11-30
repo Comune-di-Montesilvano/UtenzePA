@@ -1,0 +1,164 @@
+import { EntityManager } from 'typeorm';
+import { NOT_OFFSET_SQL } from '@apis/invoices/enum/payment-status.enum';
+import { NOT_REJECTED_SQL } from '@apis/invoices/sdi-status';
+import { COMMITMENT_SPENT, commitmentYears } from '@apis/spending/spending.queries';
+
+// Letture del fabbisogno per tipo. Tutte le utenze non cancellate, qualunque
+// contratto. Date come 'AAAA-MM-GG' (giorno, non istante), come le vuole il
+// calcolo di spending/chapter-forecast.ts.
+
+type Row = Record<string, unknown>;
+
+const day = (col: string): string => `DATE_FORMAT(${col}, '%Y-%m-%d')`;
+
+export function utilities(m: EntityManager): Promise<Row[]> {
+  return m
+    .createQueryBuilder()
+    .select('u.id', 'id')
+    .addSelect('u.utility_id', 'utility_code')
+    .addSelect('t.hard_type', 'hard_type')
+    .addSelect('u.budget_chapter_code_fk', 'chapter_id')
+    .addSelect('u.estimated_annual_consumption', 'estimated_annual_consumption')
+    .from('utilities', 'u')
+    .leftJoin('utility_types', 't', 't.id = u.utility_type_id_fk')
+    .where('u.deleted = 0')
+    .getRawMany();
+}
+
+// Righe di fatture valide dell'utenza, dalla data in poi (fine periodo o data
+// fattura) e fino al giorno del calcolo.
+export function lines(
+  m: EntityManager,
+  ids: number[],
+  since: string,
+  cutoff: string,
+): Promise<Row[]> {
+  return m
+    .createQueryBuilder()
+    .select('il.utility_id_fk', 'utility_id')
+    .addSelect('il.amount', 'amount')
+    .addSelect(day('il.period_start'), 'period_start')
+    .addSelect(day('il.period_end'), 'period_end')
+    .addSelect(day('i.invoice_date'), 'invoice_date')
+    .from('invoice_lines', 'il')
+    .innerJoin(
+      'invoices',
+      'i',
+      `i.id = il.invoice_id_fk AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND ${NOT_OFFSET_SQL('i')}`,
+    )
+    .where('il.utility_id_fk IN (:...ids)', { ids })
+    .andWhere('COALESCE(il.period_end, i.invoice_date) >= :since', { since })
+    .andWhere('i.invoice_date <= :cutoff', { cutoff })
+    .getRawMany();
+}
+
+export function consumptions(m: EntityManager, ids: number[], cutoff: string): Promise<Row[]> {
+  return m
+    .createQueryBuilder()
+    .select('uc.id', 'id')
+    .addSelect('uc.utility_id_fk', 'utility_id')
+    .addSelect('uc.kind', 'kind')
+    .addSelect(day('uc.reading_date'), 'reading_date')
+    .addSelect('uc.reading_value', 'reading_value')
+    .addSelect('uc.meter_number', 'meter_number')
+    .addSelect(day('uc.period_start'), 'period_start')
+    .addSelect(day('uc.period_end'), 'period_end')
+    .addSelect('uc.consumption', 'consumption')
+    .addSelect('uc.is_estimated', 'is_estimated')
+    .from('utility_consumptions', 'uc')
+    .where('uc.utility_id_fk IN (:...ids) AND uc.deleted = 0', { ids })
+    .andWhere('COALESCE(uc.period_end, uc.reading_date) <= :cutoff', { cutoff })
+    .getRawMany();
+}
+
+export function events(m: EntityManager, ids: number[]): Promise<Row[]> {
+  return m
+    .createQueryBuilder()
+    .select('e.id', 'id')
+    .addSelect('e.utility_id_fk', 'utility_id')
+    .addSelect('e.type', 'type')
+    .addSelect('e.third_party_id_fk', 'third_party_id_fk')
+    .addSelect(day('e.requested_on'), 'requested_on')
+    .addSelect(day('e.effective_on'), 'effective_on')
+    .addSelect('e.date_unknown', 'date_unknown')
+    .addSelect(day('e.cancelled_on'), 'cancelled_on')
+    .addSelect('e.utilizer_grant_id_fk', 'utilizer_grant_id_fk')
+    .addSelect('e.deleted', 'deleted')
+    .addSelect('e.create_date', 'create_date')
+    .from('utility_supply_events', 'e')
+    .where('e.utility_id_fk IN (:...ids) AND e.deleted = 0', { ids })
+    .getRawMany();
+}
+
+// Capitoli non cancellati con natura e destinazione.
+export function chapters(m: EntityManager): Promise<Row[]> {
+  return m
+    .createQueryBuilder()
+    .select('b.id', 'id')
+    .addSelect('b.chapter_code', 'chapter_code')
+    .addSelect('b.article', 'article')
+    .addSelect('b.description', 'description')
+    .addSelect('b.hard_type', 'hard_type')
+    .addSelect('d.name', 'destination')
+    .from('budget_chapters', 'b')
+    .leftJoin('spending_destinations', 'd', 'd.id = b.spending_destination_id')
+    .where('b.deleted = 0')
+    .getRawMany();
+}
+
+// Annualità dell'esercizio degli impegni con importo, una riga per impegno:
+// rimanenza = importo − quote spese; collegato a un contratto di fornitura che
+// contiene un'utenza del capitolo dell'impegno.
+export function commitments(m: EntityManager, year: number): Promise<Row[]> {
+  const qb = commitmentYears(m);
+  const linked = qb
+    .subQuery()
+    .select('1')
+    .from('budget_commitment_contracts', 'bx')
+    .innerJoin('contracts', 'cx', 'cx.id = bx.contract_id AND cx.deleted = 0')
+    .innerJoin('contract_utilities', 'cu', 'cu.contract_id = cx.id')
+    .innerJoin(
+      'utilities',
+      'ux',
+      'ux.id = cu.utility_id AND ux.deleted = 0 AND ux.budget_chapter_code_fk = bcm.budget_chapter_id_fk',
+    )
+    .where('bx.commitment_id = bcm.id')
+    .getQuery();
+  return qb
+    .select('bcm.id', 'id')
+    .addSelect('bcm.commitment_year', 'commitment_year')
+    .addSelect('bcm.commitment_num', 'commitment_num')
+    .addSelect('bcm.commitment_sub', 'commitment_sub')
+    .addSelect('bcm.budget_chapter_id_fk', 'chapter_id')
+    .addSelect(`bcy.amount - ${COMMITMENT_SPENT}`, 'remaining')
+    .addSelect(`EXISTS ${linked}`, 'supply_linked')
+    .where('bcm.deleted = 0 AND bcy.fiscal_year = :year AND bcy.amount IS NOT NULL', { year })
+    .andWhere('bcm.budget_chapter_id_fk IS NOT NULL')
+    .getRawMany();
+}
+
+// Quote dell'esercizio, per capitolo dell'impegno, di fatture senza righe per
+// utenza (canoni): riducono la rimanenza ma i giorni restano previsti.
+export function sharesWithoutLines(m: EntityManager, year: number): Promise<Row[]> {
+  const qb = m.createQueryBuilder();
+  const withLines = qb
+    .subQuery()
+    .select('1')
+    .from('invoice_lines', 'il')
+    .where('il.invoice_id_fk = i.id AND il.utility_id_fk IS NOT NULL')
+    .getQuery();
+  return qb
+    .select('bcm.budget_chapter_id_fk', 'chapter_id')
+    .addSelect('SUM(s.amount)', 'amount')
+    .from('invoice_commitment_shares', 's')
+    .innerJoin(
+      'invoices',
+      'i',
+      `i.id = s.invoice_id_fk AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')}`,
+    )
+    .innerJoin('budget_commitments', 'bcm', 'bcm.id = s.commitment_id_fk AND bcm.deleted = 0')
+    .where('s.fiscal_year = :year', { year })
+    .andWhere(`NOT EXISTS ${withLines}`)
+    .groupBy('bcm.budget_chapter_id_fk')
+    .getRawMany();
+}

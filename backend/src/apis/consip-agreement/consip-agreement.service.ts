@@ -13,6 +13,7 @@ import {
   BudgetCommitmentsService,
   CommitmentRow,
 } from '@apis/budget-commitments/budget-commitments.service';
+import { utilityTypeCounts } from './consip-agreement.queries';
 
 export type AgreementContract = Pick<
   Contract,
@@ -31,6 +32,22 @@ export interface AgreementCommitments {
 }
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+const TYPE_ORDER = ['LIGHT', 'GAS', 'WATER', 'INTERNET'];
+
+// Tipo con più utenze; a pari merito nell'ordine luce, gas, acqua,
+// connettività. null senza utenze di un tipo noto.
+export function predominantType(
+  rows: { hard_type: string | null; n: number | string }[],
+): string | null {
+  const known = rows.filter((r) => r.hard_type && TYPE_ORDER.includes(r.hard_type));
+  known.sort(
+    (a, b) =>
+      Number(b.n) - Number(a.n) ||
+      TYPE_ORDER.indexOf(a.hard_type as string) - TYPE_ORDER.indexOf(b.hard_type as string),
+  );
+  return known[0]?.hard_type ?? null;
+}
 
 @Injectable()
 export class ConsipAgreementService extends BaseService<
@@ -54,7 +71,7 @@ export class ConsipAgreementService extends BaseService<
   // Scheda: la convenzione con i contratti attuativi collegati.
   async findOneWithContracts(
     id: number,
-  ): Promise<ConsipAgreement & { contracts: AgreementContract[] }> {
+  ): Promise<ConsipAgreement & { contracts: AgreementContract[]; forecast_type: string | null }> {
     const agreement = await this.findOne(id);
     if (!agreement) throw new BadRequestException('Convenzione non trovata');
     const contracts = await this.contractRepo.find({
@@ -70,7 +87,17 @@ export class ConsipAgreementService extends BaseService<
       },
       order: { supply_start_date: 'DESC', id: 'DESC' },
     });
-    return { ...agreement, contracts };
+    // Tipo prevalente delle utenze degli ordini: la scheda apre la pagina
+    // Fabbisogno su quel tab.
+    const forecast_type = contracts.length
+      ? predominantType(
+          await utilityTypeCounts(
+            this.contractRepo.manager,
+            contracts.map((c) => c.id),
+          ),
+        )
+      : null;
+    return { ...agreement, contracts, forecast_type };
   }
 
   // Impegni dei contratti della convenzione, ciascuno una volta; totali sui soli importi noti.

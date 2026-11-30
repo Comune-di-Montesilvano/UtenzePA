@@ -10,7 +10,6 @@ import { romeDay } from '@apis/utility-supply/supply-reconcile.service';
 import { itDataSource, resetTables } from '../../test/integration/data-source';
 import {
   insert,
-  insertConsipAgreement,
   insertContract,
   insertGrant,
   insertInvoice,
@@ -41,7 +40,7 @@ const TABLES = [
   'budget_commitment_years',
   'budget_commitments',
   'consip_agreement',
-  'consip_agreement_forecasts',
+  'chapter_forecasts',
   'contract_utilities',
   'contracts',
   'invoice_commitment_shares',
@@ -1009,57 +1008,44 @@ describe('AnomaliesService (integrazione)', () => {
     ]);
   });
 
-  it('fabbisogno: convenzioni con impegni insufficienti e capitoli da variare', async () => {
-    const s = await insertThirdParty(ds);
-    const open = await insertConsipAgreement(ds, s, { name: 'Luce 21' });
-    const order = await contract({ consip_agreement_id: open });
-    const closed = await insertConsipAgreement(ds, s);
-    await contract({ consip_agreement_id: closed, closed: 1 });
+  it('fabbisogno per tipo: impegni insufficienti e capitoli da variare dalla cache', async () => {
     const short = await chapter('A1', { description: 'Energia' });
     await spending(short, 1000);
-    const k = await commitment({ budget_chapter_id_fk: short }, { [year]: 800 }, [order]);
+    const k = await commitment({ budget_chapter_id_fk: short }, { [year]: 800 });
     const enough = await chapter('B1');
     await spending(enough, 1000);
-    const kEnough = await commitment({ budget_chapter_id_fk: enough }, { [year]: 700 }, [order]);
-    await commitment({ budget_chapter_id_fk: enough }, { [year - 1]: 500 }, [order]);
-    await commitment({ budget_chapter_id_fk: short }, { [year]: 1 }, [
-      await contract({ consip_agreement_id: closed, closed: 1 }),
-    ]);
-    const forecast = (agreement: number, chapterId: number | null, shortfall: number, y = year) =>
-      insert(ds, 'consip_agreement_forecasts', {
-        consip_agreement_id_fk: agreement,
+    await commitment({ budget_chapter_id_fk: enough }, { [year]: 700 });
+    const mixed = await chapter('C1');
+    const forecast = (chapterId: number, hardType: string, expected: number, y = year) =>
+      insert(ds, 'chapter_forecasts', {
         budget_chapter_id_fk: chapterId,
+        hard_type: hardType,
         fiscal_year: y,
         utilities: 1,
-        invoiced: 0,
-        to_invoice: 0,
-        committed: 0,
-        remaining: 0,
-        difference: 0,
+        billed: 0,
+        expected,
         coverage: 1,
-        shortfall,
         computed_at: new Date(),
       });
-    await forecast(open, short, 300);
-    await forecast(open, enough, 300);
-    await forecast(open, null, 0);
-    await forecast(open, short, 999, year - 1);
-    await forecast(closed, short, 500);
+    await forecast(short, 'LIGHT', 5000);
+    await forecast(enough, 'LIGHT', 0);
+    await forecast(mixed, 'MIXED', 9999);
+    await forecast(enough, 'LIGHT', 99999, year - 1);
     const a = await run();
-    expect(a.agreements_commitments_short.items).toEqual([
+    // A: manca 4200; impegna i suoi 200, riceve 1000 da B (300 liberi + 700
+    // d'impegno in eccesso), il resto è variazione.
+    expect(a.chapters_commitments_short.items).toEqual([
       {
-        id: open,
-        label: 'Luce 21',
-        missing: 600,
-        chapters: [
-          { id: short, label: 'A1/0 — Energia', missing: 300 },
-          { id: enough, label: 'B1/0', missing: 300 },
-        ],
-        commitment_ids: [k, kEnough],
+        id: short,
+        chapter: 'A1/0',
+        description: 'Energia',
+        missing: 4200,
+        action: 'variation',
+        commitment_ids: [k],
       },
     ]);
     expect(a.chapters_variation_needed.items).toEqual([
-      { id: short, chapter: 'A1/0', description: 'Energia', missing: 300, available: 199 },
+      { id: short, chapter: 'A1/0', description: 'Energia', missing: 3000, available: 200 },
     ]);
   });
 });

@@ -8,7 +8,12 @@ import {
   type UnknownStructureRow,
 } from '@apis/invoice-import/pattern/unknown-structures.sql';
 import { CostStatus } from '@apis/utility/cost-status';
-import { chaptersYearSummary, currentYear } from '@apis/spending/chapter-year';
+import {
+  chaptersYearSummary,
+  currentYear,
+  type ChapterYearSummary,
+} from '@apis/spending/chapter-year';
+import { alertOf, currentYearPlan, type FcBalanceInput } from '@apis/spending/chapter-forecast';
 import { romeDay } from '@apis/utility-supply/supply-reconcile.service';
 import { dbDay } from '@/helpers/date.helpers';
 import { SupplyEventLike } from '@apis/utility-supply/supply-state';
@@ -23,12 +28,14 @@ import { liquidationsUnmatched, utilitiesPaidOnOtherChapters } from './anomalies
 import { ChapterDerivationService } from '@apis/spending-destinations/chapter-derivation.service';
 import type { DerivationReason } from '@apis/spending-destinations/chapter-derivation';
 
-export interface AgreementShortAnomaly {
-  id: number;
-  label: string;
+export type ForecastAction = 'commit' | 'move' | 'variation';
+
+export interface ChapterForecastAnomaly extends ChapterAnomaly {
   missing: number;
-  chapters: { id: number | null; label: string; missing: number }[];
-  // Impegni della convenzione su quei capitoli nell'esercizio in corso.
+  // Come coprire: impegnare il proprio «da impegnare», spostare da capitoli
+  // dello stesso tipo che avanzano, o variazione di bilancio.
+  action: ForecastAction;
+  // Impegni del capitolo nell'esercizio in corso (filtro dell'elenco Impegni).
   commitment_ids: number[];
 }
 
@@ -65,7 +72,7 @@ export interface Anomalies {
     supply_start_date: string;
   }>;
   /** Convenzioni con impegni che non basteranno nell'esercizio in corso (cache del fabbisogno). */
-  agreements_commitments_short: AnomalyList<AgreementShortAnomaly>;
+  chapters_commitments_short: AnomalyList<ChapterForecastAnomaly>;
   /** Capitoli dove l'ammanco previsto supera il «da impegnare»: serve la variazione di bilancio. */
   chapters_variation_needed: AnomalyList<ChapterAnomaly & { missing: number; available: number }>;
   real_estate_contracts_without_assets: AnomalyList<RealEstateContractAnomaly>;
@@ -472,8 +479,7 @@ export class AnomaliesService {
     const accCommitments = await q.accountingCommitmentsWithoutContract(m);
     const accState = await q.accountingImportState(m);
     const draftOverdue = await q.draftsOverdue(m);
-    const agreementsShort = await q.agreementsShort(m);
-    const variationNeeded = await q.chaptersVariationNeeded(m);
+    const forecastRows = await q.chapterForecastRows(m, year);
     const paidElsewhere = await utilitiesPaidOnOtherChapters(m, romeDaysAgo(365));
     const inCharge = await q.utilitiesInChargeList(m);
     const derivedAll = this.derivation ? await this.derivation.currentResults() : new Map();
@@ -481,28 +487,14 @@ export class AnomaliesService {
     const derived = [...derivedAll.values()].some((r) => r.reason !== 'no_destination')
       ? derivedAll
       : new Map();
-    const agreementsShortItems: AgreementShortAnomaly[] = [];
-    for (const r of agreementsShort) {
-      const id = Number(r.id);
-      let item = agreementsShortItems.find((a) => a.id === id);
-      if (!item) {
-        item = { id, label: String(r.name ?? ''), missing: 0, chapters: [], commitment_ids: [] };
-        agreementsShortItems.push(item);
-      }
-      const missing = Number(r.shortfall);
-      const description = ((r.description as string) ?? '').trim();
-      item.missing = Math.round((item.missing + missing) * 100) / 100;
-      item.chapters.push({
-        id: r.chapter_id == null ? null : Number(r.chapter_id),
-        label:
-          r.chapter_id == null
-            ? 'Senza capitolo'
-            : `${r.chapter_code}/${r.article}${description ? ` — ${description}` : ''}`,
-        missing,
-      });
-      const linked = r.commitment_ids ? String(r.commitment_ids).split(',').map(Number) : [];
-      item.commitment_ids = [...new Set([...item.commitment_ids, ...linked])];
+    const commitmentIdsOf = new Map<number, number[]>();
+    for (const r of commitmentRows) {
+      if (Number(r.fiscal_year) !== year || r.chapter_id == null) continue;
+      const list = commitmentIdsOf.get(Number(r.chapter_id)) ?? [];
+      if (!list.includes(Number(r.id))) list.push(Number(r.id));
+      commitmentIdsOf.set(Number(r.chapter_id), list);
     }
+    const forecast = forecastAnomalies(forecastRows, summary, chapterLabel, commitmentIdsOf);
 
     const commitments = commitmentRows.map((r) => {
       const amount = r.amount == null ? null : Number(r.amount);
@@ -809,14 +801,73 @@ export class AnomaliesService {
           supply_start_date: String(c.supply_start_date),
         })),
       ),
-      agreements_commitments_short: list(agreementsShortItems),
-      chapters_variation_needed: list(
-        variationNeeded.map((c) => ({
-          ...chapterLabel(c),
-          missing: Number(c.missing),
-          available: Number(c.available),
-        })),
-      ),
+      chapters_commitments_short: list(forecast.short),
+      chapters_variation_needed: list(forecast.variation),
     };
   }
+}
+
+// Segnalazioni del fabbisogno dalla cache: per tipo, piano dell'anno in corso
+// (spec fabbisogno per tipo). Ogni capitolo fa da un solo «impegno» con la sua
+// rimanenza: qui serve solo sapere come si copre, non quali impegni ridurre.
+// Solo capitoli con dati sufficienti (copertura ≥ 60 %).
+export function forecastAnomalies(
+  rows: Record<string, unknown>[],
+  summary: ChapterYearSummary[],
+  label: (b: Record<string, unknown>) => ChapterAnomaly,
+  commitmentIdsOf: Map<number, number[]> = new Map(),
+): {
+  short: ChapterForecastAnomaly[];
+  variation: (ChapterAnomaly & { missing: number; available: number })[];
+} {
+  const yearOf = new Map(summary.map((r) => [r.budget_chapter_id, r] as const));
+  const byType = new Map<string, Record<string, unknown>[]>();
+  for (const r of rows) {
+    const list = byType.get(String(r.hard_type)) ?? [];
+    list.push(r);
+    byType.set(String(r.hard_type), list);
+  }
+  const short: ChapterForecastAnomaly[] = [];
+  const variation: (ChapterAnomaly & { missing: number; available: number })[] = [];
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  for (const list of byType.values()) {
+    const inputs: (FcBalanceInput & { coverage: number; row: Record<string, unknown> })[] =
+      list.map((r) => {
+        const id = Number(r.chapter_id);
+        const y = yearOf.get(id);
+        const remaining = round2(Number(y?.remaining ?? 0));
+        return {
+          chapter_id: id,
+          expected: Number(r.expected),
+          remaining,
+          to_commit: y?.available ?? null,
+          commitments: [{ id, label: '', chapter_id: id, remaining, supply_linked: true }],
+          coverage: Number(r.coverage),
+          row: r,
+        };
+      });
+    const plan = currentYearPlan(inputs);
+    for (const i of inputs) {
+      const missing = round2(i.expected - i.remaining);
+      const base = i.remaining + Math.max(i.to_commit ?? 0, 0);
+      if (alertOf(missing, base, i.coverage) !== 'short') continue;
+      const action = plan.actions.find((x) => x.chapter_id === i.chapter_id);
+      const kind: ForecastAction =
+        action && action.variation > 0 ? 'variation' : action?.moves_in.length ? 'move' : 'commit';
+      short.push({
+        ...label({ ...i.row, id: i.chapter_id }),
+        missing,
+        action: kind,
+        commitment_ids: commitmentIdsOf.get(i.chapter_id) ?? [],
+      });
+      if (action && action.variation > 0) {
+        variation.push({
+          ...label({ ...i.row, id: i.chapter_id }),
+          missing: action.variation,
+          available: i.to_commit ?? 0,
+        });
+      }
+    }
+  }
+  return { short, variation };
 }

@@ -517,71 +517,37 @@ describe('AnomaliesService', () => {
     expect(mq.reactivePenalty).toHaveBeenCalledWith(expect.anything(), day);
   });
 
-  it('fabbisogno: una voce per convenzione, capitoli e impegni raggruppati', async () => {
-    mq.agreementsShort.mockResolvedValue([
-      {
-        id: 5,
-        name: 'Luce 21',
-        chapter_id: 1,
-        chapter_code: '100',
-        article: 1,
-        description: ' Luce ',
-        shortfall: '300.10',
-        commitment_ids: '7,8',
-      },
-      {
-        id: 5,
-        name: 'Luce 21',
-        chapter_id: null,
-        chapter_code: null,
-        article: null,
-        description: null,
-        shortfall: '0.20',
-        commitment_ids: '8',
-      },
-      {
-        id: 6,
-        name: 'Gas',
-        chapter_id: 2,
-        chapter_code: '200',
-        article: 0,
-        description: null,
-        shortfall: '5',
-        commitment_ids: null,
-      },
+  it('fabbisogno per tipo: manca su un capitolo, avanza su un altro dello stesso tipo = spostamento', async () => {
+    mq.chapterForecastRows.mockResolvedValue([
+      { chapter_id: 1, hard_type: 'LIGHT', expected: '5000', coverage: '0.9', chapter_code: '100', article: '0', description: 'Luce A' },
+      { chapter_id: 2, hard_type: 'LIGHT', expected: '0', coverage: '0.9', chapter_code: '200', article: '0', description: null },
+      { chapter_id: 3, hard_type: 'GAS', expected: '5000', coverage: '0.5', chapter_code: '300', article: '0', description: null },
     ]);
-    mq.chaptersVariationNeeded.mockResolvedValue([
-      {
-        id: 1,
-        chapter_code: '100',
-        article: 1,
-        description: null,
-        missing: '300.10',
-        available: '-20.5',
-      },
-    ]);
+    summary.mockResolvedValue([
+      { budget_chapter_id: 1, remaining: 1000, available: 0, over_budget: false },
+      { budget_chapter_id: 2, remaining: 10000, available: 0, over_budget: false },
+      { budget_chapter_id: 3, remaining: 0, available: 0, over_budget: false },
+    ] as never);
     const a = await run();
-    expect(a.agreements_commitments_short.items).toEqual([
-      {
-        id: 5,
-        label: 'Luce 21',
-        missing: 300.3,
-        chapters: [
-          { id: 1, label: '100/1 — Luce', missing: 300.1 },
-          { id: null, label: 'Senza capitolo', missing: 0.2 },
-        ],
-        commitment_ids: [7, 8],
-      },
-      {
-        id: 6,
-        label: 'Gas',
-        missing: 5,
-        chapters: [{ id: 2, label: '200/0', missing: 5 }],
-        commitment_ids: [],
-      },
+    expect(a.chapters_commitments_short.items).toEqual([
+      { id: 1, chapter: '100/0', description: 'Luce A', missing: 4000, action: 'move', commitment_ids: [] },
+    ]);
+    expect(a.chapters_variation_needed.items).toEqual([]);
+  });
+
+  it('fabbisogno per tipo: nessun capitolo che avanza = variazione', async () => {
+    mq.chapterForecastRows.mockResolvedValue([
+      { chapter_id: 1, hard_type: 'WATER', expected: '5000', coverage: '1', chapter_code: '100', article: '1', description: null },
+    ]);
+    summary.mockResolvedValue([
+      { budget_chapter_id: 1, remaining: 1000, available: 500, over_budget: false },
+    ] as never);
+    const a = await run();
+    expect(a.chapters_commitments_short.items).toEqual([
+      { id: 1, chapter: '100/1', description: null, missing: 4000, action: 'variation', commitment_ids: [] },
     ]);
     expect(a.chapters_variation_needed.items).toEqual([
-      { id: 1, chapter: '100/1', description: null, missing: 300.1, available: -20.5 },
+      { id: 1, chapter: '100/1', description: null, missing: 3500, available: 500 },
     ]);
   });
 

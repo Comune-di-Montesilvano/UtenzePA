@@ -822,6 +822,7 @@ export function commitmentsCheck(m: EntityManager, year: number): Promise<Row[]>
     .innerJoin('budget_chapters', 'b', 'b.id = bc.budget_chapter_id_fk')
     .select([
       'bc.id AS id',
+      'bc.budget_chapter_id_fk AS chapter_id',
       'bc.commitment_year AS commitment_year',
       'bc.commitment_num AS commitment_num',
       'bc.commitment_sub AS commitment_sub',
@@ -975,103 +976,23 @@ export function draftsOverdue(m: EntityManager): Promise<Row[]> {
     .getRawMany();
 }
 
-// Fabbisogno delle convenzioni: solo dalla cache (consip_agreement_forecasts),
-// mai un ricalcolo qui. Esercizio in corso, convenzioni con un ordine non chiuso.
-function openAgreement(q: Qb): string {
-  return q
-    .subQuery()
-    .select('1')
-    .from('contracts', 'c')
-    .where('c.consip_agreement_id = a.id AND c.deleted = 0 AND c.closed = 0')
-    .getQuery();
-}
-
-export function agreementsShort(m: EntityManager): Promise<Row[]> {
-  const q = qb(m)
-    .from('consip_agreement_forecasts', 'f')
-    .innerJoin('consip_agreement', 'a', 'a.id = f.consip_agreement_id_fk AND a.deleted = 0')
-    .leftJoin('budget_chapters', 'b', 'b.id = f.budget_chapter_id_fk');
-  const ofAgreement = q
-    .subQuery()
-    .select('1')
-    .from('budget_commitment_contracts', 'bcc')
-    .innerJoin('contracts', 'oc', 'oc.id = bcc.contract_id AND oc.deleted = 0')
-    .where('bcc.commitment_id = bcm.id AND oc.consip_agreement_id = f.consip_agreement_id_fk')
-    .getQuery();
-  return q
-    .select([
-      'f.consip_agreement_id_fk AS id',
-      'a.name AS name',
-      'f.budget_chapter_id_fk AS chapter_id',
-      'b.chapter_code AS chapter_code',
-      'b.article AS article',
-      'b.description AS description',
-      'f.shortfall AS shortfall',
-    ])
-    .addSelect(
-      (sub) =>
-        sub
-          .select('GROUP_CONCAT(DISTINCT bcm.id)')
-          .from('budget_commitments', 'bcm')
-          .innerJoin(
-            'budget_commitment_years',
-            'bcy',
-            'bcy.commitment_id = bcm.id AND bcy.fiscal_year = f.fiscal_year',
-          )
-          .where('bcm.deleted = 0 AND bcm.budget_chapter_id_fk <=> f.budget_chapter_id_fk')
-          .andWhere(`EXISTS ${ofAgreement}`),
-      'commitment_ids',
-    )
-    .where('f.fiscal_year = YEAR(CURDATE()) AND f.shortfall > 0')
-    .andWhere(`EXISTS ${openAgreement(q)}`)
-    .orderBy('a.name')
-    .addOrderBy('f.consip_agreement_id_fk')
-    .addOrderBy('b.chapter_code')
-    .addOrderBy('b.article')
-    .getRawMany();
-}
-
-// Capitoli il cui ammanco supera il disponibile (assestato − impegnato) dell'esercizio.
-export function chaptersVariationNeeded(m: EntityManager): Promise<Row[]> {
+// Fabbisogno per tipo: solo dalla cache (chapter_forecasts), mai un ricalcolo
+// qui. Esercizio indicato, capitoli non cancellati, Misti esclusi (niente
+// spostamenti tra capitoli di nature diverse).
+export function chapterForecastRows(m: EntityManager, year: number): Promise<Row[]> {
   return qb(m)
-    .from((sub) => {
-      sub
-        .select('f.budget_chapter_id_fk', 'chapter_id')
-        .addSelect('SUM(f.shortfall)', 'missing')
-        .from('consip_agreement_forecasts', 'f')
-        .innerJoin('consip_agreement', 'a', 'a.id = f.consip_agreement_id_fk AND a.deleted = 0')
-        .where('f.fiscal_year = YEAR(CURDATE()) AND f.shortfall > 0')
-        .andWhere('f.budget_chapter_id_fk IS NOT NULL');
-      return sub.andWhere(`EXISTS ${openAgreement(sub)}`).groupBy('f.budget_chapter_id_fk');
-    }, 'x')
-    .innerJoin('budget_chapters', 'b', 'b.id = x.chapter_id AND b.deleted = 0')
-    .innerJoin(
-      'budget_chapter_spending',
-      's',
-      `s.budget_chapter_id_fk = b.id AND s.deleted = 0
-       AND s.year = YEAR(CURDATE()) AND s.adjusted_budget IS NOT NULL`,
-    )
-    .leftJoin(
-      (sub) =>
-        sub
-          .select('bcm.budget_chapter_id_fk', 'chapter_id')
-          .addSelect('SUM(bcy.amount)', 'committed')
-          .from('budget_commitment_years', 'bcy')
-          .innerJoin('budget_commitments', 'bcm', 'bcm.id = bcy.commitment_id')
-          .where('bcm.deleted = 0 AND bcy.fiscal_year = YEAR(CURDATE())')
-          .groupBy('bcm.budget_chapter_id_fk'),
-      'k',
-      'k.chapter_id = b.id',
-    )
+    .from('chapter_forecasts', 'f')
+    .innerJoin('budget_chapters', 'b', 'b.id = f.budget_chapter_id_fk AND b.deleted = 0')
     .select([
-      'b.id AS id',
+      'f.budget_chapter_id_fk AS chapter_id',
+      'f.hard_type AS hard_type',
+      'f.expected AS expected',
+      'f.coverage AS coverage',
       'b.chapter_code AS chapter_code',
       'b.article AS article',
       'b.description AS description',
-      'x.missing AS missing',
-      's.adjusted_budget - COALESCE(k.committed, 0) AS available',
     ])
-    .where('x.missing > s.adjusted_budget - COALESCE(k.committed, 0)')
+    .where("f.fiscal_year = :year AND f.hard_type <> 'MIXED'", { year })
     .orderBy('b.chapter_code')
     .addOrderBy('b.article')
     .getRawMany();

@@ -152,7 +152,7 @@ export function supplyContractStatus(
 ): StatusInfo {
   // Ordine non ancora emesso: non è un contratto valido, mai «in corso».
   if (c.draft) {
-    return {tone: 'info', label: 'Bozza', icon: 'edit_note', tooltip: 'Ordine non ancora emesso: vale solo per il fabbisogno della convenzione'};
+    return {tone: 'info', label: 'Bozza', icon: 'edit_note', tooltip: 'Ordine non ancora emesso: non copre le utenze e non riceve fatture'};
   }
   if (c.closed) return {tone: 'off', label: 'Chiuso', icon: 'lock'};
   if (c.supply_expiry_date && isoOf(c.supply_expiry_date) < today) {
@@ -199,21 +199,6 @@ export function chapterBudgetStatus(
   if (!y.available) return {tone: 'info', label: 'Assestato tutto impegnato', icon: 'check_circle'};
   return {tone: 'ok', label: `Da impegnare ${euro(y.available)}`, icon: 'check_circle',
     tooltip: 'Assestato meno impegnato'};
-}
-
-// Convenzione CONSIP (badge della scheda): almeno un capitolo dell'esercizio
-// in corso dove gli impegni non basteranno (tab «Fabbisogno»).
-export function agreementForecastStatus(
-  rows: {year: number; alert: string | null}[] | null | undefined,
-  currentYear: number,
-): StatusInfo | null {
-  if (!rows?.some(r => r.year === currentYear && r.alert === 'short')) return null;
-  return {
-    tone: 'danger',
-    label: 'Impegni insufficienti',
-    icon: 'report',
-    tooltip: 'Il previsto da fatturare supera la rimanenza degli impegni: vedi il tab Fabbisogno',
-  };
 }
 
 // Stessa regola del validatore cigRequiredUnlessExempt del dialog.

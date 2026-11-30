@@ -1,6 +1,6 @@
 # UtenzePA – Guida per gli operatori
 
-_Ultimo aggiornamento: 2026-11-28_
+_Ultimo aggiornamento: 2026-11-30_
 
 ## Cos'è e chi lo usa
 
@@ -125,42 +125,44 @@ Con l'import della contabilità acceso (vedi [Collegare la contabilità](#colleg
 1. Apri **Convenzioni CONSIP** e scegli la convenzione. Nel tab **Dati** ci sono nome, CIG master, scadenza, fornitore aggiudicatario, salvaguardia e descrizione; il badge in alto dice se è in corso o scaduta.
 2. Il tab **Contratti** elenca i contratti di fornitura aderenti alla convenzione (numero d'ordine, CIG, periodo, stato). **Collega contratto** propone i contratti dello stesso fornitore senza convenzione; **Nuovo contratto** ne crea uno con fornitore e convenzione già compilati. Collegare e scollegare valgono subito, senza premere Salva.
 3. Il tab **Impegni** mostra gli impegni dei contratti della convenzione con impegnato, speso e rimanenza totali; un clic apre la scheda dell'impegno.
-4. Il tab **Fabbisogno** dice quanto chiedere alla ragioneria per capitolo e simula gli spostamenti tra capitoli (vedi sotto).
-5. Il tab **Documenti** contiene i file della convenzione (es. guida alla convenzione, listino).
+4. Il tab **Documenti** contiene i file della convenzione (es. guida alla convenzione, listino).
 
 Dalla scheda del contratto di fornitura il pulsante accanto al campo **Convenzione CONSIP** apre la scheda della convenzione.
 
-### Calcolare quanto chiedere alla ragioneria per una convenzione
+Il fabbisogno non si calcola più per convenzione ma per tipo di utenza: il pulsante **Fabbisogno** in fondo alla scheda apre la pagina [Fabbisogno](#controllare-il-fabbisogno-per-tipo-di-utenza) sul tipo delle utenze degli ordini della convenzione (luce, gas…).
 
-Il tab **Fabbisogno** della convenzione dice, capitolo per capitolo, quanti soldi servono per un esercizio e quanto aggiungere (o quanto avanza) rispetto allo stanziamento. Vale per le utenze di luce e gas degli ordini in corso della convenzione (i suoi contratti di fornitura non chiusi che arrivano almeno a oggi, bozze comprese).
+### Controllare il fabbisogno per tipo di utenza
 
-Lo stanziamento è del capitolo, non della convenzione: se sullo stesso capitolo ci sono utenze di più convenzioni in corso (per esempio luce e gas), il fabbisogno le comprende tutte e il totale è lo stesso da qualunque convenzione lo guardi. Ogni utenza conta una volta sola, nella convenzione con l'ordine che finisce più tardi (al cambio di convenzione, quella che continua).
+La pagina **Fabbisogno** (menu, dopo **Impegni**) risponde a due domande, per ogni tipo di utenza: **quest'anno bastano i soldi** per pagare le fatture fino al 31 dicembre? **L'anno dopo** basta lo stanziato, vanno spostate somme tra capitoli o va chiesto di più? Tutti la vedono; costo unitario, aumento e **Ricalcola** sono per amministratori e operatori.
 
-1. Apri la convenzione e scegli **Fabbisogno**. In alto scegli l'esercizio: **Richiesta per il** prossimo anno (di partenza) o per l'anno in corso.
-2. Il riquadro in testa riassume: **Per il … servono … €, stanziati … €**, quanto aggiungere e su quanti capitoli, quanto avanza e il **fabbisogno extra** che resta dopo gli spostamenti tra capitoli.
-3. Leggi la tabella. Per ogni capitolo: **Stanziato** e **Spesa utenze** dell'anno prima (fatture delle utenze del capitolo, su qualunque capitolo la ragioneria le abbia pagate, più la stima dei giorni non ancora fatturati fino al 31 dicembre: non è il fatturato del capitolo del tab Esercizi), **Stanziato** dell'esercizio (assestato, altrimenti iniziale), **Serve nel …** (la stima dell'anno intero, come se la fornitura continuasse anche dopo la scadenza degli ordini) e **Differenza**: in rosso con il più quanto aggiungere, in verde con il meno quanto avanza. «non caricato» = lo stanziamento dell'esercizio non è inserito nella scheda del capitolo.
-4. I bollini accanto al capitolo: **+ 1 altra convenzione** (il fabbisogno comprende anche le sue utenze: il nome è nel suggerimento), **+ N utenze fuori convenzione** (il capitolo paga anche utenze attive che non sono in nessuna convenzione calcolata: non sono nel fabbisogno, tieni conto della loro spesa), **stima incerta** (meno del 60 % della stima viene da fatture, storico dei consumi o presunto annuo).
-5. Un clic su un capitolo mostra il dettaglio: fatture arrivate delle utenze (su qualunque capitolo) e stima del non fatturato dell'anno prima, utenze del capitolo, quota di questa convenzione e delle altre, gli impegni di questa convenzione nell'esercizio (impegnato, rimanenza, da fatturare fino alla fine degli ordini e, se non basta, quanto impegnare) e le utenze di questa convenzione con fatture, stima e origine della stima: **Storico dei consumi** (i consumi dello stesso periodo dell'anno prima, corretti con l'andamento recente), **Presunto annuo** (il consumo presunto della scheda utenza), **Stima dalla sola spesa** (la spesa media delle fatture, per le utenze senza consumi), **Senza dati**. Un clic sull'utenza ne apre la scheda.
-6. Sotto la tabella, **Simulazione degli spostamenti tra capitoli**: l'avanzo dei capitoli spuntati in **Da dove togliere** copre i capitoli in **Dove mettere**, dal più grande al più grande; l'elenco dice quanto spostare da quale capitolo a quale. Togli la spunta ai capitoli il cui avanzo serve ad altro (per esempio alle utenze fuori convenzione). Quello che resta scoperto è il **fabbisogno extra da finanziare**.
-7. Controlla il **Costo unitario** usato per la stima. L'app propone il costo medio tutto incluso delle fatture degli ultimi tre mesi (IVA compresa). Se conosci un prezzo diverso (nuovo listino, rincaro annunciato) scrivilo nel campo **A mano** e premi Invio: la stima si ricalcola subito. **Torna al proposto** lo toglie. Il prezzo a mano possono cambiarlo amministratori e operatori e vale solo per le utenze di questa convenzione.
-8. **Esporta Excel** scarica un file con quattro fogli: la richiesta per capitolo (con fatture e stima separate e le quote delle convenzioni), gli spostamenti simulati con le spunte attuali, le utenze e la **Legenda** con il significato di ogni colonna. **Ricalcola** aggiorna la stima.
+In alto scegli il tipo: **Luce**, **Gas**, **Acqua**, **Connettività** e, se ci sono capitoli che pagano utenze di tipi diversi, **Misti**. Il punto rosso accanto al tipo dice che mancano soldi quest'anno o l'anno dopo. Il calcolo si rifà da solo ogni notte e dopo i salvataggi che contano (fatture, impegni, capitoli delle utenze); **Ricalcolato** dice quando, il pulsante con la freccia lo rifà subito.
 
-In alto trovi anche **Fatture arrivate fino al**: l'ultimo giorno coperto dalle fatture delle utenze. Se è vecchio di mesi la stima pesa di più: controlla che le fatture del fornitore arrivino.
+1. **I due riquadri in testa.** A sinistra l'anno in corso: **basta** oppure **mancano … €**, e sotto quanto **impegnare**, **spostare** (di cui riducendo impegni) e chiedere con una **variazione**. A destra l'anno dopo: **basta lo stanziato** oppure **chiedere … € in più**, gli spostamenti tra capitoli, quanto avanza, il costo unitario usato e l'aumento.
+2. **Anno in corso**, una riga per capitolo: **Utenze**, **Fatturato** (fatture dell'anno arrivate), **Previsto** (i giorni non ancora fatturati fino al 31 dicembre, solo quelli a carico del Comune), **Rimanenza** degli impegni, **Da impegnare** (assestato meno impegnato), **Saldo** (rimanenza + da impegnare − previsto: in rosso se non basta), **Esito** e **Copertura**. Passa il mouse sulle intestazioni per il significato.
+3. **L'esito** dice cosa fare sul capitolo che non basta, in quest'ordine: **impegnare** quello che il capitolo ha ancora da impegnare; **ricevere** da un capitolo dello stesso tipo che avanza (prima le somme non impegnate, poi riducendo un impegno in eccesso: la proposta dice quale impegno ridurre e di quanto); **variazione** per quello che resta. «basta» = nessuna azione, «dati insufficienti» = stima poco affidabile (copertura sotto il 60 %).
+4. Un clic sul capitolo apre le sue utenze con l'origine della stima (**Storico dei consumi**, **Presunto annuo**, **Stima dalla sola spesa**, **A bollette** per chi riceve bollette senza periodo, **Senza dati**), il costo unitario, fatturato e previsto; un clic sull'utenza ne apre la scheda.
+5. **Anno dopo**, una riga per capitolo: **Spesa** dell'anno prima, **Previsto** dell'anno dopo intero (con l'aumento), **Stanziato** (iniziale dell'anno dopo; se non c'è ancora, l'assestato dell'anno in corso, con il bollino «assestato») e **Differenza** (in rosso quanto manca).
+6. **Spostamenti**: un riquadro per anno con gli spostamenti proposti da capitolo a capitolo e, in fondo, la **Variazione** (anno in corso) o il **Da chiedere in più** (anno dopo). Togli la spunta ai capitoli che non devono cedere (per esempio perché il loro avanzo serve ad altro): la proposta si rifà solo sulla pagina, non si salva.
+7. **Costo unitario e aumento**: l'app propone il costo medio tutto incluso delle fatture del tipo degli ultimi tre mesi; per le utenze con consumi in fattura usa il loro. Se conosci un prezzo diverso (nuovo listino, rincaro annunciato) scrivilo in **Costo unitario a mano**: vale per tutte le utenze del tipo finché non premi **Torna al proposto**. **Aumento anno dopo (%)** si applica solo al previsto dell'anno dopo.
+8. **Excel** scarica un foglio per tipo con le due tabelle, il foglio **Spostamenti** (le proposte senza esclusioni) e la **Legenda**.
 
-Se nell'esercizio in corso gli impegni della convenzione non bastano (manca più di 200 € e più del 5 % dell'impegnato), in alto nella scheda compare il badge **Impegni insufficienti**. Il calcolo degli impegni si aggiorna da solo ogni notte e ogni volta che salvi un impegno o una fattura dei contratti della convenzione.
+In fondo alle tabelle, **Senza capitolo** conta le utenze del tipo che non hanno un capitolo di spesa: la loro spesa non entra nel confronto, assegna il capitolo (o la destinazione dell'immobile) per farle contare.
 
-Per le utenze che entreranno nella convenzione più avanti, crea subito un **ordine in bozza** (contratto di fornitura con la spunta Bozza, le utenze e le date previste): nel dettaglio sono marcate «Bozza».
+I bollini accanto al capitolo:
 
-Se gli ordini della convenzione sono tutti chiusi o scaduti il tab lo dice: non serve chiedere altro. Se invece gli ordini sono in corso ma le loro fatture non hanno righe per utenza (servizi a canone), il fabbisogno non si può stimare dalle utenze e il tab lo dice.
+- **impegni non di fornitura**: rimanenza di impegni non collegati ai contratti di fornitura delle utenze del capitolo (canoni, servizi). Contano nella rimanenza ma le loro fatture future non sono previste: il capitolo può sembrare a posto quando non lo è.
+- **pagato altrove**: fatture delle utenze del capitolo che la ragioneria ha pagato su altri capitoli negli ultimi 12 mesi. In quel caso un capitolo «manca» e l'altro «avanza» della stessa cifra e la proposta li riallinea con uno spostamento; il totale del tipo è giusto.
+- **canoni**: quote dell'anno di fatture senza righe per utenza. Riducono la rimanenza ma i giorni restano previsti: la mancanza può risultare più alta del vero.
 
-Sopra la tabella un riquadro avvisa di ciò che cambia la stima, dicendo cosa fare e su quali ordini o utenze: ordini non chiusi senza date di fornitura (completa le date, altrimenti non entrano nel calcolo), utenze senza dati, utenze con righe di fattura senza periodo, utenze di altro tipo escluse, annualità di impegno senza importo, impegni collegati anche a un'altra convenzione, fatture senza righe per utenza (canoni o servizi non previsti). Se il calcolo non riesce, «Ricalcola» lo riprova.
+Il tab **Misti** confronta il capitolo intero (stanziamento e impegni non si dividono per tipo) e i suoi capitoli non cedono né ricevono negli spostamenti degli altri tab.
 
 Limiti da conoscere:
 
-- È una stima, non un dato di contabilità. Nella prova sui dati del 2026 il totale previsto a inizio anno si è scostato di circa il 10 % dal fatturato vero; sul singolo capitolo lo scarto può essere maggiore.
-- Il prezzo futuro non lo conosce nessuno: l'app propone quello recente e mostra l'effetto del prezzo che scrivi tu.
-- Le utenze fuori da ogni convenzione, i canoni e le fatture senza righe per utenza non entrano nella stima.
-- Acqua e connettività non sono calcolate.
+- È una stima, non un dato di contabilità: sul singolo capitolo lo scarto può essere ampio, sul totale del tipo è più affidabile.
+- L'acqua è stimata quasi tutta dalla spesa finché non arrivano letture o consumi; una bolletta mai arrivata diventa previsto pieno.
+- Senza i consumi dell'anno prima la stima usa la spesa media degli ultimi 12 mesi: per il gas, con soli mesi invernali in archivio, a metà anno il previsto dell'estate risulta molto più alto del vero.
+- Un'utenza cessata senza la cessazione registrata continua a essere prevista: registra la cessazione nel tab **Fornitura** dell'utenza.
+- I numeri per capitolo cambiano quando si riordinano i capitoli; quelli per tipo no.
 
 ### Attivazioni, cessazioni e volture di un'utenza
 
@@ -467,7 +469,7 @@ Un CIG può essere usato da un solo contratto. Il numero d'ordine CONSIP è unic
 
 **Contratti in scadenza in dashboard:** il riquadro elenca i contratti non chiusi che scadono nei prossimi 4 mesi. Un contratto sparisce dall'elenco quando tutte le sue utenze sono già in un altro contratto non chiuso (anche in bozza) che parte entro il giorno dopo la scadenza; se il nuovo contratto ne prende solo una parte, accanto alle utenze compare quante sono ancora «senza contratto successivo».
 
-**Ordine in bozza:** quando aderisci a una convenzione e sai già quali utenze entreranno più tardi, ma il loro ordine non è ancora emesso, crea il contratto con la spunta **Bozza (ordine non ancora emesso)**. Il CIG è facoltativo; **Decorrenza Fornitura** e **Scadenza Fornitura** previste sono obbligatorie. Collega le utenze come in un contratto normale, anche con **Collega le utenze di un contratto**. Una bozza serve a calcolare quanto impegnare per la convenzione e si può già collegare agli impegni, ma non è un contratto valido: non copre le utenze (che restano segnalate se non hanno un altro contratto), non riceve fatture (né dall'import né inserite a mano), non compare tra i contratti in scadenza della dashboard (però toglie da quell'elenco il contratto che sostituisce, come un nuovo contratto vero), non si può chiudere né rinnovare con **Nuovo contratto con queste utenze** e, se nasce da quel pulsante, non chiude il contratto precedente. Quando l'ordine è emesso togli la spunta e inserisci il CIG: da quel momento è un contratto come gli altri e non può tornare bozza.
+**Ordine in bozza:** quando aderisci a una convenzione e sai già quali utenze entreranno più tardi, ma il loro ordine non è ancora emesso, crea il contratto con la spunta **Bozza (ordine non ancora emesso)**. Il CIG è facoltativo; **Decorrenza Fornitura** e **Scadenza Fornitura** previste sono obbligatorie. Collega le utenze come in un contratto normale, anche con **Collega le utenze di un contratto**. Una bozza si può già collegare agli impegni, ma non è un contratto valido: non copre le utenze (che restano segnalate se non hanno un altro contratto), non riceve fatture (né dall'import né inserite a mano), non compare tra i contratti in scadenza della dashboard (però toglie da quell'elenco il contratto che sostituisce, come un nuovo contratto vero), non si può chiudere né rinnovare con **Nuovo contratto con queste utenze** e, se nasce da quel pulsante, non chiude il contratto precedente. Quando l'ordine è emesso togli la spunta e inserisci il CIG: da quel momento è un contratto come gli altri e non può tornare bozza.
 
 Nella scheda dell'utenza i contratti di fornitura compaiono con quelli **in corso** in alto, poi dal più recente al più vecchio.
 
@@ -511,9 +513,8 @@ Senza stato restano le fatture prima dell'anno di partenza dell'import e quelle 
 | Fatture | Fuori dai periodi di attività · Con righe senza utenza (né contratto in testata) · Esito scartato dallo SDI · Quote d'impegno che non tornano col totale · Differenze trovate dall'import (vedi sotto) |
 | Contratti di fornitura | Senza CIG (non esclusi) · CIG duplicati · Bozze scadute (ordine in bozza con decorrenza prevista già passata: da emettere o da eliminare) |
 | Contratti immobiliari | Senza immobile · Senza parti |
-| Capitoli di spesa | Oltre l'assestato dell'anno · Senza assestato dell'anno · Variazione di bilancio da chiedere (l'ammanco previsto dalle convenzioni supera quanto resta da impegnare sul capitolo) |
-| Convenzioni CONSIP | Impegni insufficienti (nell'esercizio in corso il previsto da fatturare supera la rimanenza degli impegni: vedi [Calcolare quanto chiedere alla ragioneria per una convenzione](#calcolare-quanto-chiedere-alla-ragioneria-per-una-convenzione)) |
-| Impegni | Sforati · Senza contratto · Senza importo · Dalla contabilità senza contratto · Convenzione con impegni insufficienti (gli impegni da integrare) |
+| Capitoli di spesa | Oltre l'assestato dell'anno · Senza assestato dell'anno · Impegni insufficienti (nell'anno in corso il previsto da fatturare supera la rimanenza degli impegni: vedi [Controllare il fabbisogno per tipo di utenza](#controllare-il-fabbisogno-per-tipo-di-utenza)) · Variazione di bilancio da chiedere (nel tipo di utenza mancano soldi anche dopo gli spostamenti: la variazione proposta è su questo capitolo) |
+| Impegni | Sforati · Senza contratto · Senza importo · Dalla contabilità senza contratto · Impegni insufficienti (gli impegni dei capitoli dove la rimanenza non basta) |
 | Soggetti terzi | Senza P.IVA o codice fiscale |
 
 In dashboard compare anche **Funzioni immobile senza tipologia MEF**: funzioni usate da immobili di proprietà a cui manca la tipologia del censimento MEF. Per l'import dalla PEC compaiono **Import fatture fermo** (nessun giro riuscito da più di 2 ore), **Fatture PEC in attesa di import** (fatture di fornitori in perimetro non ancora inserite), **Fornitori con fatture senza pattern** (un clic apre l'editor) e **Differenze trovate dall'import fatture**. Per l'import della contabilità compare **Fatture pagate dalla ragioneria non trovate**: liquidazioni su impegni di UtenzePA la cui fattura non c'è e non si può creare (manca il totale o il fornitore non ha un contratto di fornitura).
@@ -636,13 +637,13 @@ L'import non corregge mai le anagrafiche: segnala le differenze, che trovi in da
 
 **Apri un ticket se:** l'assestato è aggiornato ma l'avviso indica cifre diverse.
 
-### La convenzione risulta con impegni insufficienti
+### Il fabbisogno dice che mancano soldi
 
-**Causa:** nell'esercizio in corso, su almeno un capitolo, la stima di quello che resta da fatturare supera la rimanenza degli impegni della convenzione di oltre 200 € e di oltre il 5 % dell'impegnato.
+**Causa:** nella pagina **Fabbisogno**, per l'anno in corso, il previsto da fatturare di un capitolo supera la rimanenza dei suoi impegni di oltre 200 € e di oltre il 5 % della rimanenza (l'esito dice se basta impegnare quello che il capitolo ha ancora da impegnare o se serve spostare o chiedere una variazione); per l'anno dopo, il previsto supera lo stanziato. In dashboard e negli elenchi Capitoli e Impegni compare **Impegni insufficienti** o **Variazione di bilancio da chiedere**.
 
-**Soluzione:** apri il tab **Fabbisogno** della convenzione, scegli l'anno in corso e apri i capitoli: nel dettaglio la riga degli impegni dice quanto impegnare. Se l'ammanco è vero, chiedi di integrare l'impegno di quella cifra; se sul capitolo non resta abbastanza da impegnare (segnalazione **Variazione di bilancio da chiedere**) serve prima la variazione. Se la stima è troppo alta, controlla il costo unitario (puoi scriverne uno a mano), le date degli ordini e le utenze del capitolo: un'utenza cessata senza la cessazione registrata continua a essere prevista.
+**Soluzione:** apri **Fabbisogno** sul tipo segnalato e leggi l'esito del capitolo: **impegnare** (chiedi di integrare l'impegno di quella cifra), **ricevere** (sposta dal capitolo indicato nel riquadro **Spostamenti**, riducendo l'impegno indicato se serve) o **variazione**. Prima controlla che la stima sia giusta: apri il capitolo e guarda le utenze con il previsto più alto e l'origine della stima, il costo unitario (puoi scriverne uno a mano), le utenze cessate senza cessazione registrata e i bollini **pagato altrove** e **canoni**.
 
-**Apri un ticket se:** l'impegno è stato integrato e la segnalazione resta anche il giorno dopo, oppure i numeri del tab non tornano con le fatture dell'utenza.
+**Apri un ticket se:** dopo aver integrato l'impegno e premuto **Ricalcola** la segnalazione resta, oppure il fatturato del capitolo non torna con le fatture delle sue utenze.
 
 ### «Con l'import della contabilità attivo questo dato arriva dalla contabilità.»
 

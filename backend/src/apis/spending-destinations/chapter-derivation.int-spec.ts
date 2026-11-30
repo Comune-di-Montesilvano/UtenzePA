@@ -85,6 +85,8 @@ describe('ChapterDerivationService (integrazione)', () => {
     const u = await insertUtility(ds, { utility_type_id_fk: light, budget_chapter_code_fk: c2 });
     await insert(ds, 'utility_assets', { utility_id: u, asset_id: a });
     const before = (await utilityOf(u)).update_date;
+    const derived = jest.fn();
+    service.onChaptersChanged(derived);
 
     await service.requestAll();
     let row = await utilityOf(u);
@@ -98,12 +100,14 @@ describe('ChapterDerivationService (integrazione)', () => {
     expect(audits).toHaveLength(1);
     expect(Number(audits[0].user_id)).toBe(SYSTEM_USER_ID);
     expect(reconcile.reconcileUtilities).toHaveBeenCalledWith([u]);
+    expect(derived).toHaveBeenCalledTimes(1);
     expect(service.lastResults().get(u)?.chapter_id).toBe(c1);
 
     // Secondo giro senza cambi: nessuna scrittura.
     reconcile.reconcileUtilities.mockClear();
     await service.requestAll();
     expect(reconcile.reconcileUtilities).not.toHaveBeenCalled();
+    expect(derived).toHaveBeenCalledTimes(1);
 
     // Etichetta spostata da C1 a C3: l'utenza segue.
     await ds.query(
