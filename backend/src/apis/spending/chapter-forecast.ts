@@ -382,12 +382,14 @@ export function currentYearPlan(rows: FcBalanceInput[]): FcCurrentPlan {
   const balance = round2(
     rows.reduce((s, r) => s + r.remaining + Math.max(r.to_commit ?? 0, 0) - r.expected, 0),
   );
+  // Cede chi ha saldo positivo: il non impegnato al netto di quanto impegna
+  // per sé, poi l'impegno in eccesso.
   const donors = rows
-    .filter((r) => r.remaining >= r.expected)
+    .filter((r) => r.remaining + Math.max(r.to_commit ?? 0, 0) > r.expected)
     .map((r) => ({
       id: r.chapter_id,
-      free: Math.max(r.to_commit ?? 0, 0),
-      excess: r.remaining - r.expected,
+      free: round2(Math.max(r.to_commit ?? 0, 0) - Math.max(r.expected - r.remaining, 0)),
+      excess: round2(Math.max(r.remaining - r.expected, 0)),
       commitments: [...r.commitments]
         .filter((c) => c.remaining > 0)
         .sort((a, b) => b.remaining - a.remaining)

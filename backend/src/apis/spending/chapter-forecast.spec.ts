@@ -237,6 +237,32 @@ describe('currentYearPlan', () => {
     expect(plan.actions).toEqual([{ chapter_id: 1, commit: 0, moves_in: [], variation: 3000 }]);
   });
 
+  it('un capitolo che impegna per sé cede il «da impegnare» che gli avanza', () => {
+    // Capitolo 2: rimanenza 500 < previsto 1500, impegna 1000 dei suoi 5000:
+    // gli restano 4000 non impegnati, che coprono il capitolo 1.
+    const plan = currentYearPlan([
+      { chapter_id: 1, expected: 3000, remaining: 0, to_commit: 0, commitments: [] },
+      { chapter_id: 2, expected: 1500, remaining: 500, to_commit: 5000, commitments: [] },
+    ]);
+    expect(plan.balance).toBeCloseTo(1000, 2);
+    expect(plan.status).toBe('ok');
+    const a1 = plan.actions.find((x) => x.chapter_id === 1)!;
+    expect(a1.moves_in).toEqual([{ from: 2, amount: 3000, reduce: [] }]);
+    expect(a1.variation).toBe(0);
+    const a2 = plan.actions.find((x) => x.chapter_id === 2)!;
+    expect(a2.commit).toBe(1000);
+    expect(plan.totals).toEqual({ commit: 1000, move: 3000, move_from_commitments: 0, variation: 0 });
+  });
+
+  it('con saldo del tipo negativo la variazione è il saldo cambiato di segno', () => {
+    const plan = currentYearPlan([
+      { chapter_id: 1, expected: 30000, remaining: 1000, to_commit: 0, commitments: [] },
+      { chapter_id: 2, expected: 9000, remaining: 500, to_commit: 28000, commitments: [] },
+    ]);
+    expect(plan.balance).toBeCloseTo(-9500, 2);
+    expect(plan.totals.variation).toBeCloseTo(9500, 2);
+  });
+
   it('mancanza sotto soglia: nessuna azione', () => {
     const plan = currentYearPlan([
       { chapter_id: 1, expected: 1150, remaining: 1000, to_commit: null, commitments: [] },
