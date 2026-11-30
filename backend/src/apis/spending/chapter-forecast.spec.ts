@@ -1,0 +1,278 @@
+import { HardTypeEnum } from '@apis/utility-types/enum/hard-type.enum';
+import { ConsumptionKind } from '@apis/utility-consumptions/enum/consumption-kind.enum';
+import { toDay } from '@apis/utility-consumptions/consumption-calculator';
+import { SupplyEventType } from '@apis/utility-supply/enum/supply-event-type.enum';
+import type { SupplyEventLike } from '@apis/utility-supply/supply-state';
+import type { StatsLine } from './chapter-utility-stats';
+import {
+  alertOf,
+  billsYear,
+  chapterType,
+  currentYearPlan,
+  type FcUtility,
+  isBillsUtility,
+  nextYearPlan,
+  utilityYears,
+} from './chapter-forecast';
+
+const utility = (over: Partial<FcUtility> = {}): FcUtility => ({
+  id: 1,
+  utility_code: 'POD1',
+  hard_type: HardTypeEnum.LIGHT,
+  chapter_id: 7,
+  estimated_annual_consumption: null,
+  lines: [],
+  consumptions: [],
+  events: [],
+  ...over,
+});
+
+const dated = (start: string, end: string, amount: number): StatsLine => ({
+  amount,
+  period_start: start,
+  period_end: end,
+  invoice_date: end,
+});
+const bill = (date: string, amount: number): StatsLine => ({
+  amount,
+  period_start: null,
+  period_end: null,
+  invoice_date: date,
+});
+
+const NOV30 = toDay('2026-11-30');
+const ctx = (over: Partial<Parameters<typeof utilityYears>[1]> = {}) => ({
+  today: NOV30,
+  years: [2026],
+  trend: 1,
+  price: null as number | null,
+  ...over,
+});
+
+describe('utilityYears', () => {
+  it('giorni fatturati dalla riga, il resto dalla spesa media dei giorni fatturati', () => {
+    const [y] = utilityYears(
+      utility({ lines: [dated('2026-01-01', '2026-01-10', 100)] }),
+      ctx({ today: toDay('2026-01-10') }),
+    );
+    expect(y.billed).toBeCloseTo(100, 6);
+    expect(y.expected).toBeCloseTo(3550, 6);
+    expect(y.source).toBe('spend');
+    expect(y.days).toBe(365);
+    expect(y.good_days).toBe(10);
+  });
+
+  it('storico dei consumi × andamento × prezzo', () => {
+    const [y] = utilityYears(
+      utility({
+        consumptions: [
+          {
+            kind: ConsumptionKind.PERIOD,
+            period_start: '2025-01-01',
+            period_end: '2025-12-31',
+            consumption: 3650,
+          },
+        ],
+      }),
+      ctx({ trend: 1.2, price: 0.5 }),
+    );
+    expect(y.source).toBe('history');
+    expect(y.expected).toBeCloseTo(2190, 6);
+    expect(y.good_days).toBe(365);
+  });
+
+  it('presunto annuo × prezzo senza storico', () => {
+    const [y] = utilityYears(utility({ estimated_annual_consumption: 3650 }), ctx({ price: 0.5 }));
+    expect(y.source).toBe('annual');
+    expect(y.expected).toBeCloseTo(1825, 6);
+  });
+
+  it('senza dati: nulla di previsto', () => {
+    const [y] = utilityYears(utility(), ctx());
+    expect(y.source).toBe('none');
+    expect(y.expected).toBe(0);
+    expect(y.good_days).toBe(0);
+  });
+
+  it('cessazione con data futura ferma il previsto da quel giorno', () => {
+    const cessation: SupplyEventLike = {
+      id: 1,
+      type: SupplyEventType.CESSATION,
+      third_party_id_fk: null,
+      requested_on: '2026-06-01',
+      effective_on: '2026-07-01',
+      date_unknown: false,
+      cancelled_on: null,
+      deleted: false,
+      utilizer_grant_id_fk: null,
+      create_date: '2026-06-01',
+    };
+    const [y] = utilityYears(
+      utility({ estimated_annual_consumption: 3650, events: [cessation] }),
+      ctx({ price: 0.5 }),
+    );
+    // Il giorno della cessazione è ancora attivo (supply-state).
+    expect(y.expected).toBeCloseTo(182 * 5, 6);
+  });
+
+  it('anno passato: solo il fatturato, niente previsto', () => {
+    const [y] = utilityYears(
+      utility({ estimated_annual_consumption: 3650 }),
+      ctx({ price: 0.5, years: [2025] }),
+    );
+    expect(y.expected).toBe(0);
+  });
+
+  it('riga senza periodo in un’utenza «a giorni»: solo fatturato, non cambia il previsto', () => {
+    const [y] = utilityYears(
+      utility({ lines: [dated('2026-01-01', '2026-01-10', 100), bill('2026-05-05', 30)] }),
+      ctx({ today: toDay('2026-01-10') }),
+    );
+    expect(y.billed).toBeCloseTo(130, 6);
+    expect(y.expected).toBeCloseTo(3550, 6);
+  });
+});
+
+describe('utenza a bollette', () => {
+  const lines = [
+    bill('2025-03-24', 17284),
+    bill('2025-06-17', 3538),
+    bill('2025-09-16', 3835),
+    bill('2025-12-17', 3835),
+    bill('2026-03-18', 3900),
+  ];
+
+  it('riconosciuta quando le righe senza periodo sono la maggior parte', () => {
+    expect(isBillsUtility(lines, NOV30)).toBe(true);
+    expect(
+      isBillsUtility([dated('2026-01-01', '2026-06-30', 1000), bill('2026-03-01', 10)], NOV30),
+    ).toBe(false);
+  });
+
+  it('anno = bolletta mediana × bollette all’anno (il conguaglio non sposta la mediana)', () => {
+    expect(billsYear(lines, NOV30)).toBeCloseTo(3835 * 4, 6);
+  });
+
+  it('meno di due bollette: quattro all’anno', () => {
+    expect(billsYear([bill('2026-03-18', 1000)], NOV30)).toBeCloseTo(4000, 6);
+  });
+
+  it('previsto = anno − già fatturato, anno dopo = anno intero', () => {
+    const [cur, next] = utilityYears(utility({ lines }), ctx({ years: [2026, 2027] }));
+    expect(cur.source).toBe('bills');
+    expect(cur.billed).toBeCloseTo(3900, 6);
+    expect(cur.expected).toBeCloseTo(3835 * 4 - 3900, 6);
+    expect(next.billed).toBe(0);
+    expect(next.expected).toBeCloseTo(3835 * 4, 6);
+  });
+
+  it('previsto mai negativo', () => {
+    const [cur] = utilityYears(
+      utility({
+        lines: [bill('2026-01-10', 100), bill('2026-04-10', 100), bill('2026-07-10', 5000)],
+      }),
+      ctx(),
+    );
+    expect(cur.expected).toBe(0);
+  });
+});
+
+describe('chapterType', () => {
+  it('vince il tipo del capitolo', () => {
+    expect(chapterType(HardTypeEnum.GAS, [HardTypeEnum.LIGHT])).toBe(HardTypeEnum.GAS);
+  });
+  it('senza tipo: quello delle utenze, MIXED se più di uno, null senza utenze', () => {
+    expect(chapterType(null, [HardTypeEnum.WATER, HardTypeEnum.WATER])).toBe(HardTypeEnum.WATER);
+    expect(chapterType(null, [HardTypeEnum.WATER, HardTypeEnum.LIGHT])).toBe('MIXED');
+    expect(chapterType(null, [])).toBeNull();
+  });
+});
+
+describe('alertOf', () => {
+  it('soglie e copertura', () => {
+    expect(alertOf(150, 1000, 1)).toBeNull();
+    expect(alertOf(300, 10000, 1)).toBeNull();
+    expect(alertOf(1000, 10000, 0.5)).toBe('insufficient_data');
+    expect(alertOf(1000, 10000, 0.8)).toBe('short');
+  });
+});
+
+describe('currentYearPlan', () => {
+  it('impegna, poi sposta dal non impegnato e dall’impegno in eccesso del capitolo che avanza', () => {
+    const plan = currentYearPlan([
+      { chapter_id: 1, expected: 5000, remaining: 0, to_commit: 2000, commitments: [] },
+      {
+        chapter_id: 2,
+        expected: 2000,
+        remaining: 6000,
+        to_commit: 1000,
+        commitments: [
+          { id: 21, label: '2026/21', chapter_id: 2, remaining: 2500, supply_linked: true },
+          { id: 22, label: '2026/22', chapter_id: 2, remaining: 3000, supply_linked: true },
+        ],
+      },
+    ]);
+    expect(plan.status).toBe('ok');
+    expect(plan.balance).toBeCloseTo(2000, 2);
+    const a = plan.actions.find((x) => x.chapter_id === 1)!;
+    expect(a.commit).toBe(2000);
+    expect(a.variation).toBe(0);
+    expect(a.moves_in).toEqual([
+      { from: 2, amount: 3000, reduce: [{ commitment_id: 22, amount: 2000 }] },
+    ]);
+    expect(plan.totals).toEqual({
+      commit: 2000,
+      move: 3000,
+      move_from_commitments: 2000,
+      variation: 0,
+    });
+  });
+
+  it('un solo capitolo che manca: variazione', () => {
+    const plan = currentYearPlan([
+      { chapter_id: 1, expected: 4000, remaining: 1000, to_commit: 0, commitments: [] },
+    ]);
+    expect(plan.status).toBe('short');
+    expect(plan.balance).toBeCloseTo(-3000, 2);
+    expect(plan.actions).toEqual([{ chapter_id: 1, commit: 0, moves_in: [], variation: 3000 }]);
+  });
+
+  it('mancanza sotto soglia: nessuna azione', () => {
+    const plan = currentYearPlan([
+      { chapter_id: 1, expected: 1150, remaining: 1000, to_commit: null, commitments: [] },
+    ]);
+    expect(plan.actions).toEqual([]);
+    expect(plan.status).toBe('ok');
+  });
+});
+
+describe('nextYearPlan', () => {
+  it('aumento, spostamenti, stanziamento mancante in extra', () => {
+    const plan = nextYearPlan(
+      [
+        { chapter_id: 1, expected: 10000, budget: 8000 },
+        { chapter_id: 2, expected: 5000, budget: 9000 },
+        { chapter_id: 3, expected: 1000, budget: null },
+      ],
+      10,
+    );
+    expect(plan.moves).toEqual([{ from: 2, to: 1, amount: 3000 }]);
+    expect(plan.extra).toBeCloseTo(1100, 2);
+    expect(plan.free).toBeCloseTo(500, 2);
+    expect(plan.balance).toBeCloseTo(-600, 2);
+    expect(plan.status).toBe('short');
+  });
+
+  it('avanzi che coprono tutto: ok', () => {
+    const plan = nextYearPlan(
+      [
+        { chapter_id: 1, expected: 10000, budget: 9000 },
+        { chapter_id: 2, expected: 5000, budget: 7000 },
+      ],
+      0,
+    );
+    expect(plan.status).toBe('ok');
+    expect(plan.extra).toBe(0);
+    expect(plan.free).toBeCloseTo(1000, 2);
+  });
+});
