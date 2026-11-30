@@ -56,6 +56,8 @@ export const routes: Routes = [
       {path: 'asset-function', component: AssetFunctionComponent},
       {path: 'budget-chapter', component: BudgetChaptersComponent},
       {path: 'commitments', component: CommitmentsComponent},
+      // Caricata a parte: il bundle iniziale è vicino al limite.
+      {path: 'forecast', loadComponent: () => import('./pages/forecast/forecast-page.component').then(m => m.ForecastPageComponent)},
       {path: 'building', component: AssetsComponent},
       {path: 'complexes', component: ComplexesComponent},
       {path: 'acts', component: ActsComponent},
