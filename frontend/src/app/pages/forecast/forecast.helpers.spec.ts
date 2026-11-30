@@ -1,4 +1,4 @@
-import {currentMoveRows, forecastXlsx, nextMoveRows, simulateMoves} from './forecast.helpers';
+import {currentHeadline, currentMoveRows, forecastXlsx, nextMoveRows, simulateMoves} from './forecast.helpers';
 import type {TypeView} from './forecast.model';
 
 const view = (over: Partial<TypeView> = {}): TypeView => ({
@@ -55,6 +55,29 @@ describe('simulateMoves', () => {
     const plan = simulateMoves(nextMoveRows(view()), new Set());
     expect(plan.moves).toEqual([{from: 2, to: 1, amount: 3000}]);
     expect(plan.extra).toBe(2000);
+  });
+
+  it('anno dopo: il previsto dei capitoli senza stanziamento resta da chiedere anche con esclusioni', () => {
+    const v = view();
+    v.next.rows.push({chapter_id: 3, label: '300/0', destination: null, prev_year_spend: 0, expected: 10000,
+      budget: null, budget_source: null, difference: null});
+    expect(simulateMoves(nextMoveRows(v), new Set()).extra).toBe(12000);
+    expect(simulateMoves(nextMoveRows(v), new Set([2])).extra).toBe(15000);
+  });
+});
+
+describe('currentHeadline', () => {
+  it('mancanze sotto soglia: «basta», coerente con variazione 0', () => {
+    const v = view();
+    v.current.plan = {balance: -300, status: 'ok', actions: [], totals: {commit: 0, move: 0, move_from_commitments: 0, variation: 0}};
+    expect(currentHeadline(v)).toBe('2026: basta');
+  });
+
+  it('mancano = variazione proposta', () => {
+    const v = view();
+    v.current.plan = {balance: -2900, status: 'short', actions: [],
+      totals: {commit: 0, move: 0, move_from_commitments: 0, variation: 3000}};
+    expect(currentHeadline(v)).toBe(`2026: mancano ${(3000).toLocaleString('it-IT', {style: 'currency', currency: 'EUR'})}`);
   });
 });
 

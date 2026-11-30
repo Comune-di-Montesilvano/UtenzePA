@@ -639,7 +639,7 @@ L'import non corregge mai le anagrafiche: segnala le differenze, che trovi in da
 
 ### Il fabbisogno dice che mancano soldi
 
-**Causa:** nella pagina **Fabbisogno**, per l'anno in corso, il previsto da fatturare di un capitolo supera la rimanenza dei suoi impegni più quello che ha ancora da impegnare, di oltre 200 € e di oltre il 5 %; per l'anno dopo, il previsto supera lo stanziato. In dashboard e negli elenchi Capitoli e Impegni compare **Impegni insufficienti** o **Variazione di bilancio da chiedere**.
+**Causa:** nella pagina **Fabbisogno**, per l'anno in corso, il previsto da fatturare di un capitolo supera la rimanenza dei suoi impegni di oltre 200 € e di oltre il 5 % della rimanenza (l'esito dice se basta impegnare quello che il capitolo ha ancora da impegnare o se serve spostare o chiedere una variazione); per l'anno dopo, il previsto supera lo stanziato. In dashboard e negli elenchi Capitoli e Impegni compare **Impegni insufficienti** o **Variazione di bilancio da chiedere**.
 
 **Soluzione:** apri **Fabbisogno** sul tipo segnalato e leggi l'esito del capitolo: **impegnare** (chiedi di integrare l'impegno di quella cifra), **ricevere** (sposta dal capitolo indicato nel riquadro **Spostamenti**, riducendo l'impegno indicato se serve) o **variazione**. Prima controlla che la stima sia giusta: apri il capitolo e guarda le utenze con il previsto più alto e l'origine della stima, il costo unitario (puoi scriverne uno a mano), le utenze cessate senza cessazione registrata e i bollini **pagato altrove** e **canoni**.
 

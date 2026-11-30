@@ -32,7 +32,7 @@ interface MoveLine {
   template: `
     <div class="fc">
       <div class="fc-cards">
-        <div class="fc-card" [class.fc-card--short]="view.current.plan.balance < 0">
+        <div class="fc-card" [class.fc-card--short]="view.current.plan.status === 'short'">
           <div class="fc-title">{{ currentTitle }}</div>
           <div class="fc-small">
             impegnare {{ eur(view.current.plan.totals.commit) }} ·

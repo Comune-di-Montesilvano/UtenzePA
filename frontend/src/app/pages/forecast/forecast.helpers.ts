@@ -48,6 +48,8 @@ export interface MoveRow {
   chapter_id: number | null;
   // > 0 = manca, < 0 = avanza, null = senza stanziamento (non partecipa).
   request: number | null;
+  // Senza stanziamento: il previsto resta da chiedere (come nextYearPlan).
+  unbudgeted?: number;
 }
 
 // Anno in corso: chi manca dopo aver impegnato il proprio «da impegnare»;
@@ -63,6 +65,7 @@ export function nextMoveRows(v: TypeView): MoveRow[] {
   return v.next.rows.map((r: NextRow) => ({
     chapter_id: r.chapter_id,
     request: r.budget === null ? null : round2(r.expected - r.budget),
+    unbudgeted: r.budget === null ? r.expected : 0,
   }));
 }
 
@@ -105,7 +108,7 @@ export function simulateMoves(rows: MoveRow[], excluded: ReadonlySet<number | nu
   }
   return {
     moves,
-    extra: round2(takers.reduce((s, t) => s + t.left, 0)),
+    extra: round2(takers.reduce((s, t) => s + t.left, 0) + rows.reduce((s, r) => s + (r.unbudgeted ?? 0), 0)),
     leftover: round2(donors.reduce((s, d) => s + d.left, 0)),
   };
 }
@@ -113,10 +116,11 @@ export function simulateMoves(rows: MoveRow[], excluded: ReadonlySet<number | nu
 export const eur = (n: number | null | undefined): string =>
   n === null || n === undefined ? '—' : n.toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
 
-// Esito in testa al tab: saldo ≥ 0 = basta, altrimenti mancano −saldo.
+// Esito in testa al tab: lo stesso del piano (soglie comprese), così testata,
+// variazione e segnalazioni coincidono.
 export function currentHeadline(v: TypeView): string {
   const p = v.current.plan;
-  return p.balance >= 0 ? `${v.year}: basta` : `${v.year}: mancano ${eur(-p.balance)}`;
+  return p.status === 'short' ? `${v.year}: mancano ${eur(p.totals.variation)}` : `${v.year}: basta`;
 }
 
 export function nextHeadline(v: TypeView): string {

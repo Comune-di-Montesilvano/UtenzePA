@@ -8,6 +8,7 @@ import {
   aggregate,
   chapterType,
   currentYearPlan,
+  withEmptyChapters,
   type FcBalanceInput,
   type FcChapterYear,
   type FcCommitment,
@@ -349,7 +350,7 @@ export class ForecastService {
       chapters,
       tabOfChapter,
       utilities,
-      rows,
+      rows: withEmptyChapters(rows, tabOfChapter, [year, year + 1]),
       types,
       settings,
     };
@@ -506,11 +507,7 @@ export class ForecastService {
         shares_without_lines: round2(withoutLinesBy.get(id) ?? 0),
         coverage,
         balance: round2(remaining + Math.max(toCommit ?? 0, 0) - expected),
-        alert: alertOf(
-          round2(expected - remaining),
-          remaining + Math.max(toCommit ?? 0, 0),
-          coverage,
-        ),
+        alert: alertOf(round2(expected - remaining), Math.max(remaining, 0), coverage),
       };
     });
     const inputs: FcBalanceInput[] = currentRows.map((r) => ({

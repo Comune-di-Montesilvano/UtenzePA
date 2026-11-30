@@ -9,6 +9,7 @@ import {
   billsYear,
   chapterType,
   currentYearPlan,
+  withEmptyChapters,
   type FcUtility,
   isBillsUtility,
   nextYearPlan,
@@ -166,6 +167,37 @@ describe('utenza a bollette', () => {
     expect(next.expected).toBeCloseTo(3835 * 4, 6);
   });
 
+  const ceased = (on: string): SupplyEventLike => ({
+    id: 1,
+    type: SupplyEventType.CESSATION,
+    third_party_id_fk: null,
+    requested_on: on,
+    effective_on: on,
+    date_unknown: false,
+    cancelled_on: null,
+    deleted: false,
+    utilizer_grant_id_fk: null,
+    create_date: on,
+  });
+
+  it('a bollette, cessata: niente previsto né quest’anno né l’anno dopo', () => {
+    const [cur, next] = utilityYears(
+      utility({ lines, events: [ceased('2026-07-01')] }),
+      ctx({ years: [2026, 2027] }),
+    );
+    expect(cur.billed).toBeCloseTo(3900, 6);
+    expect(cur.expected).toBe(0);
+    expect(next.expected).toBe(0);
+  });
+
+  it('a bollette, cessazione futura: anno dopo in proporzione ai giorni a carico', () => {
+    const [, next] = utilityYears(
+      utility({ lines, events: [ceased('2027-07-01')] }),
+      ctx({ years: [2026, 2027] }),
+    );
+    expect(next.expected).toBeCloseTo((3835 * 4 * 182) / 365, 2);
+  });
+
   it('previsto mai negativo', () => {
     const [cur] = utilityYears(
       utility({
@@ -263,6 +295,13 @@ describe('currentYearPlan', () => {
     expect(plan.totals.variation).toBeCloseTo(9500, 2);
   });
 
+  it('soglia sulla rimanenza, non sull’assestato: nulla impegnato = impegnare', () => {
+    const plan = currentYearPlan([
+      { chapter_id: 1, expected: 30000, remaining: 0, to_commit: 700000, commitments: [] },
+    ]);
+    expect(plan.actions).toEqual([{ chapter_id: 1, commit: 30000, moves_in: [], variation: 0 }]);
+  });
+
   it('mancanza sotto soglia: nessuna azione', () => {
     const plan = currentYearPlan([
       { chapter_id: 1, expected: 1150, remaining: 1000, to_commit: null, commitments: [] },
@@ -300,5 +339,17 @@ describe('nextYearPlan', () => {
     expect(plan.status).toBe('ok');
     expect(plan.extra).toBe(0);
     expect(plan.free).toBeCloseTo(1000, 2);
+  });
+});
+
+describe('withEmptyChapters', () => {
+  it('capitolo del tab senza utenze: riga a zero per ogni anno, le altre invariate', () => {
+    const rows = [{ chapter_id: 1, year: 2026, utilities: 2, billed: 10, expected: 5, coverage: 1, tab: 'LIGHT' as const }];
+    const out = withEmptyChapters(rows, new Map([[1, 'LIGHT' as const], [2, 'LIGHT' as const]]), [2026, 2027]);
+    expect(out).toContainEqual(rows[0]);
+    expect(out).toContainEqual({ chapter_id: 2, year: 2026, utilities: 0, billed: 0, expected: 0, coverage: 0, tab: 'LIGHT' });
+    expect(out).toContainEqual({ chapter_id: 2, year: 2027, utilities: 0, billed: 0, expected: 0, coverage: 0, tab: 'LIGHT' });
+    expect(out).toContainEqual({ chapter_id: 1, year: 2027, utilities: 0, billed: 0, expected: 0, coverage: 0, tab: 'LIGHT' });
+    expect(out).toHaveLength(4);
   });
 });
