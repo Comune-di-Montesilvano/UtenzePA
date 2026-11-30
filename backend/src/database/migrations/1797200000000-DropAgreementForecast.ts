@@ -8,8 +8,8 @@ export class DropAgreementForecast1797200000000 implements MigrationInterface {
   name = 'DropAgreementForecast1797200000000';
 
   public async up(q: QueryRunner): Promise<void> {
-    await q.query('DROP TABLE `consip_agreement_prices`');
-    await q.query('DROP TABLE `consip_agreement_forecasts`');
+    await q.query('DROP TABLE IF EXISTS `consip_agreement_prices`');
+    await q.query('DROP TABLE IF EXISTS `consip_agreement_forecasts`');
   }
 
   public async down(q: QueryRunner): Promise<void> {

@@ -8,6 +8,10 @@ export class ChapterForecast1797100000000 implements MigrationInterface {
   name = 'ChapterForecast1797100000000';
 
   public async up(q: QueryRunner): Promise<void> {
+    // Un ripristino di un backup precedente alla v1.63.0 o un avvio interrotto a
+    // metà lascia le tabelle nuove già presenti senza la riga in `migrations`.
+    await q.query('DROP TABLE IF EXISTS `chapter_forecasts`');
+    await q.query('DROP TABLE IF EXISTS `forecast_settings`');
     await q.query(
       'CREATE TABLE `forecast_settings` (`id` int NOT NULL AUTO_INCREMENT, `hard_type` varchar(10) NOT NULL, `unit_price` decimal(12,6) NULL, `increase_pct` decimal(6,2) NULL, `updated_by_user_id` int NULL, `update_date` timestamp(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6), UNIQUE INDEX `UQ_forecast_settings_type` (`hard_type`), PRIMARY KEY (`id`)) ENGINE=InnoDB',
     );
@@ -17,22 +21,24 @@ export class ChapterForecast1797100000000 implements MigrationInterface {
     await q.query(
       'ALTER TABLE `chapter_forecasts` ADD CONSTRAINT `FK_chapter_forecasts_chapter` FOREIGN KEY (`budget_chapter_id_fk`) REFERENCES `budget_chapters`(`id`) ON DELETE CASCADE ON UPDATE NO ACTION',
     );
-    await q.query(
-      `INSERT INTO forecast_settings (hard_type, unit_price, updated_by_user_id, update_date)
-       SELECT p.hard_type, p.unit_price, p.updated_by_user_id, p.update_date
-         FROM consip_agreement_prices p
-        WHERE NOT EXISTS (
-          SELECT 1 FROM consip_agreement_prices p2
-           WHERE p2.hard_type = p.hard_type
-             AND (p2.update_date > p.update_date OR (p2.update_date = p.update_date AND p2.id > p.id)))`,
+    const hasPrices = await q.query(
+      "SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consip_agreement_prices'",
     );
+    if (hasPrices.length) {
+      await q.query(
+        `INSERT INTO forecast_settings (hard_type, unit_price, updated_by_user_id, update_date)
+         SELECT p.hard_type, p.unit_price, p.updated_by_user_id, p.update_date
+           FROM consip_agreement_prices p
+          WHERE NOT EXISTS (
+            SELECT 1 FROM consip_agreement_prices p2
+             WHERE p2.hard_type = p.hard_type
+               AND (p2.update_date > p.update_date OR (p2.update_date = p.update_date AND p2.id > p.id)))`,
+      );
+    }
   }
 
   public async down(q: QueryRunner): Promise<void> {
-    await q.query(
-      'ALTER TABLE `chapter_forecasts` DROP FOREIGN KEY `FK_chapter_forecasts_chapter`',
-    );
-    await q.query('DROP TABLE `chapter_forecasts`');
-    await q.query('DROP TABLE `forecast_settings`');
+    await q.query('DROP TABLE IF EXISTS `chapter_forecasts`');
+    await q.query('DROP TABLE IF EXISTS `forecast_settings`');
   }
 }

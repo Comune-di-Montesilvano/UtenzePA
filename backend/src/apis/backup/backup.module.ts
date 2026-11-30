@@ -5,6 +5,7 @@ import { BackupController, BackupDownloadController } from './backup.controller'
 import { BackupService } from './backup.service';
 import { ChunkedUploadModule } from '@common/chunked-upload/chunked-upload.module';
 import { AuthMysqlModule } from '@apis/auth/auth.module';
+import { ForecastModule } from '@apis/forecast/forecast.module';
 
 // Registrazione programmatica invece del decorator @Cron sul service: @Cron
 // richiederebbe un import statico di '@nestjs/schedule' anche in
@@ -16,7 +17,7 @@ import { AuthMysqlModule } from '@apis/auth/auth.module';
 // vedi package.json). Pattern "Dynamic schedule module" documentato da
 // NestJS: https://docs.nestjs.com/techniques/task-scheduling#dynamic-schedule-module-api
 @Module({
-  imports: [ChunkedUploadModule, AuthMysqlModule],
+  imports: [ChunkedUploadModule, AuthMysqlModule, ForecastModule],
   controllers: [BackupController, BackupDownloadController],
   providers: [BackupService],
 })
