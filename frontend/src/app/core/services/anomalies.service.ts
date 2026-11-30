@@ -109,12 +109,11 @@ export interface Anomalies {
   utilities_destination_missing: AnomalyList<{id: number; utility_id: string; reason: DerivationReason}>;
   // Scaricamento automatico installato ma nessun caricamento riuscito da più di 2 giorni.
   accounting_import_stale: AnomalyList<{id: number; label: string}>;
-  // Convenzioni con impegni che non basteranno nell'esercizio in corso (cache del fabbisogno).
-  agreements_commitments_short: AnomalyList<{
-    id: number;
-    label: string;
+  // Capitoli con impegni che non basteranno nell'esercizio in corso (fabbisogno per tipo, dalla cache):
+  // come coprire = impegnare il proprio «da impegnare», spostare da capitoli dello stesso tipo, variazione.
+  chapters_commitments_short: AnomalyList<ChapterAnomaly & {
     missing: number;
-    chapters: {id: number | null; label: string; missing: number}[];
+    action: 'commit' | 'move' | 'variation';
     commitment_ids: number[];
   }>;
   // Capitoli dove l'ammanco previsto supera il «da impegnare»: serve la variazione di bilancio.

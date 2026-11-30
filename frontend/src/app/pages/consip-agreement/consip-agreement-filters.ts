@@ -22,7 +22,6 @@ export function consipAgreementFilters(): FilterDef[] {
   ];
 }
 
-// Segnalazioni dell'elenco (anomalie della dashboard).
-export const CONSIP_AGREEMENT_SIGNALS: SignalDef[] = [
-  {key: 'agreements_commitments_short', label: 'Impegni insufficienti'},
-];
+// Segnalazioni dell'elenco (anomalie della dashboard): il fabbisogno è per tipo
+// di utenza, sui capitoli (pagina Fabbisogno), non più per convenzione.
+export const CONSIP_AGREEMENT_SIGNALS: SignalDef[] = [];

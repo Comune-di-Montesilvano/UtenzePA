@@ -531,17 +531,17 @@ const formatDate = (iso: string | null): string => {
               </ul>
             </mat-expansion-panel>
             }
-            @if (data.agreements_commitments_short.count > 0) {
+            @if (data.chapters_commitments_short.count > 0) {
             <mat-expansion-panel>
               <mat-expansion-panel-header>
                 <mat-panel-title>
-                  <span class="anomaly-count">{{ data.agreements_commitments_short.count }}</span>
-                  Convenzioni con impegni che non basteranno
+                  <span class="anomaly-count">{{ data.chapters_commitments_short.count }}</span>
+                  Capitoli con impegni che non basteranno
                 </mat-panel-title>
               </mat-expansion-panel-header>
               <ul class="anomaly-list">
-                @for (a of data.agreements_commitments_short.items; track a.id) {
-                  <li (click)="openAgreement(a.id)">{{ a.label }} · mancano {{ eur(a.missing) }} · {{ shortChapters(a.chapters) }}</li>
+                @for (c of data.chapters_commitments_short.items; track c.id) {
+                  <li (click)="openChapter(c.id)">{{ c.chapter }} · mancano {{ eur(c.missing) }} · {{ forecastAction[c.action] }}</li>
                 }
               </ul>
             </mat-expansion-panel>
@@ -877,15 +877,12 @@ export class AnomaliesCardComponent implements OnInit {
     return n.toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
   }
 
-  openAgreement(id: number): void {
-    this.navigator.openConsipAgreement(id).subscribe(() => this.load());
-  }
-
-  // Capitoli dell'ammanco di una convenzione: i primi tre, poi il conteggio.
-  shortChapters(chapters: {label: string}[]): string {
-    const names = chapters.slice(0, 3).map(c => c.label.split(' — ')[0]).join(', ');
-    return chapters.length > 3 ? `capitoli ${names} e altri ${chapters.length - 3}` : `capitoli ${names}`;
-  }
+  // Come coprire l'ammanco del capitolo (piano del fabbisogno per tipo).
+  readonly forecastAction: Record<'commit' | 'move' | 'variation', string> = {
+    commit: 'da impegnare',
+    move: 'da spostare da altri capitoli',
+    variation: 'serve una variazione',
+  };
 
   openChapter(id: number): void {
     this.navigator.openBudgetChapter(id).subscribe(() => this.load());
