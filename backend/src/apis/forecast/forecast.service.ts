@@ -37,6 +37,16 @@ import { ChapterForecast } from './entity/chapter-forecast.entity';
 import { ForecastChapterSetting } from './entity/forecast-chapter-setting.entity';
 import { ForecastSetting } from './entity/forecast-setting.entity';
 import * as q from './forecast.queries';
+import {
+  currentHeadline,
+  currentSteps,
+  nextHeadline,
+  nextSteps,
+  type CurrentHeadline,
+  type CurrentStep,
+  type NextHeadline,
+  type NextStep,
+} from './forecast-view';
 
 type Row = Record<string, unknown>;
 export type ForecastTab = HardTypeEnum | 'MIXED';
@@ -87,21 +97,37 @@ interface Computation {
   fees: Map<number, ChapterFee>;
 }
 
+// Esito del capitolo nell'anno in corso.
+export type CurrentOutcome = 'ok' | 'commit' | 'receive' | 'variation';
+
+export interface ChapterFeeView {
+  billed: number;
+  expected: number;
+  annual: number;
+  manual: boolean;
+  ended: boolean;
+  increase_pct: number | null;
+}
+
 export interface CurrentRow {
   chapter_id: number;
   label: string;
   destination: string | null;
   utilities: number;
   billed: number;
-  expected: number;
+  // Ancora da fatturare fino al 31/12 (consumi + canoni).
+  to_bill: number;
+  total: number;
   committed: number;
   remaining: number;
   to_commit: number | null;
+  // Impegni rimasti + da impegnare − ancora da fatturare.
+  difference: number;
+  outcome: CurrentOutcome;
+  fee: ChapterFeeView | null;
   non_supply_remaining: number;
   paid_elsewhere: number;
-  shares_without_lines: number;
   coverage: number;
-  balance: number;
   alert: 'short' | 'insufficient_data' | null;
 }
 
@@ -109,8 +135,14 @@ export interface NextRow {
   chapter_id: number;
   label: string;
   destination: string | null;
-  prev_year_spend: number;
-  expected: number;
+  // Spesa stimata dell'anno in corso (fatturato + ancora da fatturare).
+  current_total: number;
+  // Aumento delle bollette del tipo; null nei Misti.
+  usage_increase_pct: number | null;
+  // Aumento del canone; null senza canone.
+  fee_increase_pct: number | null;
+  has_fee: boolean;
+  need: number;
   budget: number | null;
   budget_source: 'initial' | 'adjusted' | null;
   difference: number | null;
@@ -127,22 +159,24 @@ export interface TypeView {
     trend: number | null;
   };
   current: {
+    headline: CurrentHeadline;
+    steps: CurrentStep[];
     rows: CurrentRow[];
-    plan: FcCurrentPlan;
     commitments: { id: number; label: string; chapter_id: number }[];
+    without_chapter: { utilities: number; billed: number; to_bill: number };
   };
-  next: { rows: NextRow[]; plan: FcNextPlan };
-  without_chapter: { utilities: number; billed: number; expected: number; next_expected: number };
+  next: {
+    headline: NextHeadline;
+    steps: NextStep[];
+    rows: NextRow[];
+    without_chapter: { utilities: number; need: number };
+  };
 }
 
 export interface ForecastSummary {
   computed_at: string;
   year: number;
-  types: {
-    hard_type: ForecastTab;
-    current: { balance: number; status: FcCurrentPlan['status']; totals: FcCurrentPlan['totals'] };
-    next: { balance: number; status: FcNextPlan['status']; extra: number; free: number };
-  }[];
+  types: { hard_type: ForecastTab; current: CurrentHeadline; next: NextHeadline }[];
 }
 
 const isHardType = (v: string): v is HardTypeEnum =>
@@ -212,20 +246,7 @@ export class ForecastService {
     const types: ForecastSummary['types'] = [];
     for (const tab of tabs) {
       const v = await this.view(c, tab);
-      types.push({
-        hard_type: tab,
-        current: {
-          balance: v.current.plan.balance,
-          status: v.current.plan.status,
-          totals: v.current.plan.totals,
-        },
-        next: {
-          balance: v.next.plan.balance,
-          status: v.next.plan.status,
-          extra: v.next.plan.extra,
-          free: v.next.plan.free,
-        },
-      });
+      types.push({ hard_type: tab, current: v.current.headline, next: v.next.headline });
     }
     return { computed_at: c.computed_at.toISOString(), year: c.year, types };
   }
@@ -536,14 +557,13 @@ export class ForecastService {
     });
   }
 
-  // Vista di un tab: righe dell'anno in corso e dell'anno dopo con le proposte.
+  // Vista di un tab: anno in corso e anno dopo, ognuno con frase, passi e righe.
   private async view(c: Computation, tab: ForecastTab): Promise<TypeView> {
     const { year } = c;
-    const [summaryNow, summaryNext, commitmentRows, withoutLines, elsewhere] = await Promise.all([
+    const [summaryNow, summaryNext, commitmentRows, elsewhere] = await Promise.all([
       chaptersYearSummary(this.m, year),
       chaptersYearSummary(this.m, year + 1),
       q.commitments(this.m, year),
-      q.sharesWithoutLines(this.m, year),
       utilitiesPaidOnOtherChapters(this.m, fromDay(c.today - 365)),
     ]);
     const now = new Map<number, ChapterYearSummary>(
@@ -551,9 +571,6 @@ export class ForecastService {
     );
     const next = new Map<number, ChapterYearSummary>(
       summaryNext.map((s) => [s.budget_chapter_id, s]),
-    );
-    const withoutLinesBy = new Map(
-      withoutLines.map((r) => [Number(r.chapter_id), Number(r.amount)]),
     );
     const chapterOfUtility = new Map(c.utilities.map((u) => [u.id, u.chapter_id]));
     const elsewhereBy = new Map<number, number>();
@@ -580,92 +597,130 @@ export class ForecastService {
         supply_linked: bool(r.supply_linked),
       }));
 
-    const currentRows: CurrentRow[] = chapterIds.map((id) => {
-      const info = c.chapters.get(id) as ChapterInfo;
+    // Utenze senza capitolo del tipo (mai nei Misti).
+    const none = tab === 'MIXED' ? undefined : rowOf(null, year);
+    const noneNext = tab === 'MIXED' ? undefined : rowOf(null, year + 1);
+    const withoutNow = {
+      utilities: none?.utilities ?? 0,
+      billed: none?.billed ?? 0,
+      to_bill: none?.expected ?? 0,
+    };
+    const withoutNext = {
+      utilities: noneNext?.utilities ?? 0,
+      need: round2((noneNext?.billed ?? 0) + (noneNext?.expected ?? 0)),
+    };
+
+    const base = chapterIds.map((id) => {
       const r = rowOf(id, year);
       const s = now.get(id);
-      const remaining = round2(s?.remaining ?? 0);
-      const toCommit = s?.available ?? null;
-      const expected = r?.expected ?? 0;
-      const coverage = r?.coverage ?? 0;
       return {
-        chapter_id: id,
-        label: info.label,
-        destination: info.destination,
-        utilities: r?.utilities ?? 0,
-        billed: r?.billed ?? 0,
-        expected,
-        committed: round2(s?.committed ?? 0),
-        remaining,
-        to_commit: toCommit,
-        non_supply_remaining: round2(
-          commitments
-            .filter((k) => k.chapter_id === id && !k.supply_linked)
-            .reduce((t, k) => t + Math.max(k.remaining, 0), 0),
-        ),
-        paid_elsewhere: round2(elsewhereBy.get(id) ?? 0),
-        shares_without_lines: round2(withoutLinesBy.get(id) ?? 0),
-        coverage,
-        balance: round2(remaining + Math.max(toCommit ?? 0, 0) - expected),
-        alert: alertOf(round2(expected - remaining), Math.max(remaining, 0), coverage),
+        id,
+        r,
+        s,
+        remaining: round2(s?.remaining ?? 0),
+        to_commit: s?.available ?? null,
+        to_bill: r?.expected ?? 0,
       };
     });
-    const inputs: FcBalanceInput[] = currentRows.map((r) => ({
-      chapter_id: r.chapter_id,
-      expected: r.expected,
-      remaining: r.remaining,
-      to_commit: r.to_commit,
-      commitments: commitments.filter((k) => k.chapter_id === r.chapter_id),
-      has_fee: c.fees.has(r.chapter_id),
+    const inputs: FcBalanceInput[] = base.map((b) => ({
+      chapter_id: b.id,
+      expected: b.to_bill,
+      remaining: b.remaining,
+      to_commit: b.to_commit,
+      commitments: commitments.filter((k) => k.chapter_id === b.id),
+      has_fee: c.fees.has(b.id),
     }));
     // Misti: niente spostamenti tra capitoli, ognuno per conto suo.
     const plan =
       tab === 'MIXED'
         ? mergePlans(inputs.map((i) => currentYearPlan([i])))
-        : currentYearPlan(inputs);
+        : currentYearPlan(inputs, withoutNow.to_bill);
+
+    const outcomeOf = (id: number): CurrentOutcome => {
+      const a = plan.actions.find((x) => x.chapter_id === id);
+      if (!a) return 'ok';
+      if (a.variation > 0) return 'variation';
+      if (a.moves_in.length) return 'receive';
+      return a.commit > 0 ? 'commit' : 'ok';
+    };
+    const feeView = (id: number): ChapterFeeView | null => {
+      const f = c.fees.get(id);
+      return f
+        ? {
+            billed: f.billed,
+            expected: f.expected,
+            annual: f.annual,
+            manual: f.manual,
+            ended: f.ended,
+            increase_pct: f.increase_pct,
+          }
+        : null;
+    };
+
+    const currentRows: CurrentRow[] = base.map((b) => {
+      const info = c.chapters.get(b.id) as ChapterInfo;
+      const coverage = b.r?.coverage ?? 0;
+      const billed = b.r?.billed ?? 0;
+      return {
+        chapter_id: b.id,
+        label: info.label,
+        destination: info.destination,
+        utilities: b.r?.utilities ?? 0,
+        billed,
+        to_bill: b.to_bill,
+        total: round2(billed + b.to_bill),
+        committed: round2(b.s?.committed ?? 0),
+        remaining: b.remaining,
+        to_commit: b.to_commit,
+        difference: round2(b.remaining + Math.max(b.to_commit ?? 0, 0) - b.to_bill),
+        outcome: outcomeOf(b.id),
+        fee: feeView(b.id),
+        non_supply_remaining: round2(
+          commitments
+            .filter((k) => k.chapter_id === b.id && !k.supply_linked)
+            .reduce((t, k) => t + Math.max(k.remaining, 0), 0),
+        ),
+        paid_elsewhere: round2(elsewhereBy.get(b.id) ?? 0),
+        coverage,
+        alert: alertOf(round2(b.to_bill - b.remaining), Math.max(b.remaining, 0), coverage),
+      };
+    });
 
     const setting = tab === 'MIXED' ? undefined : c.settings.get(tab);
     // Aumento già dentro le righe dell'anno dopo (utilityYears e canoni).
     const nextRows: NextRow[] = chapterIds.map((id) => {
       const info = c.chapters.get(id) as ChapterInfo;
-      const prev = rowOf(id, year - 1);
+      const cur = rowOf(id, year);
       const r = rowOf(id, year + 1);
       const initial = next.get(id)?.initial_budget ?? null;
       const adjusted = now.get(id)?.adjusted_budget ?? null;
       const budget = initial ?? adjusted;
-      const expected = round2((r?.billed ?? 0) + (r?.expected ?? 0));
+      const need = round2((r?.billed ?? 0) + (r?.expected ?? 0));
+      const fee = c.fees.get(id);
       return {
         chapter_id: id,
         label: info.label,
         destination: info.destination,
-        prev_year_spend: prev?.billed ?? 0,
-        expected,
+        current_total: round2((cur?.billed ?? 0) + (cur?.expected ?? 0)),
+        usage_increase_pct: tab === 'MIXED' ? null : (setting?.increase_pct ?? 0),
+        fee_increase_pct: fee ? (fee.increase_pct ?? 0) : null,
+        has_fee: !!fee,
+        need,
         budget,
         budget_source: initial !== null ? 'initial' : adjusted !== null ? 'adjusted' : null,
-        difference: budget === null ? null : round2(budget - expected),
+        difference: budget === null ? null : round2(budget - need),
       };
     });
+    const planInputs = nextRows.map((r) => ({
+      chapter_id: r.chapter_id,
+      expected: r.need,
+      budget: r.budget,
+    }));
     const nextPlan =
       tab === 'MIXED'
-        ? mergeNext(
-            nextRows.map((r) =>
-              nextYearPlan(
-                [{ chapter_id: r.chapter_id, expected: r.expected, budget: r.budget }],
-                0,
-              ),
-            ),
-          )
-        : nextYearPlan(
-            nextRows.map((r) => ({
-              chapter_id: r.chapter_id,
-              expected: r.expected,
-              budget: r.budget,
-            })),
-            0,
-          );
+        ? mergeNext(planInputs.map((i) => nextYearPlan([i], 0)))
+        : nextYearPlan(planInputs, 0);
 
-    const none = rowOf(null, year);
-    const noneNext = rowOf(null, year + 1);
     const type = tab === 'MIXED' ? undefined : c.types.get(tab);
     return {
       hard_type: tab,
@@ -678,20 +733,21 @@ export class ForecastService {
         trend: type?.trend ?? null,
       },
       current: {
+        headline: currentHeadline(currentRows, withoutNow, plan),
+        steps: currentSteps(plan, withoutNow),
         rows: currentRows,
-        plan,
         commitments: commitments.map((k) => ({
           id: k.id,
           label: k.label,
           chapter_id: k.chapter_id,
         })),
+        without_chapter: withoutNow,
       },
-      next: { rows: nextRows, plan: nextPlan },
-      without_chapter: {
-        utilities: none?.utilities ?? 0,
-        billed: none?.billed ?? 0,
-        expected: none?.expected ?? 0,
-        next_expected: round2((noneNext?.billed ?? 0) + (noneNext?.expected ?? 0)),
+      next: {
+        headline: nextHeadline(nextRows, withoutNext, nextPlan),
+        steps: nextSteps(nextPlan, withoutNext),
+        rows: nextRows,
+        without_chapter: withoutNext,
       },
     };
   }
@@ -727,5 +783,6 @@ function mergeNext(plans: FcNextPlan[]): FcNextPlan {
     moves: [],
     extra,
     free: round2(plans.reduce((s, p) => s + p.free, 0)),
+    extras: plans.flatMap((p) => p.extras),
   };
 }

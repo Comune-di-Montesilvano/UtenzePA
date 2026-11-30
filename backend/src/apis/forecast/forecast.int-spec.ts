@@ -92,16 +92,34 @@ describe('ForecastService (integrazione)', () => {
     const rowA = view.current.rows.find((r) => r.chapter_id === a);
     expect(rowA).toBeDefined();
     expect(rowA!.billed).toBe(5000);
-    expect(rowA!.expected).toBeGreaterThan(6000);
+    expect(rowA!.to_bill).toBeGreaterThan(6000);
     expect(rowA!.remaining).toBe(1000);
-    const shortfall = Math.round((rowA!.expected - 1000) * 100) / 100;
+    expect(rowA!.outcome).toBe('receive');
+    const shortfall = Math.round((rowA!.to_bill - 1000) * 100) / 100;
 
-    const action = view.current.plan.actions.find((x) => x.chapter_id === a);
-    expect(action?.moves_in).toEqual([
-      { from: b, amount: shortfall, reduce: [{ commitment_id: kb, amount: shortfall }] },
+    expect(view.current.steps).toEqual([
+      {
+        kind: 'move',
+        chapter_id: a,
+        from_chapter_id: b,
+        amount: shortfall,
+        reduce: [{ commitment_id: kb, amount: shortfall }],
+      },
     ]);
-    expect(view.current.plan.totals.variation).toBe(0);
-    expect(view.current.plan.status).toBe('ok');
+    expect(view.current.headline.status).toBe('ok');
+  });
+
+  it('anno dopo: aumento delle bollette applicato una volta sola', async () => {
+    const a = await chapter('1000', { hard_type: 'LIGHT' });
+    const u = await insertUtility(ds, { utility_type_id_fk: light, budget_chapter_code_fk: a });
+    await monthlyBills(u, [2025, 7]);
+    const need = async () =>
+      (await service.typeView('LIGHT', '2026-06-30')).next.rows.find((r) => r.chapter_id === a)!
+        .need;
+    const base = await need();
+    expect(base).toBeGreaterThan(0);
+    await insert(ds, 'forecast_settings', { hard_type: 'LIGHT', increase_pct: 10 });
+    expect(await need()).toBeCloseTo(base * 1.1, 0);
   });
 
   it('cache riscritta dopo una riconciliazione degli impegni', async () => {

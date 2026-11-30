@@ -476,6 +476,8 @@ describe('nextYearPlan', () => {
     expect(plan.free).toBeCloseTo(500, 2);
     expect(plan.balance).toBeCloseTo(-600, 2);
     expect(plan.status).toBe('short');
+    // Da chiedere per capitolo: mancanza dopo gli spostamenti, senza stanziamento.
+    expect(plan.extras).toEqual([{ chapter_id: 3, amount: 1100 }]);
   });
 
   it('avanzi che coprono tutto: ok', () => {

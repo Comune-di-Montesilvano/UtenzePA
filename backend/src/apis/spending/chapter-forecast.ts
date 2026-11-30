@@ -624,6 +624,8 @@ export interface FcNextPlan {
   extra: number;
   // Avanzo che resta dopo gli spostamenti.
   free: number;
+  // Da chiedere per capitolo: mancanza dopo gli spostamenti o senza stanziamento.
+  extras: { chapter_id: number; amount: number }[];
 }
 
 // Anno dopo, per un tipo: previsto × (1 + aumento) contro lo stanziamento.
@@ -661,11 +663,18 @@ export function nextYearPlan(
   const balance = round2(
     items.reduce((s, i) => s + (i.budget === null ? -i.expected : i.budget - i.expected), 0),
   );
+  const extras = [
+    ...takers.filter((t) => t.left > 0).map((t) => ({ chapter_id: t.id, amount: t.left })),
+    ...items
+      .filter((i) => i.budget === null && i.expected > 0)
+      .map((i) => ({ chapter_id: i.id, amount: round2(i.expected) })),
+  ];
   return {
     balance,
     status: extra > 0 ? 'short' : 'ok',
     moves,
     extra,
     free: round2(donors.reduce((s, d) => s + d.left, 0)),
+    extras,
   };
 }
