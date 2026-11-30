@@ -160,6 +160,7 @@ Limiti da conoscere:
 
 - È una stima, non un dato di contabilità: sul singolo capitolo lo scarto può essere ampio, sul totale del tipo è più affidabile.
 - L'acqua è stimata quasi tutta dalla spesa finché non arrivano letture o consumi; una bolletta mai arrivata diventa previsto pieno.
+- Senza i consumi dell'anno prima la stima usa la spesa media degli ultimi 12 mesi: per il gas, con soli mesi invernali in archivio, a metà anno il previsto dell'estate risulta molto più alto del vero.
 - Un'utenza cessata senza la cessazione registrata continua a essere prevista: registra la cessazione nel tab **Fornitura** dell'utenza.
 - I numeri per capitolo cambiano quando si riordinano i capitoli; quelli per tipo no.
 
