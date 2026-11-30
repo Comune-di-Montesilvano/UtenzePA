@@ -60,7 +60,8 @@ describe('utilityYears', () => {
     expect(y.expected).toBeCloseTo(3550, 6);
     expect(y.source).toBe('spend');
     expect(y.days).toBe(365);
-    expect(y.good_days).toBe(10);
+    // Spesa media: solo il fatturato è affidabile.
+    expect(y.reliable).toBeCloseTo(100, 6);
   });
 
   it('storico dei consumi × andamento × prezzo', () => {
@@ -79,7 +80,7 @@ describe('utilityYears', () => {
     );
     expect(y.source).toBe('history');
     expect(y.expected).toBeCloseTo(2190, 6);
-    expect(y.good_days).toBe(365);
+    expect(y.reliable).toBeCloseTo(2190, 6);
   });
 
   it('presunto annuo × prezzo senza storico', () => {
@@ -92,7 +93,7 @@ describe('utilityYears', () => {
     const [y] = utilityYears(utility(), ctx());
     expect(y.source).toBe('none');
     expect(y.expected).toBe(0);
-    expect(y.good_days).toBe(0);
+    expect(y.reliable).toBe(0);
   });
 
   it('cessazione con data futura ferma il previsto da quel giorno', () => {
@@ -131,6 +132,116 @@ describe('utilityYears', () => {
     );
     expect(y.billed).toBeCloseTo(130, 6);
     expect(y.expected).toBeCloseTo(3550, 6);
+  });
+});
+
+describe('anno dopo', () => {
+  const activation = (on: string): SupplyEventLike => ({
+    id: 2,
+    type: SupplyEventType.ACTIVATION,
+    third_party_id_fk: null,
+    requested_on: on,
+    effective_on: on,
+    date_unknown: false,
+    cancelled_on: null,
+    deleted: false,
+    utilizer_grant_id_fk: null,
+    create_date: on,
+  });
+  const cessation = (on: string): SupplyEventLike => ({
+    ...activation(on),
+    id: 3,
+    type: SupplyEventType.CESSATION,
+  });
+  // 1 €/giorno dal 1/1 al 31/10, niente consumi: nov–dic dalla spesa media.
+  const daily = utility({ lines: [dated('2026-01-01', '2026-10-31', 304)] });
+
+  it('anno dopo = totale anno in corso / giorni contati × giorni a carico, senza andamento', () => {
+    const [cur, next] = utilityYears(daily, ctx({ years: [2026, 2027], trend: 1.5 }));
+    expect(cur.billed + cur.expected).toBeCloseTo(365, 2);
+    expect(next.billed).toBe(0);
+    expect(next.expected).toBeCloseTo(365, 2);
+  });
+
+  it('con lo storico: anno dopo dall’anno in corso stimato, non × andamento un’altra volta', () => {
+    const u = utility({
+      consumptions: [
+        {
+          kind: ConsumptionKind.PERIOD,
+          period_start: '2025-01-01',
+          period_end: '2025-12-31',
+          consumption: 3650,
+        },
+      ],
+    });
+    const [cur, next] = utilityYears(u, ctx({ years: [2026, 2027], trend: 1.2, price: 0.5 }));
+    expect(next.expected).toBeCloseTo(((cur.billed + cur.expected) / cur.days) * 365, 2);
+  });
+
+  it('anno dopo × (1 + aumento bollette)', () => {
+    const [, next] = utilityYears(daily, ctx({ years: [2026, 2027], nextIncreasePct: 10 }));
+    expect(next.expected).toBeCloseTo(365 * 1.1, 2);
+  });
+
+  it('attivata il 01/07 dell’anno in corso: annualizzata sull’anno dopo intero', () => {
+    const u = utility({
+      events: [activation('2026-07-01')],
+      lines: [dated('2026-07-01', '2026-10-31', 123)],
+    });
+    const [cur, next] = utilityYears(u, ctx({ years: [2026, 2027] }));
+    expect(cur.days).toBe(184);
+    expect(next.expected).toBeCloseTo(((cur.billed + cur.expected) / 184) * 365, 2);
+  });
+
+  it('cessata quest’anno: anno dopo 0', () => {
+    const u = utility({ events: [cessation('2026-08-31')], lines: daily.lines });
+    const [, next] = utilityYears(u, ctx({ years: [2026, 2027] }));
+    expect(next.expected).toBe(0);
+  });
+
+  it('a bollette: billsYear × quota a carico × (1 + aumento)', () => {
+    const lines = [
+      bill('2025-12-17', 1000),
+      bill('2026-03-18', 1000),
+      bill('2026-06-18', 1000),
+      bill('2026-09-17', 1000),
+    ];
+    const [, next] = utilityYears(
+      utility({ lines }),
+      ctx({ years: [2026, 2027], nextIncreasePct: 20 }),
+    );
+    expect(next.expected).toBeCloseTo(4000 * 1.2, 2);
+  });
+
+  it('0 giorni contati: anno dopo 0', () => {
+    const [, next] = utilityYears(utility(), ctx({ years: [2026, 2027] }));
+    expect(next.expected).toBe(0);
+  });
+
+  it('nel canone: source fee, fatturato delle righe invariato, nulla di previsto', () => {
+    const u = utility({
+      estimated_annual_consumption: 3650,
+      lines: [dated('2026-01-01', '2026-01-10', 50)],
+    });
+    const [cur, next] = utilityYears(u, ctx({ years: [2026, 2027], price: 0.5, inFee: true }));
+    expect(cur.source).toBe('fee');
+    expect(cur.billed).toBeCloseTo(50, 6);
+    expect(cur.expected).toBe(0);
+    expect(next.expected).toBe(0);
+    expect(cur.reliable).toBeCloseTo(50, 6);
+  });
+
+  it('affidabile: presunto annuo conta il previsto, bollette solo il fatturato', () => {
+    const [annual] = utilityYears(
+      utility({ estimated_annual_consumption: 3650 }),
+      ctx({ price: 0.5 }),
+    );
+    expect(annual.reliable).toBeCloseTo(annual.expected, 6);
+    const [bills] = utilityYears(
+      utility({ lines: [bill('2026-03-18', 1000), bill('2026-06-18', 1000)] }),
+      ctx(),
+    );
+    expect(bills.reliable).toBeCloseTo(2000, 6);
   });
 });
 
@@ -283,7 +394,12 @@ describe('currentYearPlan', () => {
     expect(a1.variation).toBe(0);
     const a2 = plan.actions.find((x) => x.chapter_id === 2)!;
     expect(a2.commit).toBe(1000);
-    expect(plan.totals).toEqual({ commit: 1000, move: 3000, move_from_commitments: 0, variation: 0 });
+    expect(plan.totals).toEqual({
+      commit: 1000,
+      move: 3000,
+      move_from_commitments: 0,
+      variation: 0,
+    });
   });
 
   it('con saldo del tipo negativo la variazione è il saldo cambiato di segno', () => {
@@ -344,12 +460,53 @@ describe('nextYearPlan', () => {
 
 describe('withEmptyChapters', () => {
   it('capitolo del tab senza utenze: riga a zero per ogni anno, le altre invariate', () => {
-    const rows = [{ chapter_id: 1, year: 2026, utilities: 2, billed: 10, expected: 5, coverage: 1, tab: 'LIGHT' as const }];
-    const out = withEmptyChapters(rows, new Map([[1, 'LIGHT' as const], [2, 'LIGHT' as const]]), [2026, 2027]);
+    const rows = [
+      {
+        chapter_id: 1,
+        year: 2026,
+        utilities: 2,
+        billed: 10,
+        expected: 5,
+        coverage: 1,
+        tab: 'LIGHT' as const,
+      },
+    ];
+    const out = withEmptyChapters(
+      rows,
+      new Map([
+        [1, 'LIGHT' as const],
+        [2, 'LIGHT' as const],
+      ]),
+      [2026, 2027],
+    );
     expect(out).toContainEqual(rows[0]);
-    expect(out).toContainEqual({ chapter_id: 2, year: 2026, utilities: 0, billed: 0, expected: 0, coverage: 0, tab: 'LIGHT' });
-    expect(out).toContainEqual({ chapter_id: 2, year: 2027, utilities: 0, billed: 0, expected: 0, coverage: 0, tab: 'LIGHT' });
-    expect(out).toContainEqual({ chapter_id: 1, year: 2027, utilities: 0, billed: 0, expected: 0, coverage: 0, tab: 'LIGHT' });
+    expect(out).toContainEqual({
+      chapter_id: 2,
+      year: 2026,
+      utilities: 0,
+      billed: 0,
+      expected: 0,
+      coverage: 0,
+      tab: 'LIGHT',
+    });
+    expect(out).toContainEqual({
+      chapter_id: 2,
+      year: 2027,
+      utilities: 0,
+      billed: 0,
+      expected: 0,
+      coverage: 0,
+      tab: 'LIGHT',
+    });
+    expect(out).toContainEqual({
+      chapter_id: 1,
+      year: 2027,
+      utilities: 0,
+      billed: 0,
+      expected: 0,
+      coverage: 0,
+      tab: 'LIGHT',
+    });
     expect(out).toHaveLength(4);
   });
 });
