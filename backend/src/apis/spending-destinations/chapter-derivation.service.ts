@@ -59,12 +59,20 @@ export class ChapterDerivationService {
   private queued: Promise<void> | null = null;
   private results = new Map<number, DerivationResult>();
   private computed = false;
+  private readonly listeners: (() => void)[] = [];
 
   constructor(
     private readonly dataSource: DataSource,
     private readonly audit: AuditLogService,
     @Optional() private readonly reconcile?: CommitmentReconcileService,
   ) {}
+
+  // Avviso dopo un giro che ha cambiato il capitolo di almeno un'utenza
+  // (fabbisogno per tipo): anche utenze senza contratto, che non passano dalla
+  // riconciliazione degli impegni.
+  onChaptersChanged(listener: () => void): void {
+    this.listeners.push(listener);
+  }
 
   requestAll(): Promise<void> {
     if (this.queued) return this.queued;
@@ -221,7 +229,16 @@ export class ChapterDerivationService {
     this.results = new Map(results.map((r) => [r.id, r]));
     this.computed = true;
     const moved = audits.map((x) => x.entityId);
-    if (moved.length) await this.reconcile?.reconcileUtilities(moved);
+    if (moved.length) {
+      await this.reconcile?.reconcileUtilities(moved);
+      for (const listener of this.listeners) {
+        try {
+          listener();
+        } catch (e) {
+          this.logger.error('Avviso di cambio capitoli fallito', e as Error);
+        }
+      }
+    }
     if (changed.length) {
       this.logger.log(
         `Capitoli per destinazione: ${changed.length} utenze aggiornate, ${moved.length} cambi di capitolo`,
