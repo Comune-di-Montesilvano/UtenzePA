@@ -28,7 +28,10 @@
 2. Anno in corso: confronto «ancora da fatturare» contro «impegni rimasti + da impegnare»; il fatturato non va sottratto due volte.
 3. Canone finito (nessuna fattura da 120 giorni, niente canone a mano): previsto e anno dopo 0.
 4. Utenze senza capitolo: anno in corso solo previsto; cessate = 0.
-5. Pagina e segnalazioni coincidono: `has_fee` in cache e stessa regola nelle riduzioni.
+5. Pagina e segnalazioni coincidono: `has_fee` in cache e stessa regola nelle riduzioni, anche nella simulazione delle esclusioni del frontend.
+6. Aumento dell'anno dopo applicato una volta sola (dentro `utilityYears`, mai di nuovo in `view()`).
+7. Canone finito: le utenze del capitolo tornano stimate dai consumi (`inFee` solo con canone attivo).
+8. Migration idempotente dopo un avvio interrotto (DDL MySQL con commit implicito).
 
 ---
 
@@ -43,7 +46,7 @@
 - `utilityYears(u, ctx)` resta la firma; per `y === currentYear + 1` il valore è `expected` annualizzato (billed 0).
 
 - [ ] **Step 1: Write the failing tests** in `describe('anno dopo')`:
-  - `anno dopo = totale anno in corso / giorni contati × giorni a carico, senza andamento`: utenza con righe 01/01–31/10 a 1 €/giorno, storico con trend 1,5 → anno dopo = 365 × 1 € (± arrotondamento: `expected` del nuovo anno = round2(totale/giorni × 365)), non × 1,5.
+  - `anno dopo = totale anno in corso / giorni contati × giorni a carico, senza andamento`: utenza con righe 01/01–31/10 a 1 €/giorno, senza consumi (origine `spend`, 1 €/giorno anche per nov–dic), `trend: 1.5` nel contesto → anno dopo = round2(365 × 1) (anno dopo non bisestile), non × 1,5. Secondo caso con storico: valore atteso calcolato dall'output dell'anno in corso (`(billed+expected)/days × giorni anno dopo`), non a mano.
   - `anno dopo × (1 + aumento bollette)`: `nextIncreasePct: 10` → × 1,10.
   - `attivata il 01/07 dell'anno in corso: annualizzata sull'anno dopo intero`.
   - `cessata quest'anno: anno dopo 0`.
@@ -51,6 +54,8 @@
   - `0 giorni contati: anno dopo 0`.
   - `nel canone (inFee): source 'fee', billed delle righe invariato, expected 0 in entrambi gli anni`.
   - `reliable`: storico/presunto contano billed + expected; `spend` e `bills` contano solo billed.
+  - Rimuovere `good_days` da `FcUtilityYear` e riscrivere i test esistenti che lo asseriscono (sostituito da `reliable`).
+  - Limite accettato (commento nel codice): righe senza periodo su un'utenza non «a bollette» aggiungono importo senza giorni e gonfiano un po' l'anno dopo.
 - [ ] **Step 2: Run** `docker exec utenzepa-api-1 pnpm exec jest src/apis/spending/chapter-forecast.spec.ts --maxWorkers=2` — Expected: i nuovi test FAIL.
 - [ ] **Step 3: Implement** in `utilityYears`: calcolare prima l'anno in corso; per l'anno dopo usare `chargeIntervals` per contare i giorni a carico e la formula sopra; `trend` resta solo nel ramo storico dell'anno in corso; `inFee` → `{source:'fee'}` con expected 0. Aggiornare i test esistenti che si aspettavano l'anno dopo con trend (ledger: Ruling).
 - [ ] **Step 4: Run** lo stesso comando — Expected: PASS tutto il file.
@@ -81,7 +86,7 @@
   export function chapterFee(shares: FeeShare[], setting: FeeSetting | undefined, today: number, year: number): ChapterFee;
   ```
   `FcChapterYear` += `fee_billed`, `fee_expected`, `has_fee`; `coverage` = reliable / (billed + expected), 1 se entrambi 0 e has_fee, 0 altrimenti.
-  `aggregate(rows, fees: Map<number, ChapterFee>, year)` somma i canoni alle righe del capitolo (anno in corso: billed/expected; anno dopo: expected = next).
+  `aggregate(rows, fees: Map<number, ChapterFee>, year)` somma i canoni alle righe del capitolo (anno in corso: billed/expected; anno dopo: expected = next). `withEmptyChapters(rows, tabOfChapter, years, fees, year)` riceve anche `fees`: un capitolo con canone senza utenze ha le righe dal canone, non a zero.
 
 - [ ] **Step 1: Write the failing tests** in `chapter-fee.spec.ts`: fatturato = quote con `fiscal_year` = anno; annuo = quote con `invoice_date` negli ultimi 365 giorni (una del 366° giorno esclusa); a mano vince e `manual: true`; ultima fattura 121 giorni fa senza a mano → `ended`, expected 0, next 0; a mano con fatture vecchie → non ended; aumento 35 → next = annual × 1,35; previsto mai negativo; nessuna quota e niente a mano → `has_fee: false`. In `chapter-forecast.spec.ts`: `aggregate con canone` (somma e `has_fee`), `copertura pesata sull'importo` (capitolo solo canone = 1).
 - [ ] **Step 2: Run** `docker exec utenzepa-api-1 pnpm exec jest src/apis/spending/chapter-fee.spec.ts src/apis/spending/chapter-forecast.spec.ts --maxWorkers=2` — Expected: FAIL (modulo mancante, asserzioni aggregate).
@@ -93,7 +98,7 @@
 
 **Files:**
 - Modify: `backend/src/apis/spending/chapter-forecast.ts` (`FcBalanceInput`, `currentYearPlan`, `nextYearPlan`)
-- Modify: `backend/src/apis/anomalies/anomalies.service.ts` (`forecastAnomalies`), `anomalies.queries.ts` (`chapterForecastRows` legge `has_fee`)
+- Modify: `backend/src/apis/anomalies/anomalies.service.ts` (`forecastAnomalies`, legge `has_fee` dalle righe; nella spec righe finte). La query `chapterForecastRows` cambia nel Task 4, con la colonna.
 - Test: `chapter-forecast.spec.ts`, `backend/src/apis/anomalies/anomalies.service.spec.ts`
 
 **Interfaces:**
@@ -110,20 +115,21 @@
 
 **Files:**
 - Create: `backend/src/database/migrations/1797300000000-ForecastChapterFees.ts`, `backend/src/apis/forecast/entity/forecast-chapter-setting.entity.ts`, `backend/src/apis/forecast/dto/forecast-chapter-setting.dto.ts`
-- Modify: `backend/src/apis/forecast/entity/chapter-forecast.entity.ts`, `forecast.module.ts`, `forecast.queries.ts`, `forecast.service.ts` (`compute`, `writeCache`, `setChapterSetting`), `forecast.controller.ts`
+- Modify: `backend/src/apis/forecast/entity/chapter-forecast.entity.ts`, `forecast.module.ts`, `forecast.queries.ts`, `forecast.service.ts` (`compute`, `writeCache`, `setChapterSetting`), `forecast.controller.ts`, `backend/src/apis/anomalies/anomalies.queries.ts` (`chapterForecastRows` seleziona `f.has_fee`)
 - Test: `backend/src/apis/forecast/forecast.int-spec.ts`, `forecast.controller.spec.ts`
 
 **Interfaces:**
 - Consumes: `chapterFee`, `aggregate(rows, fees, year)`, `FcContext.nextIncreasePct/inFee`.
 - Produces:
   - Tabella `forecast_chapter_settings` (id, `budget_chapter_id_fk` unique FK cascade, `fee_annual` decimal(14,2) null, `fee_increase_pct` decimal(6,2) null, `updated_by_user_id` int null, `update_date` timestamp(6)); `chapter_forecasts` += `fee_billed`/`fee_expected` decimal(14,2) NOT NULL DEFAULT 0, `has_fee` tinyint NOT NULL DEFAULT 0.
-  - Query `feeShares(m, since)` → righe `{chapter_id, amount, fiscal_year, invoice_date}` di quote su impegni non cancellati di fatture senza righe su utenze (da `since` = 1/1 dell'anno prima o 365 giorni fa, il minore); `chapterContractTypes(m)` → `{chapter_id, hard_type}` dai contratti degli impegni.
+  - Query `feeShares(m, since)` → righe `{chapter_id, amount, fiscal_year, invoice_date}` di quote su impegni non cancellati di fatture senza righe su utenze, con `NOT_REJECTED_SQL` **e** `NOT_OFFSET_SQL` (`sharesWithoutLines` non ha il secondo: non copiarla), da `since` = 1/1 dell'anno in corso o 365 giorni fa, il minore; `chapterContractTypes(m)` → `{chapter_id, hard_type}` dai contratti degli impegni, usata **solo** per i capitoli con `has_fee` senza tab (altrimenti ogni capitolo con impegni entrerebbe nei tab come donatore vuoto).
+  - Ordine in `compute`: prima `fees` (per capitolo), poi `utilityYears` con `inFee = fee.has_fee && !fee.ended && nessuna riga propria negli ultimi 365 giorni` (canone finito = l'energia torna nei consumi).
   - `PUT /forecast/chapters/:id/settings` body `{fee_annual: number|null, fee_increase_pct: number|null}` (Admin/Operatore) → `TypeView` del tab del capitolo; 400: capitolo inesistente/cancellato, `fee_annual < 0`, aumento fuori [−100, 1000].
   - `compute`: `fees: Map<chapterId, ChapterFee>`; `tabOfChapter` anche per capitoli con canone senza utenze (tipo dai contratti, più tipi = MIXED); `inFee` per le utenze del capitolo con canone senza righe negli ultimi 365 giorni; `nextIncreasePct` = `increase_pct` del tipo.
 
-- [ ] **Step 1: Write the failing int-spec tests**: capitolo con sole fatture senza righe → riga cache con `fee_billed`, `fee_expected`, `has_fee = 1`; capitolo con canone senza utenze e impegno legato a contratto con utenze luce → tab LIGHT; `PUT` salva e ricalcola (annuo a mano usato), riga senza valori eliminata, 400 sui tre casi. Controller spec: route e ruoli.
-- [ ] **Step 2: Run** `docker exec -e MYSQL_DB=utenzepa_it utenzepa-api-1 pnpm run test:int -- forecast` e `docker exec utenzepa-api-1 pnpm exec jest src/apis/forecast/forecast.controller.spec.ts --maxWorkers=2` — Expected: FAIL.
-- [ ] **Step 3: Implement** migration (scratch → `src/database/migrations/`, verificare riga in `migrations`, `schema:log` pulito sulle tabelle toccate, down → up), entity, DTO, query, service, controller.
+- [ ] **Step 1: Write the failing int-spec tests**: capitolo con sole fatture senza righe → riga cache con `fee_billed`, `fee_expected`, `has_fee = 1`; canone finito (ultima fattura 200 giorni fa) → utenze del capitolo stimate dai consumi, non 0; fattura compensata esclusa dal canone; capitolo con canone senza utenze e impegno legato a contratto con utenze luce → tab LIGHT; `PUT` salva e ricalcola (annuo a mano usato), riga senza valori eliminata, 400 sui tre casi. Controller spec: route e ruoli.
+- [ ] **Step 2: Run** `docker exec -e MYSQL_DB=utenzepa_it utenzepa-api-1 pnpm run test:int forecast` e `docker exec utenzepa-api-1 pnpm exec jest src/apis/forecast/forecast.controller.spec.ts --maxWorkers=2` — Expected: FAIL.
+- [ ] **Step 3: Implement** migration: DDL da `migration:generate` (solo gli statement della feature), resa idempotente come la v1.63.1 — `DROP TABLE IF EXISTS forecast_chapter_settings` prima del CREATE; `chapter_forecasts` è cache: `DROP TABLE IF EXISTS` + CREATE con le colonne nuove (e FK) invece di ADD COLUMN; `has_fee` = `tinyint NOT NULL DEFAULT 0` in migration ed entity `@Column({ type: 'tinyint', default: 0 })`; down ricrea la tabella com'era. Scratch → `src/database/migrations/`, verificare la riga in `migrations`, `schema:log` pulito sulle tabelle toccate, `schema-drift.baseline.txt` invariato, down → up. Poi entity, DTO, query, service (rimuovere il `factor` dell'aumento da `view()`: lo applica già `utilityYears`), controller.
 - [ ] **Step 4: Run** gli stessi comandi — Expected: PASS.
 - [ ] **Step 5: Commit** `feat(forecast): chapter fee settings and fee-aware computation`
 
@@ -154,11 +160,13 @@
   ChapterFeeView = { billed; expected; annual; manual; ended; increase_pct } | null
   ```
   `summary()` ritorna per tipo `current.headline` e `next.headline`.
+  - Anno dopo: `view()` legge la riga year+1 della cache così com'è (aumento consumi già dentro da `utilityYears`, canone da `fee.next`); nessun `factor` né in `nextRows` né in `without_chapter`.
+  - Anno in corso, utenze senza capitolo: `headline.to_bill` le **include** (entrano nei totali, spec obiettivo 4), `available` no; quindi `balance` le sconta, ma la variazione no: la loro parte va nello step `assign_chapter`. `status` = 'short' se variazione > 0 o `assign_chapter` > 0.
 
-- [ ] **Step 1: Write the failing test** in `forecast.service.spec.ts` (calcolo finto, come i test esistenti): headline anno in corso = rimanenze + da impegnare − ancora da fatturare; `actions` nell'ordine; riga senza capitolo nell'anno dopo dentro `extra`.
+- [ ] **Step 1: Write the failing test** in `forecast.service.spec.ts` (calcolo finto, come i test esistenti): headline anno in corso = rimanenze + da impegnare − ancora da fatturare (utenze senza capitolo comprese); `actions` nell'ordine; riga senza capitolo nell'anno dopo dentro `extra`; aumento bollette 10 % applicato una volta sola al «serve» dell'anno dopo.
 - [ ] **Step 2: Run** `docker exec utenzepa-api-1 pnpm exec jest src/apis/forecast --maxWorkers=2` — Expected: FAIL.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** lo stesso comando + `pnpm run type-check` — Expected: PASS.
+- [ ] **Step 4: Run** lo stesso comando + `docker exec utenzepa-api-1 pnpm run type-check` — Expected: PASS.
 - [ ] **Step 5: Commit** `feat(forecast): per-year view with headline and steps`
 
 ### Task 6: Pagina in due schede
@@ -169,12 +177,12 @@
 
 **Interfaces:**
 - Consumes: `TypeView` di Task 5; `PUT /forecast/settings/:hardType`, `PUT /forecast/chapters/:id/settings`.
-- Produces helpers: `currentSentence(v): string`, `nextSentence(v): string`, `stepText(v, step): string`, `simulateMoves` adattato a `NextStep`/`CurrentStep`, `forecastXlsx(views)` con fogli «Luce 2026», «Luce 2027», «Cosa fare», «Legenda».
+- Produces helpers: `currentSentence(v): string`, `nextSentence(v): string` (entrambe con «costo a mano X €/kWh, dalle bollette Y» quando c'è un costo a mano), `stepText(v, step): string`, `currentMoveRows`/`nextMoveRows`/`simulateMoves` sulle righe (con `has_fee`: nell'anno in corso un capitolo con canone offre al massimo `max(to_commit,0) − max(to_bill − remaining,0)`, mai l'eccesso di impegni), `SOURCE_LABEL` con `fee: 'Nel canone'`, `forecastXlsx(views)` con fogli «Luce 2026», «Luce 2027», «Cosa fare», «Legenda».
 
-- [ ] **Step 1: Write the failing Vitest tests** in `forecast.helpers.spec.ts`: frasi (es. «Mancano 143.000 € su 1 capitolo»), `stepText` per ogni `kind` (italiano piano, importi senza decimali), fogli dell'export.
+- [ ] **Step 1: Write the failing Vitest tests** in `forecast.helpers.spec.ts` (riscrivere le fixture esistenti con `shares_without_lines`/`prev_year_spend` sulla forma nuova): frasi (es. «Mancano 143.000 € su 1 capitolo», costo a mano nella frase), `stepText` per ogni `kind` (italiano piano, importi senza decimali), `simulateMoves` con esclusioni non taglia l'impegno di un capitolo con canone, fogli dell'export.
 - [ ] **Step 2: Run** `docker exec utenzepa-frontend-1 sh -c "pnpm exec ng test --watch=false --include=src/app/pages/forecast/forecast.helpers.spec.ts"` — Expected: FAIL.
 - [ ] **Step 3: Implement** helpers e componenti secondo la sezione Interfaccia della spec (schede `mat-tab-group` con `aria-label`, frase, «Cosa fare» numerato, tabella, dettaglio capitolo con canone e utenze, pannello Parametri con costo a mano/proposto/«Torna al proposto»/aumento bollette e, per i capitoli con canone, canone annuo a mano e aumento; aumento canone modificabile anche in riga nella scheda anno prossimo; avviso copertura < 60 % come icona con tooltip).
-- [ ] **Step 4: Run** il test sopra, `pnpm run lint` e `docker exec utenzepa-frontend-1 sh -c "pnpm exec ng build --configuration production"` — Expected: PASS, budget bundle rispettato.
+- [ ] **Step 4: Run** il test sopra, `docker exec utenzepa-frontend-1 sh -c "pnpm run lint"` e `docker exec utenzepa-frontend-1 sh -c "pnpm exec ng build --configuration production"` — Expected: PASS, budget bundle rispettato.
 - [ ] **Step 5: Commit** `feat(forecast): two-year page with steps and settings panel`
 
 ### Task 7: Guida, documentazione, release e verifica reale
@@ -183,7 +191,7 @@
 - Modify: `frontend/public/guida/guida.md`, `CLAUDE.md` (voce Fabbisogno), `publiccode.yml`, `docs/roadmap-patrimonio.md` (voce 24 se serve)
 - Create: `docs/releases/v1.64.0.md`
 
-- [ ] **Step 1:** Riscrivere «Controllare il fabbisogno per tipo di utenza» e «Il fabbisogno dice che mancano soldi» (canoni, due schede, Parametri, «Torna al proposto» per il costo copiato dalla convenzione), data in testa. Run `docker exec utenzepa-frontend-1 sh -c "node scripts/check-guida.mjs"` — Expected: ok.
+- [ ] **Step 1:** Riscrivere il **corpo** (titoli invariati: sono citati a guida.md e in `GUIDA_PER_PAGINA`, rinominarli rompe `check-guida`) di «Controllare il fabbisogno per tipo di utenza» e «Il fabbisogno dice che mancano soldi» (canoni, due schede, Parametri, «Torna al proposto» per il costo copiato dalla convenzione), data in testa. Run `docker exec utenzepa-frontend-1 sh -c "node scripts/check-guida.mjs"` — Expected: ok.
 - [ ] **Step 2:** Note v1.64.0 (Novità, Correzioni: canone letto come vuoto, anno dopo gonfiato; Sicurezza: nessuna; Aggiornamento: migration `ForecastChapterFees`, consiglio di togliere il costo a mano copiato), bump `publiccode.yml`.
 - [ ] **Step 3:** Verifica sul DB locale (utente temporaneo id 90001, eliminato dopo): luce 13504/0 con previsto 2026 ≈ annuo − 576 mila €, aumento canone 35 % → 2027 ≈ annuo × 1,35; nessuna riduzione di 2024/566/1; 2027 dei capitoli consumi vicino al 2026; E2E Playwright su due schede, Parametri, dettaglio, export. Riportare i numeri nella PR.
 - [ ] **Step 4: Commit** `docs(forecast): guide, release notes v1.64.0`

@@ -67,7 +67,7 @@ Canone del capitolo = quote d'impegno sugli impegni del capitolo di fatture **se
 
 - **Fatturato canoni anno in corso** = quote con `fiscal_year` = anno in corso.
 - **Canone annuo** = a mano sul capitolo se scritto, altrimenti somma delle quote di fatture con data fattura negli ultimi 365 giorni fino a oggi. **[scelta mia]**
-- **Canone finito**: senza canone a mano e senza fatture canone negli ultimi 120 giorni, il canone conta 0 nel previsto e nell'anno dopo (contratto chiuso). **[scelta mia]**
+- **Canone finito**: senza canone a mano e senza fatture canone negli ultimi 120 giorni, il canone conta 0 nel previsto e nell'anno dopo (contratto chiuso) e le utenze del capitolo tornano stimate dai consumi. **[scelta mia]**
 - **Previsto canoni anno in corso** = `max(canone annuo − fatturato canoni anno in corso, 0)`.
 - **Anno dopo canoni** = canone annuo × (1 + aumento del canone del capitolo). Aumento del canone per capitolo **[utente]**, default 0.
 
@@ -84,7 +84,7 @@ Canone del capitolo = quote d'impegno sugli impegni del capitolo di fatture **se
 
 ### Utenze senza capitolo
 
-Riga «Utenze senza capitolo» in entrambe le schede. Anno in corso: conta solo il **previsto** (il fatturato è già stato pagato su qualche impegno); non ha impegni, quindi compare in «Cosa fare» come «assegnare un capitolo» a N utenze per X € (non variazione). Anno dopo: il suo «serve» entra nei totali e nella richiesta in più. Le utenze cessate senza capitolo non contano (0 giorni a carico). **[scelta mia]**
+Riga «Utenze senza capitolo» in entrambe le schede. Anno in corso: conta solo il **previsto**, che entra nell'«ancora da fatturare» della frase e nel saldo ma non nella variazione (il fatturato è già stato pagato su qualche impegno); non ha impegni, quindi compare in «Cosa fare» come «assegnare un capitolo» a N utenze per X € (non variazione). Anno dopo: il suo «serve» entra nei totali e nella richiesta in più. Le utenze cessate senza capitolo non contano (0 giorni a carico). **[scelta mia]**
 
 ### Prezzo a mano
 
