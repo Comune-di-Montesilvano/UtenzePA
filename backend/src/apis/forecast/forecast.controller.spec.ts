@@ -9,6 +9,7 @@ describe('ForecastController', () => {
     typeView: jest.Mock;
     chapterUtilities: jest.Mock;
     setSetting: jest.Mock;
+    setChapterSetting: jest.Mock;
     requestRefresh: jest.Mock;
   };
   const operator = { id: 2, email: 'o', role: 'Operatore' };
@@ -19,6 +20,7 @@ describe('ForecastController', () => {
       typeView: jest.fn().mockResolvedValue({}),
       chapterUtilities: jest.fn().mockResolvedValue([]),
       setSetting: jest.fn().mockResolvedValue({}),
+      setChapterSetting: jest.fn().mockResolvedValue({}),
       requestRefresh: jest.fn(),
     };
     controller = new ForecastController(service as never);
@@ -54,9 +56,19 @@ describe('ForecastController', () => {
     const roles = (name: keyof ForecastController) =>
       Reflect.getMetadata(ROLES_KEY, ForecastController.prototype[name]) as string[] | undefined;
     expect(roles('setSetting')).toEqual(['Admin', 'Operatore']);
+    expect(roles('setChapterSetting')).toEqual(['Admin', 'Operatore']);
     expect(roles('recalc')).toEqual(['Admin', 'Operatore']);
     expect(roles('summary')).toBeUndefined();
     expect(roles('type')).toBeUndefined();
+  });
+
+  it('PUT del capitolo: canone e aumento con id dell’utente', async () => {
+    await controller.setChapterSetting(258, { fee_annual: 700000, fee_increase_pct: 35 }, operator);
+    expect(service.setChapterSetting).toHaveBeenCalledWith(
+      258,
+      { fee_annual: 700000, fee_increase_pct: 35 },
+      2,
+    );
   });
 
   it('ricalcolo: in coda, risponde subito', () => {

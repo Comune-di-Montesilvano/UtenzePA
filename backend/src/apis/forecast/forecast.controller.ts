@@ -14,6 +14,7 @@ import { CurrentUser, ICurrentUser } from '@/core/auth/decorators/current-user.d
 import { JwtAuthGuard } from '@/core/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '@/core/auth/guards/roles.guard';
 import { HardTypeEnum } from '@apis/utility-types/enum/hard-type.enum';
+import { ForecastChapterSettingDto } from './dto/forecast-chapter-setting.dto';
 import { ForecastSettingDto } from './dto/forecast-setting.dto';
 import {
   ForecastService,
@@ -64,6 +65,20 @@ export class ForecastController {
     return this.service.setSetting(
       hardType,
       { unit_price: dto.unit_price, increase_pct: dto.increase_pct },
+      user.id,
+    );
+  }
+
+  @Roles('Admin', 'Operatore')
+  @Put('chapters/:id/settings')
+  setChapterSetting(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ForecastChapterSettingDto,
+    @CurrentUser() user: ICurrentUser,
+  ): Promise<TypeView> {
+    return this.service.setChapterSetting(
+      id,
+      { fee_annual: dto.fee_annual, fee_increase_pct: dto.fee_increase_pct },
       user.id,
     );
   }

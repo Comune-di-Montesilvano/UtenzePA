@@ -162,3 +162,70 @@ export function sharesWithoutLines(m: EntityManager, year: number): Promise<Row[
     .groupBy('bcm.budget_chapter_id_fk')
     .getRawMany();
 }
+
+// Quote di canoni: fatture senza righe su utenze (non cancellate, non
+// rifiutate, non compensate) sugli impegni del capitolo, fino al giorno del
+// calcolo, dalla data `since` o dell'esercizio `year`.
+export function feeShares(
+  m: EntityManager,
+  since: string,
+  cutoff: string,
+  year: number,
+): Promise<Row[]> {
+  const qb = m.createQueryBuilder();
+  const withLines = qb
+    .subQuery()
+    .select('1')
+    .from('invoice_lines', 'il')
+    .where('il.invoice_id_fk = i.id AND il.utility_id_fk IS NOT NULL')
+    .getQuery();
+  return qb
+    .select('bcm.budget_chapter_id_fk', 'chapter_id')
+    .addSelect('s.amount', 'amount')
+    .addSelect('s.fiscal_year', 'fiscal_year')
+    .addSelect(day('i.invoice_date'), 'invoice_date')
+    .from('invoice_commitment_shares', 's')
+    .innerJoin(
+      'invoices',
+      'i',
+      `i.id = s.invoice_id_fk AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND ${NOT_OFFSET_SQL('i')}`,
+    )
+    .innerJoin(
+      'budget_commitments',
+      'bcm',
+      'bcm.id = s.commitment_id_fk AND bcm.deleted = 0 AND bcm.budget_chapter_id_fk IS NOT NULL',
+    )
+    .where(`NOT EXISTS ${withLines}`)
+    .andWhere('i.invoice_date <= :cutoff', { cutoff })
+    .andWhere('(i.invoice_date >= :since OR s.fiscal_year = :year)', { since, year })
+    .getRawMany();
+}
+
+// Tipi delle utenze dei contratti collegati agli impegni di ogni capitolo:
+// tab dei capitoli pagati a canone senza natura e senza utenze proprie.
+export function chapterContractTypes(m: EntityManager): Promise<Row[]> {
+  return m
+    .createQueryBuilder()
+    .select('bcm.budget_chapter_id_fk', 'chapter_id')
+    .distinct(true)
+    .addSelect('t.hard_type', 'hard_type')
+    .from('budget_commitments', 'bcm')
+    .innerJoin('budget_commitment_contracts', 'bx', 'bx.commitment_id = bcm.id')
+    .innerJoin('contracts', 'cx', 'cx.id = bx.contract_id AND cx.deleted = 0')
+    .innerJoin('contract_utilities', 'cu', 'cu.contract_id = cx.id')
+    .innerJoin('utilities', 'ux', 'ux.id = cu.utility_id AND ux.deleted = 0')
+    .innerJoin('utility_types', 't', 't.id = ux.utility_type_id_fk')
+    .where('bcm.deleted = 0 AND bcm.budget_chapter_id_fk IS NOT NULL AND t.hard_type IS NOT NULL')
+    .getRawMany();
+}
+
+// Capitolo esistente e non cancellato.
+export async function chapterExists(m: EntityManager, id: number): Promise<boolean> {
+  const row = await m
+    .createQueryBuilder()
+    .select('b.id', 'id')
+    .from('budget_chapters', 'b')
+    .where('b.id = :id AND b.deleted = 0', { id })
+    .getRawOne();
+  return !!row;
+}

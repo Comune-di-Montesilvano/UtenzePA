@@ -26,7 +26,7 @@ describe('ForecastService (coda dei ricalcoli)', () => {
       upsert: jest.fn().mockResolvedValue(undefined),
       find: jest.fn().mockResolvedValue([]),
     };
-    service = new TestService({} as never, repo as never);
+    service = new TestService({} as never, repo as never, repo as never);
   });
 
   it('due richieste durante un giro: un solo giro dopo', async () => {

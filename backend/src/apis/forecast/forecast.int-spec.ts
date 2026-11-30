@@ -3,11 +3,13 @@ import { SYSTEM_USER_ID } from '@apis/system-users/system-user.constants';
 import { itDataSource, resetTables } from '../../test/integration/data-source';
 import {
   insert,
+  insertContract,
   insertInvoice,
   insertInvoiceLine,
   insertUtility,
   insertUtilityType,
 } from '../../test/integration/fixtures';
+import { ForecastChapterSetting } from './entity/forecast-chapter-setting.entity';
 import { ForecastSetting } from './entity/forecast-setting.entity';
 import { ForecastService } from './forecast.service';
 import { wireForecastRefresh } from './forecast-triggers';
@@ -29,6 +31,7 @@ describe('ForecastService (integrazione)', () => {
     await resetTables(ds, [
       'chapter_forecasts',
       'forecast_settings',
+      'forecast_chapter_settings',
       'invoice_commitment_shares',
       'budget_commitment_contracts',
       'budget_commitment_years',
@@ -43,7 +46,11 @@ describe('ForecastService (integrazione)', () => {
       'contracts',
       'utilities',
     ]);
-    service = new ForecastService(ds, ds.getRepository(ForecastSetting));
+    service = new ForecastService(
+      ds,
+      ds.getRepository(ForecastSetting),
+      ds.getRepository(ForecastChapterSetting),
+    );
     light = await insertUtilityType(ds, { hard_type: 'LIGHT' });
   });
 
@@ -123,5 +130,121 @@ describe('ForecastService (integrazione)', () => {
       [a],
     );
     expect(new Date(second.at).getTime()).toBeGreaterThan(new Date(first.at).getTime());
+  });
+
+  // Date relative a oggi: il ricalcolo della cache usa il giorno vero.
+  const dayAgo = (n: number): string => {
+    const d = new Date();
+    d.setUTCDate(d.getUTCDate() - n);
+    return d.toISOString().slice(0, 10);
+  };
+  const thisYear = new Date().getUTCFullYear();
+  // Fattura del contratto senza righe sulle utenze, con la quota sull'impegno.
+  const feeInvoice = async (commitmentId: number, date: string, amount: number, over = {}) => {
+    const invoice = await insertInvoice(ds, { invoice_date: date, total_amount: amount, ...over });
+    await insert(ds, 'invoice_commitment_shares', {
+      invoice_id_fk: invoice,
+      commitment_id_fk: commitmentId,
+      fiscal_year: Number(date.slice(0, 4)),
+      amount,
+      source: 'MANUAL',
+    });
+    return invoice;
+  };
+  const cacheRow = async (chapterId: number) => {
+    const [row] = await ds.query(
+      'SELECT hard_type, billed, expected, fee_billed, fee_expected, has_fee, coverage FROM chapter_forecasts WHERE budget_chapter_id_fk = ? AND fiscal_year = ?',
+      [chapterId, thisYear],
+    );
+    return row as Record<string, unknown> | undefined;
+  };
+
+  it('capitolo pagato a canone: parte canoni in cache, copertura piena', async () => {
+    const f = await chapter('13504', { hard_type: 'LIGHT' });
+    const k = await commitment(f, 566, thisYear, 900000);
+    let billed = 0;
+    for (let i = 0; i < 12; i++) {
+      const date = dayAgo(10 + i * 30);
+      await feeInvoice(k, date, 1000);
+      if (Number(date.slice(0, 4)) === thisYear) billed += 1000;
+    }
+    await service.refresh();
+    const row = await cacheRow(f);
+    expect(row).toBeDefined();
+    expect(Number(row!.has_fee)).toBe(1);
+    expect(Number(row!.fee_billed)).toBe(billed);
+    expect(Number(row!.fee_expected)).toBe(Math.max(12000 - billed, 0));
+    expect(Number(row!.coverage)).toBe(1);
+  });
+
+  it('canone finito: le utenze del capitolo tornano stimate dai consumi', async () => {
+    const f = await chapter('13505', { hard_type: 'LIGHT' });
+    await insertUtility(ds, {
+      utility_type_id_fk: light,
+      budget_chapter_code_fk: f,
+      estimated_annual_consumption: 3650,
+    });
+    await insert(ds, 'forecast_settings', { hard_type: 'LIGHT', unit_price: 0.5 });
+    const k = await commitment(f, 1, thisYear, 10000);
+    await feeInvoice(k, dayAgo(200), 1000);
+    await service.refresh();
+    const row = await cacheRow(f);
+    expect(Number(row!.fee_expected)).toBe(0);
+    expect(Number(row!.expected)).toBeGreaterThan(0);
+  });
+
+  it('fattura compensata: non conta come canone', async () => {
+    const f = await chapter('13506', { hard_type: 'LIGHT' });
+    const k = await commitment(f, 1, thisYear, 10000);
+    await feeInvoice(k, dayAgo(10), 1000, { payment_status: 'COMPENSATED' });
+    await service.refresh();
+    const row = await cacheRow(f);
+    expect(Number(row?.has_fee ?? 0)).toBe(0);
+  });
+
+  it('capitolo con canone senza utenze né natura: tipo dalle utenze dei contratti dei suoi impegni', async () => {
+    const f = await chapter('13507');
+    const u = await insertUtility(ds, { utility_type_id_fk: light });
+    const c = await insertContract(ds);
+    await insert(ds, 'contract_utilities', { contract_id: c, utility_id: u });
+    const k = await commitment(f, 1, thisYear, 10000);
+    await insert(ds, 'budget_commitment_contracts', { commitment_id: k, contract_id: c });
+    await feeInvoice(k, dayAgo(10), 1000);
+    await service.refresh();
+    expect((await cacheRow(f))?.hard_type).toBe('LIGHT');
+  });
+
+  it('canone annuo a mano: salvato, usato dal calcolo, riga tolta senza valori', async () => {
+    const f = await chapter('13508', { hard_type: 'LIGHT' });
+    const k = await commitment(f, 1, thisYear, 100000);
+    await feeInvoice(k, dayAgo(10), 1000);
+    await service.setChapterSetting(f, { fee_annual: 50000, fee_increase_pct: 35 }, SYSTEM_USER_ID);
+    const row = await cacheRow(f);
+    const billed = Number(row!.fee_billed);
+    expect(Number(row!.fee_expected)).toBe(50000 - billed);
+    const [next] = await ds.query(
+      'SELECT fee_expected FROM chapter_forecasts WHERE budget_chapter_id_fk = ? AND fiscal_year = ?',
+      [f, thisYear + 1],
+    );
+    expect(Number(next.fee_expected)).toBe(67500);
+
+    await service.setChapterSetting(
+      f,
+      { fee_annual: null, fee_increase_pct: null },
+      SYSTEM_USER_ID,
+    );
+    const [{ n }] = await ds.query('SELECT COUNT(*) AS n FROM forecast_chapter_settings');
+    expect(Number(n)).toBe(0);
+  });
+
+  it('impostazioni del capitolo: 400 su capitolo inesistente o cancellato e valori fuori limite', async () => {
+    const gone = await chapter('13509', { deleted: 1 });
+    const ok = await chapter('13510');
+    const set = (id: number, fee_annual: number | null, fee_increase_pct: number | null) =>
+      service.setChapterSetting(id, { fee_annual, fee_increase_pct }, SYSTEM_USER_ID);
+    await expect(set(999999, 1000, null)).rejects.toThrow('Capitolo');
+    await expect(set(gone, 1000, null)).rejects.toThrow('Capitolo');
+    await expect(set(ok, -1, null)).rejects.toThrow('canone');
+    await expect(set(ok, null, 1001)).rejects.toThrow('aumento');
   });
 });

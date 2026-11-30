@@ -18,7 +18,9 @@ import {
   type FcUtilityYear,
   nextYearPlan,
   utilityYears,
+  withFees,
 } from '@apis/spending/chapter-forecast';
+import { chapterFee, type ChapterFee, type FeeShare } from '@apis/spending/chapter-fee';
 import { chaptersYearSummary, type ChapterYearSummary } from '@apis/spending/chapter-year';
 import type { StatsLine } from '@apis/spending/chapter-utility-stats';
 import { utilitiesPaidOnOtherChapters } from '@apis/spending/paid-elsewhere.sql';
@@ -32,6 +34,7 @@ import {
 import type { SupplyEventLike } from '@apis/utility-supply/supply-state';
 import { HardTypeEnum } from '@apis/utility-types/enum/hard-type.enum';
 import { ChapterForecast } from './entity/chapter-forecast.entity';
+import { ForecastChapterSetting } from './entity/forecast-chapter-setting.entity';
 import { ForecastSetting } from './entity/forecast-setting.entity';
 import * as q from './forecast.queries';
 
@@ -80,6 +83,8 @@ interface Computation {
   rows: (FcChapterYear & { tab: ForecastTab })[];
   types: Map<HardTypeEnum, { proposed_price: number | null; trend: number }>;
   settings: Map<string, { unit_price: number | null; increase_pct: number | null }>;
+  // Canoni per capitolo (fatture senza righe su utenze).
+  fees: Map<number, ChapterFee>;
 }
 
 export interface CurrentRow {
@@ -158,6 +163,8 @@ export class ForecastService {
     private readonly dataSource: DataSource,
     @InjectRepository(ForecastSetting)
     private readonly settingRepo: Repository<ForecastSetting>,
+    @InjectRepository(ForecastChapterSetting)
+    private readonly chapterSettingRepo: Repository<ForecastChapterSetting>,
   ) {}
 
   private get m(): EntityManager {
@@ -253,6 +260,38 @@ export class ForecastService {
     return this.view(await this.current(), tab);
   }
 
+  // Canone annuo a mano e aumento del canone di un capitolo. Riga senza valori
+  // = eliminata (canone dalle fatture, nessun aumento).
+  async setChapterSetting(
+    chapterId: number,
+    values: { fee_annual: number | null; fee_increase_pct: number | null },
+    userId: number,
+  ): Promise<TypeView> {
+    const exists = await q.chapterExists(this.m, chapterId);
+    if (!exists) throw new BadRequestException('Capitolo inesistente o eliminato.');
+    if (values.fee_annual !== null && values.fee_annual < 0) {
+      throw new BadRequestException('Il canone annuo non può essere negativo.');
+    }
+    if (
+      values.fee_increase_pct !== null &&
+      (values.fee_increase_pct < -100 || values.fee_increase_pct > 1000)
+    ) {
+      throw new BadRequestException("L'aumento del canone deve essere tra -100 % e 1000 %.");
+    }
+    if (values.fee_annual === null && values.fee_increase_pct === null) {
+      await this.chapterSettingRepo.delete({ budget_chapter_id_fk: chapterId });
+    } else {
+      await this.chapterSettingRepo.upsert(
+        { budget_chapter_id_fk: chapterId, ...values, updated_by_user_id: userId },
+        ['budget_chapter_id_fk'],
+      );
+    }
+    await this.refresh();
+    const c = await this.current();
+    const tab = c.tabOfChapter.get(chapterId) ?? HardTypeEnum.LIGHT;
+    return this.view(c, tab);
+  }
+
   // Calcolo completo. Con asOf «come se fosse» quel giorno: dati successivi
   // ignorati (prova di validità), niente cache.
   private async compute(opts: { asOf?: string }): Promise<Computation> {
@@ -283,6 +322,34 @@ export class ForecastService {
         { unit_price: num(s.unit_price), increase_pct: num(s.increase_pct) },
       ]),
     );
+    // Canoni per capitolo, prima delle utenze: un'utenza senza righe proprie in
+    // un capitolo con canone attivo è pagata nel canone.
+    const chapterSettings = new Map(
+      (await this.chapterSettingRepo.find()).map((s) => [
+        Number(s.budget_chapter_id_fk),
+        { fee_annual: num(s.fee_annual), fee_increase_pct: num(s.fee_increase_pct) },
+      ]),
+    );
+    const feeSince = fromDay(Math.min(toDay(`${year}-01-01`), today - 365));
+    const sharesBy = new Map<number, FeeShare[]>();
+    for (const r of await q.feeShares(this.m, feeSince, cutoff, year)) {
+      const id = Number(r.chapter_id);
+      if (!chapters.has(id)) continue;
+      const list = sharesBy.get(id) ?? [];
+      list.push({
+        amount: Number(r.amount),
+        fiscal_year: Number(r.fiscal_year),
+        invoice_date: String(r.invoice_date),
+      });
+      sharesBy.set(id, list);
+    }
+    const fees = new Map<number, ChapterFee>();
+    for (const id of new Set([...sharesBy.keys(), ...chapterSettings.keys()])) {
+      if (!chapters.has(id)) continue;
+      const fee = chapterFee(sharesBy.get(id) ?? [], chapterSettings.get(id), today, year);
+      if (fee.has_fee) fees.set(id, fee);
+    }
+
     const dailies = new Map(all.map((u) => [u.id, buildDailyConsumption(u.consumptions)]));
     const types = new Map<HardTypeEnum, { proposed_price: number | null; trend: number }>();
     for (const type of Object.values(HardTypeEnum)) {
@@ -312,6 +379,22 @@ export class ForecastService {
       const t = chapterType(ch.hard_type, typesOfChapter.get(ch.id) ?? []);
       if (t) tabOfChapter.set(ch.id, t);
     }
+    // Capitoli con canone senza natura né utenze: tipo dalle utenze dei
+    // contratti dei loro impegni (solo questi, non ogni capitolo con impegni).
+    if ([...fees.keys()].some((id) => !tabOfChapter.has(id))) {
+      const contractTypes = new Map<number, HardTypeEnum[]>();
+      for (const r of await q.chapterContractTypes(this.m)) {
+        const id = Number(r.chapter_id);
+        const list = contractTypes.get(id) ?? [];
+        list.push(r.hard_type as HardTypeEnum);
+        contractTypes.set(id, list);
+      }
+      for (const id of fees.keys()) {
+        if (tabOfChapter.has(id)) continue;
+        const t = chapterType(null, contractTypes.get(id) ?? []);
+        if (t) tabOfChapter.set(id, t);
+      }
+    }
 
     const utilities: UtilityForecast[] = all.map((u) => {
       const type = u.hard_type ? types.get(u.hard_type) : undefined;
@@ -319,7 +402,20 @@ export class ForecastService {
       const daily = dailies.get(u.id) as Map<number, number>;
       const own = proposedPrice([{ lines: u.lines, daily }], today);
       const price = manual ?? own ?? type?.proposed_price ?? null;
-      const ys = utilityYears(u, { today, years, trend: type?.trend ?? 1, price, daily });
+      const fee = u.chapter_id !== null ? fees.get(u.chapter_id) : undefined;
+      const inFee =
+        !!fee &&
+        !fee.ended &&
+        !u.lines.some((l) => toDay(l.period_end ?? l.period_start ?? l.invoice_date) > today - 365);
+      const ys = utilityYears(u, {
+        today,
+        years,
+        trend: type?.trend ?? 1,
+        price,
+        daily,
+        nextIncreasePct: u.hard_type ? (settings.get(u.hard_type)?.increase_pct ?? 0) : 0,
+        inFee,
+      });
       const tab =
         u.chapter_id !== null && chapters.has(u.chapter_id)
           ? (tabOfChapter.get(u.chapter_id) ?? null)
@@ -350,9 +446,10 @@ export class ForecastService {
       chapters,
       tabOfChapter,
       utilities,
-      rows: withEmptyChapters(rows, tabOfChapter, [year, year + 1]),
+      rows: withFees(withEmptyChapters(rows, tabOfChapter, [year, year + 1]), fees, year),
       types,
       settings,
+      fees,
     };
   }
 
@@ -428,6 +525,9 @@ export class ForecastService {
         billed: r.billed,
         expected: r.expected,
         coverage: r.coverage,
+        fee_billed: r.fee_billed,
+        fee_expected: r.fee_expected,
+        has_fee: r.has_fee ? 1 : 0,
         computed_at: c.computed_at,
       }));
       for (let i = 0; i < values.length; i += 500) {
@@ -516,6 +616,7 @@ export class ForecastService {
       remaining: r.remaining,
       to_commit: r.to_commit,
       commitments: commitments.filter((k) => k.chapter_id === r.chapter_id),
+      has_fee: c.fees.has(r.chapter_id),
     }));
     // Misti: niente spostamenti tra capitoli, ognuno per conto suo.
     const plan =
@@ -524,8 +625,7 @@ export class ForecastService {
         : currentYearPlan(inputs);
 
     const setting = tab === 'MIXED' ? undefined : c.settings.get(tab);
-    const increase = setting?.increase_pct ?? 0;
-    const factor = 1 + increase / 100;
+    // Aumento già dentro le righe dell'anno dopo (utilityYears e canoni).
     const nextRows: NextRow[] = chapterIds.map((id) => {
       const info = c.chapters.get(id) as ChapterInfo;
       const prev = rowOf(id, year - 1);
@@ -533,7 +633,7 @@ export class ForecastService {
       const initial = next.get(id)?.initial_budget ?? null;
       const adjusted = now.get(id)?.adjusted_budget ?? null;
       const budget = initial ?? adjusted;
-      const expected = round2(((r?.billed ?? 0) + (r?.expected ?? 0)) * factor);
+      const expected = round2((r?.billed ?? 0) + (r?.expected ?? 0));
       return {
         chapter_id: id,
         label: info.label,
@@ -591,7 +691,7 @@ export class ForecastService {
         utilities: none?.utilities ?? 0,
         billed: none?.billed ?? 0,
         expected: none?.expected ?? 0,
-        next_expected: round2(((noneNext?.billed ?? 0) + (noneNext?.expected ?? 0)) * factor),
+        next_expected: round2((noneNext?.billed ?? 0) + (noneNext?.expected ?? 0)),
       },
     };
   }
