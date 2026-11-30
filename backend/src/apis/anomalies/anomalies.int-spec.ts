@@ -41,7 +41,6 @@ const TABLES = [
   'budget_commitments',
   'consip_agreement',
   'chapter_forecasts',
-  'consip_agreement_forecasts',
   'contract_utilities',
   'contracts',
   'invoice_commitment_shares',

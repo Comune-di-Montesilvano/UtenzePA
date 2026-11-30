@@ -38,6 +38,11 @@ export class ConsipAgreement extends AbstractEntity implements IConsipAgreement 
   @Exclude({toPlainOnly: true})
   contracts?: AgreementContract[];
 
+  // Solo da GET /consip-agreement/:id: tipo prevalente delle utenze degli
+  // ordini (tab aperto dal pulsante «Fabbisogno»), null = nessuna utenza.
+  @Exclude({toPlainOnly: true})
+  forecast_type?: string | null;
+
   // Campi inviati in creazione/modifica (senza autore): elenco e navigatore.
   static toPayload(e: ConsipAgreement): Partial<ConsipAgreement> {
     return {

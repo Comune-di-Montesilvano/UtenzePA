@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { commitmentLabel } from '@apis/budget-commitments/commitment-label';
-import { consumptionTrend, proposedPrice } from '@apis/spending/agreement-forecast';
+import { consumptionTrend, proposedPrice } from '@apis/spending/consumption-price';
 import {
   alertOf,
   aggregate,

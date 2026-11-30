@@ -43,7 +43,7 @@ export class ConsipAgreementController {
   async getOne(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: ICurrentUser,
-  ): Promise<ConsipAgreement & { contracts: AgreementContract[] }> {
+  ): Promise<ConsipAgreement & { contracts: AgreementContract[]; forecast_type: string | null }> {
     return maskSupplierOf(await this.service.findOneWithContracts(id), user?.role);
   }
 

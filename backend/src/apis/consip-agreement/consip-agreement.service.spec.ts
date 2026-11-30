@@ -1,8 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
-import { ConsipAgreementService } from './consip-agreement.service';
+import * as queries from './consip-agreement.queries';
+import { ConsipAgreementService, predominantType } from './consip-agreement.service';
 import { ConsipAgreement } from './entity/consip-agreement.entity';
 
+jest.mock('./consip-agreement.queries');
+const typeCounts = jest.mocked(queries.utilityTypeCounts);
+
 describe('ConsipAgreementService', () => {
+  beforeEach(() => typeCounts.mockReset().mockResolvedValue([]));
   let service: ConsipAgreementService;
   let repo: {
     createQueryBuilder: jest.Mock;
@@ -155,6 +160,26 @@ describe('ConsipAgreementService', () => {
         expect.objectContaining({ where: { consip_agreement_id: 57, deleted: false } }),
       );
     });
+
+    it('scheda: tipo di utenza prevalente degli ordini (collegamento al fabbisogno)', async () => {
+      repo.findOne.mockResolvedValue(agreement);
+      contractRepo.find.mockResolvedValue([{ id: 9 }, { id: 10 }]);
+      typeCounts.mockResolvedValue([
+        { hard_type: 'GAS', n: '2' },
+        { hard_type: 'LIGHT', n: '5' },
+      ]);
+      const result = await service.findOneWithContracts(57);
+      expect(typeCounts).toHaveBeenCalledWith(undefined, [9, 10]);
+      expect(result.forecast_type).toBe('LIGHT');
+    });
+
+    it('scheda senza ordini: nessun tipo, nessuna query', async () => {
+      repo.findOne.mockResolvedValue(agreement);
+      contractRepo.find.mockResolvedValue([]);
+      const result = await service.findOneWithContracts(57);
+      expect(typeCounts).not.toHaveBeenCalled();
+      expect(result.forecast_type).toBeNull();
+    });
   });
 
   describe('findAll', () => {
@@ -265,5 +290,19 @@ describe('ConsipAgreementService', () => {
         expect.objectContaining({ id: 1, deleted: true, updated_by_user_id: 4 }),
       );
     });
+  });
+});
+
+describe('predominantType', () => {
+  it('il tipo con più utenze; a pari merito luce, gas, acqua, connettività; nessuna = null', () => {
+    expect(
+      predominantType([
+        { hard_type: 'WATER', n: 3 },
+        { hard_type: 'GAS', n: 3 },
+      ]),
+    ).toBe('GAS');
+    expect(predominantType([{ hard_type: 'INTERNET', n: '1' }])).toBe('INTERNET');
+    expect(predominantType([{ hard_type: null, n: 4 }])).toBeNull();
+    expect(predominantType([])).toBeNull();
   });
 });

@@ -17,7 +17,7 @@ import {
   sameDayLastYear,
   SHORTFALL_MIN_AMOUNT,
   SHORTFALL_MIN_RATIO,
-} from './agreement-forecast';
+} from './consumption-price';
 import type { StatsLine } from './chapter-utility-stats';
 import { lineFiscalYear } from './line-year';
 

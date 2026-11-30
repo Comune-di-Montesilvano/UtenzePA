@@ -33,7 +33,7 @@
 
         <div class="sheet-grid">
           <mat-checkbox formControlName="draft" class="span-2" (change)="onDraftChange($event.checked)"
-                        matTooltip="Utenze già note il cui ordine non è ancora emesso: conta solo per il fabbisogno della convenzione, non copre le utenze e non riceve fatture">
+                        matTooltip="Utenze già note il cui ordine non è ancora emesso: non copre le utenze e non riceve fatture">
             Bozza (ordine non ancora emesso)
           </mat-checkbox>
           @if (isNew && data.replacesContract && !form.controls.draft.value) {

@@ -8,8 +8,9 @@ import {MatButtonModule} from '@angular/material/button';
 import {MatDatepickerModule} from '@angular/material/datepicker';
 import {MatTabsModule} from '@angular/material/tabs';
 import {MatIconModule} from '@angular/material/icon';
+import {MatTooltipModule} from '@angular/material/tooltip';
+import {Router} from '@angular/router';
 import {plainToInstance} from 'class-transformer';
-import type {Subscription} from 'rxjs';
 import {EditDialogData} from '../../core/components/abstract-data-table.component';
 import {EntitySheetComponent} from '../../core/components/entity-sheet/entity-sheet.component';
 import {StatusBadgeComponent} from '../../core/components/entity-sheet/status-badge.component';
@@ -17,7 +18,7 @@ import {TabLabelComponent} from '../../core/components/entity-sheet/tab-label.co
 import {LinkedColumn, LinkedTableComponent} from '../../core/components/entity-sheet/linked-table.component';
 import {dateIt, hasInvalid, isEditorRole, SHEET_REFRESH} from '../../core/components/entity-sheet/sheet-utils';
 import {FilterableSelectComponent} from '../../core/components/filterable-select.component';
-import {agreementForecastStatus, type StatusInfo} from '../../core/helpers/entity-status';
+import type {StatusInfo} from '../../core/helpers/entity-status';
 import {partyName} from '../../core/helpers/party-name.helper';
 import {EntityNavigatorService, nameFrom} from '../../core/services/entity-navigator.service';
 import {ToastService} from '../../core/services/toast.service';
@@ -30,23 +31,21 @@ import {ContractsService} from '../contracts/contract.service';
 import type {Contract} from '../contracts/entity/contract.entity';
 import {ThirdPartiesService} from '../third-parties/third-parties.service';
 import {PartyRole} from '../third-parties/third-party.model';
-import {AgreementForecastTabComponent} from './agreement-forecast-tab.component';
-import type {AgreementForecast} from './agreement-forecast.model';
 import {AgreementCommitments, ConsipAgreementService} from './consip-agreement.service';
 import {AgreementContract, ConsipAgreement} from './entity/consip-agreement.entity';
 
 type ContractRow = {id: number; order: string; cig: string; period: string; closed: boolean; draft: boolean};
 
 // Scheda della convenzione CONSIP: dati, contratti di fornitura collegati
-// (consip_agreement_id del contratto), impegni dei suoi contratti, fabbisogno
-// (quanto resta da fatturare contro la rimanenza degli impegni), documenti.
+// (consip_agreement_id del contratto), impegni dei suoi contratti, documenti.
+// Il fabbisogno è nella pagina Fabbisogno (per tipo di utenza).
 @Component({
   selector: 'app-consip-agreement-sheet',
   standalone: true,
   imports: [
     ReactiveFormsModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatButtonModule,
-    MatDatepickerModule, MatTabsModule, MatIconModule, EntitySheetComponent, StatusBadgeComponent, TabLabelComponent,
-    LinkedTableComponent, FilterableSelectComponent, AttachmentsComponent, AgreementForecastTabComponent,
+    MatDatepickerModule, MatTabsModule, MatIconModule, MatTooltipModule, EntitySheetComponent, StatusBadgeComponent, TabLabelComponent,
+    LinkedTableComponent, FilterableSelectComponent, AttachmentsComponent,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './consip-agreement-sheet.component.html',
@@ -64,6 +63,7 @@ export class ConsipAgreementSheetComponent implements OnInit {
   private navigator = inject(EntityNavigatorService);
   private toast = inject(ToastService);
   private dialog = inject(MatDialog);
+  private router = inject(Router);
   protected data = inject<EditDialogData<ConsipAgreement>>(MAT_DIALOG_DATA);
 
   readonly isNew = this.data.mode === 'create';
@@ -77,11 +77,8 @@ export class ConsipAgreementSheetComponent implements OnInit {
   commitments: Commitment[] = [];
   totals: AgreementCommitments['totals'] | null = null;
   status: StatusInfo | null = null;
-  // Fabbisogno: caricato all'apertura (serve al badge) e passato al tab.
-  forecast: AgreementForecast | null = null;
-  forecastLoading = false;
-  forecastStatus: StatusInfo | null = null;
-  private forecastCall?: Subscription;
+  // Tipo prevalente delle utenze degli ordini: tab aperto dal pulsante «Fabbisogno».
+  forecastType: string | null = null;
   // Contratti collegati/scollegati da questa scheda: l'elenco va ricaricato.
   private touched = false;
 
@@ -125,29 +122,7 @@ export class ConsipAgreementSheetComponent implements OnInit {
     if (!this.isNew) {
       this.loadContracts();
       this.loadCommitments();
-      this.loadForecast();
     }
-  }
-
-  private loadForecast(): void {
-    // Un solo calcolo in volo: una risposta vecchia non sovrascrive la nuova.
-    this.forecastCall?.unsubscribe();
-    this.forecastLoading = true;
-    this.forecastCall = this.service.forecast(this.data.item.id).subscribe({
-      next: f => {
-        this.forecastLoading = false;
-        this.setForecast(f);
-      },
-      error: err => {
-        this.forecastLoading = false;
-        console.error('Errore nel calcolo del fabbisogno della convenzione:', err);
-      },
-    });
-  }
-
-  setForecast(f: AgreementForecast): void {
-    this.forecast = f;
-    this.forecastStatus = agreementForecastStatus(f.rows, new Date().getFullYear());
   }
 
   private statusOf(expiry: Date | string | null | undefined): StatusInfo | null {
@@ -177,7 +152,10 @@ export class ConsipAgreementSheetComponent implements OnInit {
   // Collegati da GET /:id; collegabili = contratti del fornitore senza convenzione.
   private loadContracts(): void {
     this.service.getById(this.data.item.id).subscribe({
-      next: a => this.contractRows = (a.contracts ?? []).map(c => this.toRow(c)),
+      next: a => {
+        this.contractRows = (a.contracts ?? []).map(c => this.toRow(c));
+        this.forecastType = a.forecast_type ?? null;
+      },
       error: err => console.error('Errore nel caricamento dei contratti della convenzione:', err),
     });
     this.contractsService.search({deleted: false}).subscribe({
@@ -214,7 +192,6 @@ export class ConsipAgreementSheetComponent implements OnInit {
     this.touched = true;
     this.loadContracts();
     this.loadCommitments();
-    this.loadForecast();
   }
 
   linkContract(contractId: number): void {
@@ -250,7 +227,6 @@ export class ConsipAgreementSheetComponent implements OnInit {
     this.navigator.openCommitment(c.id).subscribe(saved => {
       if (!saved) return;
       this.loadCommitments();
-      this.loadForecast();
     });
   }
 
@@ -301,5 +277,11 @@ export class ConsipAgreementSheetComponent implements OnInit {
 
   cancel(): void {
     this.dialogRef.close(this.touched ? SHEET_REFRESH : undefined);
+  }
+
+  // Il fabbisogno è per tipo di utenza (pagina Fabbisogno), non per convenzione.
+  openForecast(): void {
+    this.cancel();
+    void this.router.navigate(['/forecast'], {queryParams: this.forecastType ? {type: this.forecastType} : {}});
   }
 }
