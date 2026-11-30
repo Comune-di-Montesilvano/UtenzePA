@@ -342,6 +342,36 @@ describe('alertOf', () => {
   });
 });
 
+describe('currentYearPlan con canoni e utenze senza capitolo', () => {
+  const taker = { chapter_id: 1, expected: 5000, remaining: 0, to_commit: 0, commitments: [] };
+  const feeDonor = {
+    chapter_id: 2,
+    expected: 1000,
+    remaining: 6000,
+    to_commit: 1500,
+    has_fee: true,
+    commitments: [
+      { id: 21, label: '2024/566/1', chapter_id: 2, remaining: 6000, supply_linked: false },
+    ],
+  };
+
+  it('capitolo con canone che avanza: cede il non impegnato, mai riduce i suoi impegni', () => {
+    const plan = currentYearPlan([taker, feeDonor]);
+    const a = plan.actions.find((x) => x.chapter_id === 1)!;
+    expect(a.moves_in).toEqual([{ from: 2, amount: 1500, reduce: [] }]);
+    expect(a.variation).toBe(3500);
+    expect(plan.totals.move_from_commitments).toBe(0);
+  });
+
+  it('utenze senza capitolo: totals.assign, nessuna variazione in più', () => {
+    const plan = currentYearPlan([{ ...taker, expected: 0 }], 800);
+    expect(plan.totals.assign).toBe(800);
+    expect(plan.totals.variation).toBe(0);
+    expect(plan.status).toBe('short');
+    expect(plan.balance).toBe(0);
+  });
+});
+
 describe('currentYearPlan', () => {
   it('impegna, poi sposta dal non impegnato e dall’impegno in eccesso del capitolo che avanza', () => {
     const plan = currentYearPlan([
@@ -370,6 +400,7 @@ describe('currentYearPlan', () => {
       move: 3000,
       move_from_commitments: 2000,
       variation: 0,
+      assign: 0,
     });
   });
 
@@ -401,6 +432,7 @@ describe('currentYearPlan', () => {
       move: 3000,
       move_from_commitments: 0,
       variation: 0,
+      assign: 0,
     });
   });
 

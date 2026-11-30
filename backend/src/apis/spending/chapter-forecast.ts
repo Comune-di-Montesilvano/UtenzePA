@@ -500,6 +500,9 @@ export interface FcBalanceInput {
   // Assestato − impegnato; null = assestato non caricato.
   to_commit: number | null;
   commitments: FcCommitment[];
+  // Capitolo pagato (anche) a canone: i suoi impegni servono al contratto e
+  // non si propongono mai da ridurre.
+  has_fee?: boolean;
 }
 
 export interface FcMoveIn {
@@ -520,7 +523,14 @@ export interface FcCurrentPlan {
   balance: number;
   status: 'ok' | 'short';
   actions: FcAction[];
-  totals: { commit: number; move: number; move_from_commitments: number; variation: number };
+  totals: {
+    commit: number;
+    move: number;
+    move_from_commitments: number;
+    variation: number;
+    // Previsto delle utenze senza capitolo: si copre assegnando un capitolo.
+    assign: number;
+  };
 }
 
 // Anno in corso, per un tipo. Saldo del capitolo = rimanenza + da impegnare −
@@ -528,7 +538,7 @@ export interface FcCurrentPlan {
 // riceve dai capitoli che avanzano (prima il non impegnato, poi l'impegno in
 // eccesso, riducendo gli impegni con la rimanenza più alta), il resto è
 // variazione.
-export function currentYearPlan(rows: FcBalanceInput[]): FcCurrentPlan {
+export function currentYearPlan(rows: FcBalanceInput[], unassigned = 0): FcCurrentPlan {
   const balance = round2(
     rows.reduce((s, r) => s + r.remaining + Math.max(r.to_commit ?? 0, 0) - r.expected, 0),
   );
@@ -539,12 +549,13 @@ export function currentYearPlan(rows: FcBalanceInput[]): FcCurrentPlan {
     .map((r) => ({
       id: r.chapter_id,
       free: round2(Math.max(r.to_commit ?? 0, 0) - Math.max(r.expected - r.remaining, 0)),
-      excess: round2(Math.max(r.remaining - r.expected, 0)),
+      excess: r.has_fee ? 0 : round2(Math.max(r.remaining - r.expected, 0)),
       commitments: [...r.commitments]
         .filter((c) => c.remaining > 0)
         .sort((a, b) => b.remaining - a.remaining)
         .map((c) => ({ id: c.id, left: c.remaining })),
     }))
+    .filter((d) => d.free + d.excess > 0)
     .sort((a, b) => b.free + b.excess - (a.free + a.excess));
   const takers = rows
     .map((r) => ({ r, missing: round2(r.expected - r.remaining) }))
@@ -593,13 +604,14 @@ export function currentYearPlan(rows: FcBalanceInput[]): FcCurrentPlan {
   }
   return {
     balance,
-    status: totals.variation > 0 ? 'short' : 'ok',
+    status: totals.variation > 0 || unassigned > 0 ? 'short' : 'ok',
     actions,
     totals: {
       commit: round2(totals.commit),
       move: round2(totals.move),
       move_from_commitments: round2(totals.move_from_commitments),
       variation: round2(totals.variation),
+      assign: round2(Math.max(unassigned, 0)),
     },
   };
 }

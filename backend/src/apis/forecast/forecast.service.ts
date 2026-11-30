@@ -614,6 +614,7 @@ function mergePlans(plans: FcCurrentPlan[]): FcCurrentPlan {
       move: round2(totals.move),
       move_from_commitments: round2(totals.move_from_commitments),
       variation: round2(totals.variation),
+      assign: 0,
     },
   };
 }
