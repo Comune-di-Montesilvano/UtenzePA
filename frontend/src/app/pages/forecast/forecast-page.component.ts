@@ -3,6 +3,7 @@ import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router} from '@angular/router';
 import {MatButtonModule} from '@angular/material/button';
 import {MatButtonToggleModule} from '@angular/material/button-toggle';
+import {MatDialog} from '@angular/material/dialog';
 import {MatIconModule} from '@angular/material/icon';
 import {MatTooltipModule} from '@angular/material/tooltip';
 import {forkJoin, Subscription, timer} from 'rxjs';
@@ -13,10 +14,11 @@ import {AuthService} from '../../services/auth.service';
 import {forecastXlsx, TAB_LABEL} from './forecast.helpers';
 import type {ForecastSummary, ForecastTab, TypeView} from './forecast.model';
 import {ForecastService} from './forecast.service';
+import {ForecastSettingsDialogComponent} from './forecast-settings-dialog.component';
 import {ForecastTypeTabComponent} from './forecast-type-tab.component';
 
-// Pagina «Fabbisogno»: per tipo di utenza, se bastano i soldi quest'anno e se
-// l'anno dopo vanno spostate somme o chiesto di più. Il calcolo è del backend
+// Pagina «Fabbisogno»: per tipo di utenza, due schede: se bastano i soldi fino
+// al 31/12 e se l'anno prossimo basta lo stanziato. Il calcolo è del backend
 // (cache rifatta di notte e dopo ogni salvataggio che conta); qui si mostra,
 // si fa ricalcolare e si esporta. Tab nel query param ?type=.
 @Component({
@@ -48,6 +50,11 @@ import {ForecastTypeTabComponent} from './forecast-type-tab.component';
           <button mat-stroked-button type="button" [disabled]="exporting" (click)="export()">
             <mat-icon>download</mat-icon> Excel
           </button>
+          @if (canEdit) {
+            <button mat-stroked-button type="button" [disabled]="!view" (click)="openSettings()">
+              <mat-icon>tune</mat-icon> Parametri
+            </button>
+          }
         }
       </div>
       @if (!summary) {
@@ -75,6 +82,7 @@ export class ForecastPageComponent implements OnInit {
   private router = inject(Router);
   private toast = inject(ToastService);
   private destroyRef = inject(DestroyRef);
+  private dialog = inject(MatDialog);
 
   readonly canEdit = isEditorRole(inject(AuthService).getCurrentUser()?.role);
   readonly tabLabel = TAB_LABEL;
@@ -126,6 +134,17 @@ export class ForecastPageComponent implements OnInit {
   onView(v: TypeView): void {
     this.view = v;
     this.loadSummary();
+  }
+
+  openSettings(): void {
+    const view = this.view;
+    if (!view) return;
+    this.dialog.open(ForecastSettingsDialogComponent, {data: {view}, width: '720px', maxWidth: '95vw', disableClose: true})
+      .afterClosed().subscribe((v?: TypeView) => {
+        if (!v) return;
+        if (v.hard_type === this.tab) this.onView(v);
+        else this.loadSummary();
+      });
   }
 
   // Il ricalcolo è in coda nel backend: si rilegge finché cambia la data del

@@ -34,6 +34,11 @@ export class ForecastService {
     return this.http.put<TypeView>(`${this.base}/settings/${tab}`, value, {headers: this.headers()});
   }
 
+  // Canone annuo a mano (null = dalle fatture) e aumento del canone di un capitolo.
+  setChapterSetting(chapterId: number, value: {fee_annual: number | null; fee_increase_pct: number | null}): Observable<TypeView> {
+    return this.http.put<TypeView>(`${this.base}/chapters/${chapterId}/settings`, value, {headers: this.headers()});
+  }
+
   recalc(): Observable<{queued: true}> {
     return this.http.post<{queued: true}>(`${this.base}/recalc`, {}, {headers: this.headers()});
   }

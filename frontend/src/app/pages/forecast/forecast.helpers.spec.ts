@@ -1,44 +1,57 @@
-import {currentHeadline, currentMoveRows, forecastXlsx, nextMoveRows, simulateMoves} from './forecast.helpers';
-import type {TypeView} from './forecast.model';
+import {
+  currentMoveRows, currentSentence, eur0, forecastXlsx, nextMoveRows, nextSentence, simulateMoves, stepText,
+} from './forecast.helpers';
+import type {CurrentRow, NextRow, TypeView} from './forecast.model';
+
+const cur = (over: Partial<CurrentRow>): CurrentRow => ({
+  chapter_id: 1, label: '100/0 — Luce A', destination: null, utilities: 3, billed: 9000, to_bill: 5000, total: 14000,
+  committed: 10000, remaining: 1000, to_commit: 500, difference: -3500, outcome: 'receive', fee: null,
+  non_supply_remaining: 0, paid_elsewhere: 0, coverage: 0.9, alert: 'short', ...over,
+});
+
+const nxt = (over: Partial<NextRow>): NextRow => ({
+  chapter_id: 1, label: '100/0 — Luce A', destination: null, current_total: 14000, usage_increase_pct: 0,
+  fee_increase_pct: null, has_fee: false, need: 15000, budget: 10000, budget_source: 'initial', difference: -5000,
+  ...over,
+});
 
 const view = (over: Partial<TypeView> = {}): TypeView => ({
   hard_type: 'LIGHT',
   computed_at: '2026-11-30T03:30:00.000Z',
   year: 2026,
-  setting: {proposed_price: 0.3, unit_price: null, increase_pct: null, trend: 1},
+  setting: {proposed_price: 0.4785, unit_price: null, increase_pct: null, trend: 1},
   current: {
-    rows: [
-      {chapter_id: 1, label: '100/0 — Luce A', destination: null, utilities: 3, billed: 9000, expected: 5000,
-        committed: 10000, remaining: 1000, to_commit: 500, non_supply_remaining: 0, paid_elsewhere: 0,
-        shares_without_lines: 0, coverage: 0.9, balance: -3500, alert: 'short'},
-      {chapter_id: 2, label: '200/0', destination: null, utilities: 1, billed: 0, expected: 0,
-        committed: 3000, remaining: 3000, to_commit: 0, non_supply_remaining: 0, paid_elsewhere: 0,
-        shares_without_lines: 0, coverage: 1, balance: 3000, alert: null},
-      {chapter_id: 3, label: '300/0', destination: null, utilities: 1, billed: 0, expected: 0,
-        committed: 1000, remaining: 1000, to_commit: 0, non_supply_remaining: 0, paid_elsewhere: 0,
-        shares_without_lines: 0, coverage: 1, balance: 1000, alert: null},
+    headline: {status: 'ok', to_bill: 5050, available: 5500, balance: 450},
+    steps: [
+      {kind: 'commit', chapter_id: 1, amount: 500},
+      {kind: 'move', chapter_id: 1, from_chapter_id: 2, amount: 3000, reduce: [{commitment_id: 9, amount: 3000}]},
     ],
-    plan: {balance: 500, status: 'ok', actions: [{chapter_id: 1, commit: 500, moves_in: [
-      {from: 2, amount: 3000, reduce: [{commitment_id: 9, amount: 3000}]}], variation: 0}],
-    totals: {commit: 500, move: 3000, move_from_commitments: 3000, variation: 0}},
+    rows: [
+      cur({}),
+      cur({chapter_id: 2, label: '200/0', utilities: 1, billed: 0, to_bill: 0, total: 0, committed: 3000,
+        remaining: 3000, to_commit: 0, difference: 3000, outcome: 'ok', alert: null, coverage: 1}),
+      cur({chapter_id: 3, label: '300/0', utilities: 1, billed: 0, to_bill: 0, total: 0, committed: 1000,
+        remaining: 1000, to_commit: 0, difference: 1000, outcome: 'ok', alert: null, coverage: 1}),
+    ],
     commitments: [{id: 9, label: '2026/9', chapter_id: 2}],
+    without_chapter: {utilities: 2, billed: 100, to_bill: 50},
   },
   next: {
-    rows: [
-      {chapter_id: 1, label: '100/0 — Luce A', destination: null, prev_year_spend: 12000, expected: 15000,
-        budget: 10000, budget_source: 'initial', difference: -5000},
-      {chapter_id: 2, label: '200/0', destination: null, prev_year_spend: 0, expected: 0,
-        budget: 3000, budget_source: 'initial', difference: 3000},
+    headline: {status: 'short', need: 15150, budget: 13000, short: 5150, surplus: 3000, moves: 3000, extra: 2150},
+    steps: [
+      {kind: 'move', chapter_id: 1, from_chapter_id: 2, amount: 3000},
+      {kind: 'extra', chapter_id: 1, amount: 2000},
+      {kind: 'extra', chapter_id: null, amount: 150, utilities: 2},
     ],
-    plan: {balance: -2000, status: 'short', moves: [{from: 2, to: 1, amount: 3000}], extra: 2000, free: 0},
+    rows: [nxt({}), nxt({chapter_id: 2, label: '200/0', current_total: 0, need: 0, budget: 3000, difference: 3000})],
+    without_chapter: {utilities: 2, need: 150},
   },
-  without_chapter: {utilities: 2, billed: 100, expected: 50, next_expected: 150},
   ...over,
 });
 
 describe('simulateMoves', () => {
   it('senza esclusioni: avanzo del capitolo più grande verso chi manca', () => {
-    // Capitolo 1: previsto 5000 − rimanenza 1000 − da impegnare 500 = 3500.
+    // Capitolo 1: ancora da fatturare 5000 − impegni rimasti 1000 − da impegnare 500 = 3500.
     const plan = simulateMoves(currentMoveRows(view()), new Set());
     expect(plan.moves).toEqual([{from: 2, to: 1, amount: 3000}, {from: 3, to: 1, amount: 500}]);
     expect(plan.extra).toBe(0);
@@ -51,46 +64,85 @@ describe('simulateMoves', () => {
     expect(plan.extra).toBe(2500);
   });
 
-  it('anno dopo: stanziamento contro previsto', () => {
-    const plan = simulateMoves(nextMoveRows(view()), new Set());
-    expect(plan.moves).toEqual([{from: 2, to: 1, amount: 3000}]);
-    expect(plan.extra).toBe(2000);
+  it('capitolo con canone: cede solo il non impegnato, mai gli impegni', () => {
+    const v = view();
+    v.current.rows[1] = {...v.current.rows[1], remaining: 3000, to_commit: 800,
+      fee: {billed: 0, expected: 0, annual: 0, manual: false, ended: false, increase_pct: null}};
+    const plan = simulateMoves(currentMoveRows(v), new Set([3]));
+    expect(plan.moves).toEqual([{from: 2, to: 1, amount: 800}]);
+    expect(plan.extra).toBe(2700);
   });
 
-  it('anno dopo: il previsto dei capitoli senza stanziamento resta da chiedere anche con esclusioni', () => {
+  it('anno dopo: stanziamento contro quanto serve; senza stanziamento resta da chiedere', () => {
     const v = view();
-    v.next.rows.push({chapter_id: 3, label: '300/0', destination: null, prev_year_spend: 0, expected: 10000,
-      budget: null, budget_source: null, difference: null});
-    expect(simulateMoves(nextMoveRows(v), new Set()).extra).toBe(12000);
+    expect(simulateMoves(nextMoveRows(v), new Set())).toEqual({
+      moves: [{from: 2, to: 1, amount: 3000}], extra: 2000, leftover: 0,
+    });
+    v.next.rows.push(nxt({chapter_id: 3, label: '300/0', need: 10000, budget: null, budget_source: null, difference: null}));
     expect(simulateMoves(nextMoveRows(v), new Set([2])).extra).toBe(15000);
   });
 });
 
-describe('currentHeadline', () => {
-  it('mancanze sotto soglia: «basta», coerente con variazione 0', () => {
-    const v = view();
-    v.current.plan = {balance: -300, status: 'ok', actions: [], totals: {commit: 0, move: 0, move_from_commitments: 0, variation: 0}};
-    expect(currentHeadline(v)).toBe('2026: basta');
+describe('frasi', () => {
+  it('anno in corso, basta', () => {
+    expect(currentSentence(view())).toBe(
+      `Fino al 31/12 bastano: ancora da fatturare ${eur0(5050)}, disponibili ${eur0(5500)} (impegni rimasti e da impegnare).`);
   });
 
-  it('mancano = variazione proposta', () => {
+  it('anno in corso, mancano: somma delle variazioni e utenze senza capitolo, capitoli contati', () => {
     const v = view();
-    v.current.plan = {balance: -2900, status: 'short', actions: [],
-      totals: {commit: 0, move: 0, move_from_commitments: 0, variation: 3000}};
-    expect(currentHeadline(v)).toBe(`2026: mancano ${(3000).toLocaleString('it-IT', {style: 'currency', currency: 'EUR'})}`);
+    v.current.headline = {status: 'short', to_bill: 900000, available: 757000, balance: -143000};
+    v.current.steps = [
+      {kind: 'variation', chapter_id: 1, amount: 140000},
+      {kind: 'assign_chapter', chapter_id: null, amount: 3000, utilities: 4},
+    ];
+    expect(currentSentence(v)).toBe(
+      `Mancano ${eur0(143000)} su 1 capitolo e 4 utenze senza capitolo: ancora da fatturare ${eur0(900000)}, disponibili ${eur0(757000)}.`);
+  });
+
+  it('anno dopo: servono, stanziati, mancano, avanzano, spostamenti e richiesta', () => {
+    expect(nextSentence(view())).toBe(
+      `Servono ${eur0(15150)}, stanziati ${eur0(13000)}. Mancano ${eur0(5150)}, avanzano ${eur0(3000)}: `
+      + `spostamenti ${eur0(3000)} e da chiedere in più ${eur0(2150)}.`);
+  });
+
+  it('anno dopo che basta', () => {
+    const v = view();
+    v.next.headline = {status: 'ok', need: 1000, budget: 3000, short: 0, surplus: 2000, moves: 0, extra: 0};
+    expect(nextSentence(v)).toBe(`Servono ${eur0(1000)}, stanziati ${eur0(3000)}: basta lo stanziato, avanzano ${eur0(2000)}.`);
+  });
+
+  it('costo a mano: detto nella frase con quello dalle bollette', () => {
+    const v = view();
+    v.setting = {...v.setting, unit_price: 0.4144};
+    expect(currentSentence(v)).toContain('Costo a mano 0,4144 €/kWh, dalle bollette 0,4785 €/kWh.');
+    expect(nextSentence(v)).toContain('Costo a mano 0,4144 €/kWh, dalle bollette 0,4785 €/kWh.');
+  });
+});
+
+describe('stepText', () => {
+  const v = view();
+  it.each([
+    [{kind: 'commit', chapter_id: 1, amount: 500.4}, `Impegnare ${eur0(500)} sul capitolo 100/0 — Luce A`],
+    [{kind: 'move', chapter_id: 1, from_chapter_id: 2, amount: 3000, reduce: [{commitment_id: 9, amount: 3000}]},
+      `Spostare ${eur0(3000)} da 200/0 a 100/0 — Luce A, riducendo l’impegno 2026/9 di ${eur0(3000)}`],
+    [{kind: 'move', chapter_id: 1, from_chapter_id: 2, amount: 3000}, `Spostare ${eur0(3000)} da 200/0 a 100/0 — Luce A`],
+    [{kind: 'variation', chapter_id: 1, amount: 140000}, `Chiedere una variazione di ${eur0(140000)} sul capitolo 100/0 — Luce A`],
+    [{kind: 'assign_chapter', chapter_id: null, amount: 3000, utilities: 4},
+      `Assegnare un capitolo a 4 utenze senza capitolo (${eur0(3000)} ancora da fatturare)`],
+    [{kind: 'extra', chapter_id: 1, amount: 2000}, `Chiedere ${eur0(2000)} in più sul capitolo 100/0 — Luce A`],
+    [{kind: 'extra', chapter_id: null, amount: 150, utilities: 2}, `Chiedere ${eur0(150)} in più per 2 utenze senza capitolo`],
+  ] as const)('%o', (step, text) => {
+    expect(stepText(v, step)).toBe(text);
   });
 });
 
 describe('forecastXlsx', () => {
-  it('un foglio per tipo, «Spostamenti» e «Legenda»; saldo del tipo = piano', () => {
-    const gas = view({hard_type: 'GAS'});
-    const sheets = forecastXlsx([view(), gas]);
-    expect(sheets.map(s => s.name)).toEqual(['Luce', 'Gas', 'Spostamenti', 'Legenda']);
-    const balance = sheets[0].rows.find(r => r[0] === 'Saldo del tipo 2026');
-    expect(balance?.[1]).toBe(500);
-    const next = sheets[0].rows.find(r => r[0] === 'Saldo del tipo 2027');
-    expect(next?.[1]).toBe(-2000);
-    expect(sheets[2].rows).toContainEqual(['Luce', 2026, '200/0', '100/0 — Luce A', 3000, 'Riduci impegno 2026/9 di 3000']);
-    expect(sheets[2].rows).toContainEqual(['Luce', 2027, '200/0', '100/0 — Luce A', 3000, '']);
+  it('un foglio per tipo e anno, «Cosa fare» e «Legenda»', () => {
+    const sheets = forecastXlsx([view(), view({hard_type: 'GAS'})]);
+    expect(sheets.map(s => s.name)).toEqual(['Luce 2026', 'Luce 2027', 'Gas 2026', 'Gas 2027', 'Cosa fare', 'Legenda']);
+    expect(sheets[0].rows).toContainEqual(['Utenze senza capitolo (2)', null, 100, 50, 150, null, null, null, null]);
+    expect(sheets[4].rows).toContainEqual(['Luce', 2026, 2, `Spostare ${eur0(3000)} da 200/0 a 100/0 — Luce A, riducendo l’impegno 2026/9 di ${eur0(3000)}`, 3000]);
+    expect(sheets[4].rows).toContainEqual(['Luce', 2027, 3, `Chiedere ${eur0(150)} in più per 2 utenze senza capitolo`, 150]);
   });
 });
