@@ -725,6 +725,25 @@ describe('extract: dati nel PDF allegato', () => {
     expect(missingPdfData(rules({}), extract(aca, rules({}), null), null)).toBeNull();
   });
 
+  it('letture del contatore non trovate ma consumo del periodo letto: nessuna segnalazione', () => {
+    // A2A: alcune utenze hanno nel PDF solo i consumi per fascia, senza
+    // letture iniziali e finali; la spesa e il consumo arrivano lo stesso.
+    const table: PatternRules = {
+      ...rules({ consumption: fromPdf({ kind: 'numberAfter', word: 'Consumo fatturato' }) }),
+      readingTable: { layout: 'rows', label: 'Data Lettura Tipo lettura' },
+    };
+    const onlyConsumption = 'Consumo fatturato 9.933 kWh\nFascia oraria F1   445 kWh   Effettivo';
+    expect(extract(aca, table, onlyConsumption).lines.some((l) => l.consumption === 9933)).toBe(
+      true,
+    );
+    expect(missingPdfData(table, extract(aca, table, onlyConsumption), onlyConsumption)).toBeNull();
+    // Né consumo né letture: il layout può essere cambiato.
+    const nothing = 'Riepilogo bolletta';
+    expect(missingPdfData(table, extract(aca, table, nothing), nothing)).toContain(
+      'letture del contatore',
+    );
+  });
+
   it('carattere jolly: «*» vale qualsiasi carattere dentro la parola, anche nessuno', () => {
     expect(numberAfter('rilevata rilevata\nSmc 89.323', 'rilevata *mc')).toBe(89323);
     expect(numberAfter('rilevata rilevata\nmc 4.815', 'rilevata *mc')).toBe(4815);

@@ -1011,8 +1011,10 @@ export function missingPdfData(
     if (scope.every((l) => l[t] === null || l[t] === '')) missing.push(t);
   }
   // Tabella letta come consumo (contatore che riparte da zero): trovata anche senza letture.
+  // Consumo del periodo letto = PDF riconosciuto: alcune utenze (A2A, grandi
+  // forniture) hanno solo i consumi per fascia, senza la tabella delle letture.
   const tableRead = (l: ExtractedLine) => l.readings.length || l.readingCells?.values.length;
-  if (rules.readingTable && !extracted.noReadings && !lines.some(tableRead)) {
+  if (rules.readingTable && !extracted.noReadings && !consumptionRead && !lines.some(tableRead)) {
     missing.push('readings');
   }
   if (!missing.length) return null;
