@@ -250,28 +250,28 @@ export class ConsipAgreementService extends BaseService<
     qb.leftJoinAndSelect(`${alias}.supplier`, 'supplier');
 
     if (filters) {
-      Object.entries(filters).forEach(([key, value]) => {
-        if (key === 'deleted' || key === 'status') return;
-        if (value === undefined || value === null || value === '') return;
-
-        if (key === 'expiration_date_range') {
-          const range = value as string[];
-          if (range[0]) {
-            qb.andWhere(`${alias}.expiration_date >= :expiration_date_start`, {
-              expiration_date_start: DateHelper.dateOnly(range[0]),
-            });
-          }
-          if (range[1]) {
-            qb.andWhere(`${alias}.expiration_date <= :expiration_date_end`, {
-              expiration_date_end: DateHelper.dateOnly(range[1]),
-            });
-          }
-        } else if (key === 'name' || key === 'description' || key === 'cig_master') {
-          qb.andWhere(`${alias}.${key} LIKE :${key}`, { [key]: `%${value}%` });
-        } else {
-          qb.andWhere(`${alias}.${key} = :${key}`, { [key]: value });
-        }
-      });
+      // Solo colonne note: il nome del filtro finisce nello SQL e nei parametri.
+      for (const key of ['name', 'description', 'cig_master'] as const) {
+        const value = filters[key];
+        if (value === undefined || value === null || value === '') continue;
+        qb.andWhere(`${alias}.${key} LIKE :${key}`, { [key]: `%${value}%` });
+      }
+      for (const key of ['supplier_id', 'safeguard'] as const) {
+        const value = filters[key];
+        if (value === undefined || value === null) continue;
+        qb.andWhere(`${alias}.${key} = :${key}`, { [key]: value });
+      }
+      const range = filters.expiration_date_range;
+      if (range?.[0]) {
+        qb.andWhere(`${alias}.expiration_date >= :expiration_date_start`, {
+          expiration_date_start: DateHelper.dateOnly(range[0]),
+        });
+      }
+      if (range?.[1]) {
+        qb.andWhere(`${alias}.expiration_date <= :expiration_date_end`, {
+          expiration_date_end: DateHelper.dateOnly(range[1]),
+        });
+      }
     }
     const items = await this.annotate(await qb.orderBy(`${alias}.id`, 'ASC').getMany());
     return filters?.status ? items.filter((a) => a.status === filters.status) : items;
