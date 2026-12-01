@@ -123,6 +123,7 @@ export interface ContractParams {
   fee: {annual: number; manual: boolean; ended: boolean; chapter_ids: number[]} | null;
   fee_annual: number | null;
   fee_increase_pct: number | null;
+  excluded: boolean;
 }
 
 export interface AgreementParams {
@@ -137,6 +138,7 @@ export interface ContractSettingValue {
   usage_increase_pct: number | null;
   fee_annual: number | null;
   fee_increase_pct: number | null;
+  excluded: boolean;
 }
 
 export interface AgreementSettingValue {

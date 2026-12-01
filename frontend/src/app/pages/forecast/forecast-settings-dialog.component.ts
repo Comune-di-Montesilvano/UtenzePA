@@ -1,5 +1,6 @@
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {MatButtonModule} from '@angular/material/button';
+import {MatCheckboxModule} from '@angular/material/checkbox';
 import {MAT_DIALOG_DATA, MatDialogModule, MatDialogRef} from '@angular/material/dialog';
 import {MatFormFieldModule} from '@angular/material/form-field';
 import {MatInputModule} from '@angular/material/input';
@@ -19,7 +20,7 @@ import {ForecastService} from './forecast.service';
 @Component({
   selector: 'app-forecast-settings-dialog',
   standalone: true,
-  imports: [MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule],
+  imports: [MatButtonModule, MatCheckboxModule, MatDialogModule, MatFormFieldModule, MatInputModule],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <h2 mat-dialog-title>Parametri · {{ tabLabel[view.hard_type] }}</h2>
@@ -84,6 +85,11 @@ import {ForecastService} from './forecast.service';
                         {{ k.label }}
                         @if (k.fee) { <span class="fs-muted">· canone{{ k.fee.ended ? ' finito' : '' }}</span> }
                       </div>
+                      <mat-checkbox [checked]="k.excluded"
+                                    (change)="saveContract(k, str(k.usage_increase_pct), str(k.fee_annual), str(k.fee_increase_pct), $event.checked)">
+                        Escluso dal fabbisogno (impegni gestiti a mano)
+                      </mat-checkbox>
+                      @if (!k.excluded) {
                       <div class="fs-row">
                         <mat-form-field subscriptSizing="dynamic" class="fs-field fs-field--short">
                           <mat-label>Aumento bollette (%)</mat-label>
@@ -106,6 +112,7 @@ import {ForecastService} from './forecast.service';
                           </span>
                         }
                       </div>
+                      }
                     </div>
                   }
                 </details>
@@ -226,8 +233,11 @@ export class ForecastSettingsDialogComponent {
     this.run(this.service.setAgreementSetting(a.id, this.view.hard_type, value));
   }
 
-  saveContract(k: ContractParams, increaseRaw: string, annualRaw: string, feeIncreaseRaw: string): void {
+  saveContract(
+    k: ContractParams, increaseRaw: string, annualRaw: string, feeIncreaseRaw: string, excluded = k.excluded,
+  ): void {
     const value = {
+      excluded,
       usage_increase_pct: this.num(increaseRaw),
       fee_annual: this.num(annualRaw),
       fee_increase_pct: this.num(feeIncreaseRaw),
@@ -242,7 +252,7 @@ export class ForecastSettingsDialogComponent {
       return this.warn('Aumento non valido', 'Inserisci una percentuale tra −100 e 1000.');
     }
     if (value.usage_increase_pct === k.usage_increase_pct && value.fee_annual === k.fee_annual
-      && value.fee_increase_pct === k.fee_increase_pct) return;
+      && value.fee_increase_pct === k.fee_increase_pct && value.excluded === k.excluded) return;
     this.run(this.service.setContractSetting(k.id, this.view.hard_type, value));
   }
 
