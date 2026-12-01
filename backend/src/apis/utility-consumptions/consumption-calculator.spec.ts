@@ -375,13 +375,31 @@ describe('consumption-calculator', () => {
       expect(series.every((p) => p.actual === 0 && p.estimated === 0)).toBe(true);
     });
 
-    it('storico oltre 24 mesi: al massimo 24 mesi passati', () => {
+    it('storico completo oltre 24 mesi: fino a 36 mesi passati', () => {
       const series = computeMonthlySeries(
         buildDailyConsumption([period(1, '2020-01-01', '2026-09-29', 2465)]),
         TODAY,
       );
-      expect(series).toHaveLength(36);
-      expect(series[0].month).toBe('2024-10');
+      expect(series).toHaveLength(48);
+      expect(series[0].month).toBe('2023-10');
+    });
+
+    it('oltre i 24 mesi solo i mesi completi contigui', () => {
+      const series = computeMonthlySeries(
+        buildDailyConsumption([
+          period(1, '2023-01-01', '2024-03-10', 400),
+          period(2, '2024-03-12', '2026-09-29', 900),
+        ]),
+        TODAY,
+      );
+      // marzo 2024 ha un buco: si parte da aprile 2024
+      expect(series[0].month).toBe('2024-04');
+      const short = computeMonthlySeries(
+        buildDailyConsumption([period(1, '2024-06-15', '2026-09-29', 900)]),
+        TODAY,
+      );
+      // giugno 2024 parziale (dal 15): si parte da luglio
+      expect(short[0].month).toBe('2024-07');
     });
   });
 
