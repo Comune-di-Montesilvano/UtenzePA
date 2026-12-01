@@ -1,6 +1,7 @@
 import { Module, Global } from '@nestjs/common';
 import { TypeOrmModule, TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { InfisicalConfigService } from '../../infisical/infisical-config.service';
+import { MYSQL_AUTH } from './mysql-auth';
 
 @Global() // Rende il modulo disponibile in tutta l'applicazione
 @Module({
@@ -19,6 +20,7 @@ import { InfisicalConfigService } from '../../infisical/infisical-config.service
           username: process.env.MYSQL_USER || 'root',
           password: process.env.MYSQL_PASSWORD || 'password',
           database: process.env.MYSQL_DB || 'mydatabase',
+          extra: { ...MYSQL_AUTH },
           logging: ['error', 'warn'],
           autoLoadEntities: true,
           migrations: [`${__dirname}/../../../database/migrations/*.{ts,js}`],
