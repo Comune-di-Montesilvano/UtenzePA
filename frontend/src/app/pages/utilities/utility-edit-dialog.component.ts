@@ -23,6 +23,7 @@ import {Phase} from './enum/phase.enum';
 import {Asset} from '../assets/entity/asset.entity';
 import {areraOptionsFor, DISCONNECTABLE_OPTIONS, GAS_USE_OPTIONS} from './arera-category';
 import {INTERNET_TECHNOLOGY_OPTIONS} from './internet-technology';
+import {METER_CLASS_OPTIONS, METER_READING_MODE_OPTIONS} from './meter-info';
 import {TOption} from '../../core/types/option.interface';
 import {AssetService} from '../assets/asset.service';
 import {BudgetChaptersService} from '../budget-chapters/budget-chapters.service';
@@ -146,6 +147,8 @@ export class UtilityEditDialogComponent implements OnInit {
   readonly yesNoUnknownOptions = DISCONNECTABLE_OPTIONS;
   readonly internetTechnologyOptions = INTERNET_TECHNOLOGY_OPTIONS;
   readonly gasUseOptions = GAS_USE_OPTIONS;
+  readonly meterClassOptions = METER_CLASS_OPTIONS;
+  readonly meterReadingModeOptions = METER_READING_MODE_OPTIONS;
   readonly hardTypeGas = HardType.GAS;
   areraOptions = areraOptionsFor(this.selectedHardType);
 
@@ -188,6 +191,8 @@ export class UtilityEditDialogComponent implements OnInit {
     static_ip: [this.data.item.static_ip ?? null],
     arera_category: [this.data.item.arera_category ?? null],
     gas_use_category: [this.data.item.gas_use_category ?? null],
+    meter_class: [this.data.item.meter_class ?? null],
+    meter_reading_mode: [this.data.item.meter_reading_mode ?? null],
     disconnectable: [this.data.item.disconnectable ?? null],
     estimated_annual_consumption: [this.data.item.estimated_annual_consumption ?? 0, Validators.required],
     latitude: [this.data.item.latitude ?? ''],
@@ -602,9 +607,13 @@ export class UtilityEditDialogComponent implements OnInit {
     if (current && !this.areraOptions.some(o => o.value === current)) {
       this.form.controls.arera_category.setValue(null);
     }
-    // La categoria d'uso esiste solo per il gas.
+    // Categoria d'uso e classe del contatore esistono solo per il gas.
     if (this.selectedHardType !== HardType.GAS) {
-      this.form.controls.gas_use_category.setValue(null);
+      this.form.patchValue({gas_use_category: null, meter_class: null});
+    }
+    // Internet non ha contatore.
+    if (this.selectedHardType === HardType.INTERNET) {
+      this.form.controls.meter_reading_mode.setValue(null);
     }
     // I dati della linea esistono solo per la connettività.
     if (this.selectedHardType !== HardType.INTERNET) {

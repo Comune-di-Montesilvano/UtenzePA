@@ -177,7 +177,7 @@ describe('AnomaliesService (integrazione)', () => {
 
   it('a DB vuoto ogni categoria è vuota, con il conteggio uguale alle voci', async () => {
     const a = await run();
-    expect(Object.keys(a)).toHaveLength(52);
+    expect(Object.keys(a)).toHaveLength(53);
     for (const list of Object.values(a)) expect(list).toEqual({ count: 0, items: [] });
   });
 
@@ -667,6 +667,47 @@ describe('AnomaliesService (integrazione)', () => {
     await reading(old, day(-366));
     await reading(none, day(-10), 0);
     expect(ids(await run(), 'utilities_with_reactive_penalty')).toEqual([recent]);
+  });
+
+  it('utilities_remote_meter_stale: teleletti senza letture reali da oltre 60 giorni o mai', async () => {
+    const remote = { utility_type_id_fk: GAS, meter_reading_mode: 'REMOTE' };
+    const fresh = await utility({ ...remote, utility_id: 'A' });
+    const stale = await utility({ ...remote, utility_id: 'B' });
+    const never = await utility({ ...remote, utility_id: 'C' });
+    const freshPeriod = await utility({ ...remote, utility_id: 'D' });
+    const manual = await utility({
+      utility_type_id_fk: GAS,
+      meter_reading_mode: 'MANUAL',
+      utility_id: 'E',
+    });
+    const ceased = await utility({ ...remote, utility_id: 'F', supply_active: 0 });
+    const read = (u: number, date: string, estimated = 0) =>
+      insert(ds, 'utility_consumptions', {
+        ...who,
+        utility_id_fk: u,
+        kind: 'READING',
+        reading_date: date,
+        reading_value: 10,
+        is_estimated: estimated,
+      });
+    await read(fresh, day(-59));
+    await read(stale, day(-61));
+    await read(stale, day(-5), 1); // la stima non conta
+    await insert(ds, 'utility_consumptions', {
+      ...who,
+      utility_id_fk: freshPeriod,
+      kind: 'PERIOD',
+      period_start: day(-90),
+      period_end: day(-30),
+      consumption: 5,
+    });
+    await read(manual, day(-400));
+    await read(ceased, day(-400));
+    const a = await run();
+    expect(a.utilities_remote_meter_stale.items.map((i) => [i.id, i.last_reading])).toEqual([
+      [stale, day(-61)],
+      [never, null],
+    ]);
   });
 
   it('plants_missing_inspections: verifiche di legge senza date', async () => {

@@ -1458,4 +1458,59 @@ describe('UtilitiesService', () => {
       );
     });
   });
+
+  describe('classe e tipo di lettura del contatore', () => {
+    const typeIs = (hardType: string) =>
+      typeRepo.findOne.mockResolvedValue({ hard_type: hardType });
+    const create = (extra: Record<string, unknown>) =>
+      service.create(
+        { utility_id: 'U1', utility_type_id_fk: 34, asset_ids: [1], ...extra } as never,
+        1,
+      );
+
+    it('gas: accetta classe e telelettura', async () => {
+      typeIs('GAS');
+      await create({ meter_class: 'G25', meter_reading_mode: 'REMOTE' });
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ meter_class: 'G25', meter_reading_mode: 'REMOTE' }),
+      );
+    });
+
+    it('luce: tipo di lettura sì, classe no', async () => {
+      typeIs('LIGHT');
+      await create({ meter_reading_mode: 'MANUAL' });
+      expect(repo.save).toHaveBeenCalled();
+      await expect(create({ meter_class: 'G4' })).rejects.toThrow(
+        'Classe del contatore ammessa solo per le utenze gas.',
+      );
+    });
+
+    it('Internet: tipo di lettura rifiutato', async () => {
+      typeIs('INTERNET');
+      await expect(create({ meter_reading_mode: 'REMOTE' })).rejects.toThrow(
+        'Tipo di lettura del contatore non ammesso per questo tipo di utenza.',
+      );
+    });
+
+    it('update che cambia tipo da gas a luce lasciando la classe viene rifiutato', async () => {
+      typeIs('LIGHT');
+      repo.findOne.mockResolvedValue({
+        id: 5,
+        utility_type_id_fk: 34,
+        meter_class: 'G6',
+        deleted: false,
+      });
+      await expect(service.update(5, { utility_type_id_fk: 33 } as never, 1)).rejects.toThrow(
+        'Classe del contatore ammessa solo per le utenze gas.',
+      );
+    });
+
+    it('filtra per classe, tipo di lettura e non assegnato', async () => {
+      await service.findAll({ meter_class: 'G4', meter_reading_mode: 'NONE' } as never);
+      expect(qb.andWhere).toHaveBeenCalledWith('Utility.meter_class = :meter_class', {
+        meter_class: 'G4',
+      });
+      expect(qb.andWhere).toHaveBeenCalledWith('Utility.meter_reading_mode IS NULL');
+    });
+  });
 });

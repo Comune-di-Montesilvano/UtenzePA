@@ -61,13 +61,19 @@ export class UtilityTypesService extends BaseService<
       const where: FindOptionsWhere<Utility>[] = [
         { ...own, arera_category: allowed.length ? Not(In(allowed)) : Not(IsNull()) },
       ];
-      // La categoria d'uso esiste solo per il gas.
+      // Categoria d'uso e classe del contatore esistono solo per il gas, il
+      // tipo di lettura per tutti tranne Internet.
       if (dto.hard_type !== HardTypeEnum.GAS)
-        where.push({ ...own, gas_use_category: Not(IsNull()) });
+        where.push(
+          { ...own, gas_use_category: Not(IsNull()) },
+          { ...own, meter_class: Not(IsNull()) },
+        );
+      if (dto.hard_type === HardTypeEnum.INTERNET)
+        where.push({ ...own, meter_reading_mode: Not(IsNull()) });
       const n = await this.repo.manager.getRepository(Utility).count({ where });
       if (n > 0) {
         throw new BadRequestException(
-          `Impossibile cambiare il tipo contatore: ${n} utenze hanno una tipologia ARERA o una categoria d'uso non compatibile. Svuotale prima.`,
+          `Impossibile cambiare il tipo contatore: ${n} utenze hanno una tipologia ARERA, una categoria d'uso o dati del contatore non compatibili. Svuotale prima.`,
         );
       }
     }

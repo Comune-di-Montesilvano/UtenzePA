@@ -21,6 +21,7 @@ import {
   GasUseCategory,
   isAreraCategoryAllowed,
 } from './arera-category';
+import { MeterClass, MeterReadingMode } from './meter-info';
 import { HardTypeEnum } from '@apis/utility-types/enum/hard-type.enum';
 import {
   costInfo,
@@ -491,6 +492,12 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
         });
       }
     }
+    for (const key of ['meter_class', 'meter_reading_mode'] as const) {
+      const value = filters?.[key];
+      if (!value) continue;
+      if (value === ARERA_NONE) qb.andWhere(`Utility.${key} IS NULL`);
+      else qb.andWhere(`Utility.${key} = :${key}`, { [key]: value });
+    }
     if (filters?.disconnectable) {
       if (filters.disconnectable === 'unknown') {
         qb.andWhere('Utility.disconnectable IS NULL');
@@ -505,6 +512,8 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
       'deleted',
       'arera_category',
       'gas_use_category',
+      'meter_class',
+      'meter_reading_mode',
       'disconnectable',
       'asset_id',
       'asset_function_ids',
@@ -730,13 +739,15 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
   }
 
   // La tipologia ARERA deve appartenere al tipo dell'utenza (luce/acqua/gas;
-  // Internet nessuna); la categoria d'uso esiste solo per il gas.
+  // Internet nessuna); categoria d'uso e classe del contatore esistono solo
+  // per il gas, il tipo di lettura per tutti tranne Internet.
   private async assertAreraCategory(
     utilityTypeId: number | null | undefined,
     category: AreraCategory | null | undefined,
     gasUse: GasUseCategory | null | undefined = null,
+    meter: { meterClass?: MeterClass | null; readingMode?: MeterReadingMode | null } = {},
   ): Promise<void> {
-    if (!category && !gasUse) return;
+    if (!category && !gasUse && !meter.meterClass && !meter.readingMode) return;
     const type = utilityTypeId
       ? await this.repo.manager.getRepository(UtilityType).findOne({
           select: { hard_type: true },
@@ -749,6 +760,14 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     }
     if (gasUse && hardType !== HardTypeEnum.GAS) {
       throw new BadRequestException("Categoria d'uso ammessa solo per le utenze gas.");
+    }
+    if (meter.meterClass && hardType !== HardTypeEnum.GAS) {
+      throw new BadRequestException('Classe del contatore ammessa solo per le utenze gas.');
+    }
+    if (meter.readingMode && (!hardType || hardType === HardTypeEnum.INTERNET)) {
+      throw new BadRequestException(
+        'Tipo di lettura del contatore non ammesso per questo tipo di utenza.',
+      );
     }
   }
 
@@ -768,6 +787,7 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
       rest.utility_type_id_fk,
       rest.arera_category,
       rest.gas_use_category,
+      { meterClass: rest.meter_class, readingMode: rest.meter_reading_mode },
     );
     const estimate = Number(rest.estimated_annual_consumption ?? 0);
     const assets = await this.resolveAssets(asset_ids ?? []);
@@ -865,12 +885,21 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     if (
       rest.arera_category !== undefined ||
       rest.gas_use_category !== undefined ||
+      rest.meter_class !== undefined ||
+      rest.meter_reading_mode !== undefined ||
       rest.utility_type_id_fk !== undefined
     ) {
       await this.assertAreraCategory(
         rest.utility_type_id_fk ?? current.utility_type_id_fk,
         rest.arera_category !== undefined ? rest.arera_category : current.arera_category,
         rest.gas_use_category !== undefined ? rest.gas_use_category : current.gas_use_category,
+        {
+          meterClass: rest.meter_class !== undefined ? rest.meter_class : current.meter_class,
+          readingMode:
+            rest.meter_reading_mode !== undefined
+              ? rest.meter_reading_mode
+              : current.meter_reading_mode,
+        },
       );
     }
     if (linksChanged) {

@@ -9,6 +9,7 @@ import {ThirdParty} from '../../third-parties/entity/third-party.entity';
 import {Asset} from '../../assets/entity/asset.entity';
 import type {PlantType} from '../../plants/plant.model';
 import type {AreraCategory, GasUseCategory} from '../arera-category';
+import type {MeterClass, MeterReadingMode} from '../meter-info';
 import {BudgetChapter} from '../../budget-chapters/entity/budget-chapter.entity';
 import {DateOnly} from '../../../core/helpers/date.helper';
 import {InternetTechnology} from '../internet-technology';
@@ -52,6 +53,8 @@ export class Utility extends AbstractEntity {
   wbs_gas_element?: string;
   arera_category?: AreraCategory | null;
   gas_use_category?: GasUseCategory | null;
+  meter_class?: MeterClass | null;
+  meter_reading_mode?: MeterReadingMode | null;
   disconnectable?: boolean | null;
   @DateOnly()
   water_concession?: Date;

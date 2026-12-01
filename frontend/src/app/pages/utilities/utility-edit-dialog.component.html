@@ -232,6 +232,26 @@
             </mat-select>
           </mat-form-field>
           <mat-form-field>
+            <mat-label>Lettura del contatore</mat-label>
+            <mat-select formControlName="meter_reading_mode">
+              <mat-option [value]="null">Non nota</mat-option>
+              @for (opt of meterReadingModeOptions; track opt.value) {
+                <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          @if (showGasFields) {
+            <mat-form-field>
+              <mat-label>Classe del contatore</mat-label>
+              <mat-select formControlName="meter_class">
+                <mat-option [value]="null">Non nota</mat-option>
+                @for (opt of meterClassOptions; track opt.value) {
+                  <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          }
+          <mat-form-field>
             <mat-label>Disalimentabilità utenza</mat-label>
             <mat-select formControlName="disconnectable">
               @for (opt of disconnectableOptions; track opt.label) {

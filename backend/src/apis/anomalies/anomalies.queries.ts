@@ -998,3 +998,21 @@ export function chapterForecastRows(m: EntityManager, year: number): Promise<Row
     .addOrderBy('b.article')
     .getRawMany();
 }
+
+// Contatori teleletti in carico senza letture reali (lettura del contatore o
+// fine di un periodo non stimato) da più di `days` giorni, o senza nessuna:
+// il contatore non trasmette o il distributore non lo legge. Oggi passato da Node.
+export function remoteMetersStale(m: EntityManager, today: string, days: number): Promise<Row[]> {
+  const last = `(SELECT MAX(IF(uc.kind = 'READING', uc.reading_date, uc.period_end))
+    FROM utility_consumptions uc
+    WHERE uc.utility_id_fk = u.id AND uc.deleted = 0 AND uc.is_estimated = 0)`;
+  return utilitiesInCharge(m)
+    .addSelect(`DATE_FORMAT(${last}, '%Y-%m-%d')`, 'last_reading')
+    .andWhere("u.meter_reading_mode = 'REMOTE'")
+    .andWhere(`(${last} IS NULL OR ${last} < DATE_SUB(CAST(:today AS DATE), INTERVAL :days DAY))`, {
+      today,
+      days,
+    })
+    .orderBy('u.utility_id')
+    .getRawMany();
+}

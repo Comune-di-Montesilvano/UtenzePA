@@ -21,6 +21,7 @@ import { Plant } from '@apis/plants/entity/plant.entity';
 import { BudgetChapter } from '../../budget-chapters/entity/budgetChapter.entity';
 import { UtilityType } from '../../utility-types/entity/utility_type.entity';
 import { AreraCategory, GasUseCategory } from '../arera-category';
+import { MeterClass, MeterReadingMode } from '../meter-info';
 import { SystemUser } from '../../system-users/entity/system-user.entity';
 import { Phase } from '../../shared/enum/user.enums';
 import { EstimateSource } from '@apis/utility-consumptions/enum/estimate-source.enum';
@@ -119,6 +120,14 @@ export class Utility {
   // Solo utenze gas: C1–C5, T1, T2.
   @Column({ type: 'enum', enum: GasUseCategory, nullable: true })
   gas_use_category: GasUseCategory | null;
+
+  // Solo utenze gas: G4…G1000.
+  @Column({ type: 'enum', enum: MeterClass, nullable: true })
+  meter_class: MeterClass | null;
+
+  // Teleletto o lettura manuale; null = non noto. Tutti i tipi tranne Internet.
+  @Column({ type: 'enum', enum: MeterReadingMode, nullable: true })
+  meter_reading_mode: MeterReadingMode | null;
 
   // null = non noto.
   @Column({ type: 'boolean', nullable: true })
