@@ -91,3 +91,105 @@ export function chapterFee(
     increase_pct: increase,
   };
 }
+
+// Canone per contratto (spec, «Parametri per contratto e convenzione»): un
+// contratto (es. servizio luce) può pagare il canone su più capitoli.
+export interface ContractFeeShare extends FeeShare {
+  chapter_id: number;
+  contract_id: number;
+}
+
+export interface ContractFee {
+  contract_id: number;
+  annual: number;
+  manual: boolean;
+  ended: boolean;
+  increase_pct: number | null;
+  chapter_ids: number[];
+}
+
+export type ChapterFeeOf = ChapterFee & { contract_ids: number[] };
+
+// Per ogni contratto: finito e canone a mano sul contratto intero; per ogni
+// capitolo del contratto, il suo canone dalle sue fatture, o la sua parte del
+// canone a mano (in proporzione alle fatture, a parti uguali senza). Più
+// contratti sullo stesso capitolo si sommano; un contratto finito tiene il
+// fatturato e non conta nell'annuo.
+export function contractFees(
+  shares: ContractFeeShare[],
+  settings: Map<number, FeeSetting>,
+  today: number,
+  year: number,
+): { byChapter: Map<number, ChapterFeeOf>; byContract: Map<number, ContractFee> } {
+  const byContractShares = new Map<number, ContractFeeShare[]>();
+  for (const s of shares) {
+    const list = byContractShares.get(s.contract_id) ?? [];
+    list.push(s);
+    byContractShares.set(s.contract_id, list);
+  }
+  const byContract = new Map<number, ContractFee>();
+  const pairs = new Map<number, { contract_id: number; fee: ChapterFee }[]>();
+  for (const id of new Set([...byContractShares.keys(), ...settings.keys()])) {
+    const all = byContractShares.get(id) ?? [];
+    const setting = settings.get(id);
+    const whole = chapterFee(all, setting, today, year);
+    if (!whole.has_fee) continue;
+    const chapterIds = [...new Set(all.map((s) => s.chapter_id))].sort((a, b) => a - b);
+    const own = chapterIds.map((ch) => ({
+      ch,
+      fee: chapterFee(
+        all.filter((s) => s.chapter_id === ch),
+        undefined,
+        today,
+        year,
+      ),
+    }));
+    const weights = own.reduce((t, o) => t + o.fee.annual, 0);
+    let annualSum = 0;
+    for (const o of own) {
+      const weight = weights > 0 ? o.fee.annual / weights : 1 / own.length;
+      const annual = whole.manual ? round2(whole.annual * weight) : o.fee.annual;
+      const fee: ChapterFee = {
+        billed: o.fee.billed,
+        annual: whole.ended ? 0 : annual,
+        manual: whole.manual,
+        ended: whole.ended,
+        expected: whole.ended ? 0 : round2(Math.max(annual - o.fee.billed, 0)),
+        next: whole.ended ? 0 : round2(annual * (1 + (whole.increase_pct ?? 0) / 100)),
+        has_fee: annual > 0 || o.fee.billed > 0 || whole.manual,
+        increase_pct: whole.increase_pct,
+      };
+      annualSum += annual;
+      const list = pairs.get(o.ch) ?? [];
+      list.push({ contract_id: id, fee });
+      pairs.set(o.ch, list);
+    }
+    byContract.set(id, {
+      contract_id: id,
+      annual: round2(whole.manual ? whole.annual : annualSum),
+      manual: whole.manual,
+      ended: whole.ended,
+      increase_pct: whole.increase_pct,
+      chapter_ids: chapterIds,
+    });
+  }
+  const byChapter = new Map<number, ChapterFeeOf>();
+  for (const [ch, list] of pairs) {
+    const active = list.filter((p) => !p.fee.ended);
+    const increases = [...new Set(active.map((p) => p.fee.increase_pct))];
+    const sum = (k: 'billed' | 'annual' | 'expected' | 'next'): number =>
+      round2(list.reduce((t, p) => t + p.fee[k], 0));
+    byChapter.set(ch, {
+      billed: sum('billed'),
+      annual: sum('annual'),
+      manual: active.some((p) => p.fee.manual),
+      ended: active.length === 0,
+      expected: sum('expected'),
+      next: sum('next'),
+      has_fee: list.some((p) => p.fee.has_fee),
+      increase_pct: increases.length === 1 ? increases[0] : null,
+      contract_ids: list.map((p) => p.contract_id),
+    });
+  }
+  return { byChapter, byContract };
+}

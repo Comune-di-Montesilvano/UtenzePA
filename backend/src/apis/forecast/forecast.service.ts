@@ -12,20 +12,24 @@ import {
   type FcBalanceInput,
   type FcChapterYear,
   type FcCommitment,
+  type FcContext,
   type FcCurrentPlan,
   type FcNextPlan,
   type FcUtility,
   type FcUtilityYear,
+  isNewUtility,
   nextYearPlan,
   utilityYears,
   withFees,
 } from '@apis/spending/chapter-forecast';
 import {
-  chapterFee,
+  contractFees,
   FEE_HISTORY_DAYS,
   FEE_WINDOW_DAYS,
-  type ChapterFee,
-  type FeeShare,
+  type ChapterFeeOf,
+  type ContractFee,
+  type ContractFeeShare,
+  type FeeSetting,
 } from '@apis/spending/chapter-fee';
 import { chaptersYearSummary, type ChapterYearSummary } from '@apis/spending/chapter-year';
 import type { StatsLine } from '@apis/spending/chapter-utility-stats';
@@ -40,7 +44,8 @@ import {
 import type { SupplyEventLike } from '@apis/utility-supply/supply-state';
 import { HardTypeEnum } from '@apis/utility-types/enum/hard-type.enum';
 import { ChapterForecast } from './entity/chapter-forecast.entity';
-import { ForecastChapterSetting } from './entity/forecast-chapter-setting.entity';
+import { ForecastAgreementSetting } from './entity/forecast-agreement-setting.entity';
+import { ForecastContractSetting } from './entity/forecast-contract-setting.entity';
 import { ForecastSetting } from './entity/forecast-setting.entity';
 import * as q from './forecast.queries';
 import {
@@ -99,8 +104,58 @@ interface Computation {
   rows: (FcChapterYear & { tab: ForecastTab })[];
   types: Map<HardTypeEnum, { proposed_price: number | null; trend: number }>;
   settings: Map<string, { unit_price: number | null; increase_pct: number | null }>;
-  // Canoni per capitolo (fatture senza righe su utenze).
-  fees: Map<number, ChapterFee>;
+  // Canoni per capitolo e per contratto (fatture senza righe su utenze di un
+  // contratto di fornitura).
+  fees: Map<number, ChapterFeeOf>;
+  contractFees: Map<number, ContractFee>;
+  // Parametri per il pannello: contratti aperti con i tipi, convenzioni.
+  contracts: ContractInfo[];
+  contractSettings: Map<number, ContractSettingValues>;
+  agreementSettings: Map<number, AgreementSettingValues>;
+}
+
+interface ContractInfo {
+  id: number;
+  label: string;
+  agreement_id: number | null;
+  agreement: string | null;
+  types: HardTypeEnum[];
+}
+
+interface ContractSettingValues {
+  usage_increase_pct: number | null;
+  fee_annual: number | null;
+  fee_increase_pct: number | null;
+}
+
+interface AgreementSettingValues {
+  price_current: number | null;
+  price_next: number | null;
+  usage_increase_pct: number | null;
+}
+
+export interface ContractParamsView {
+  id: number;
+  label: string;
+  agreement_id: number | null;
+  usage_increase_pct: number | null;
+  // Canone del contratto; null se il contratto non ha canone.
+  fee: {
+    annual: number;
+    manual: boolean;
+    ended: boolean;
+    chapter_ids: number[];
+  } | null;
+  fee_annual: number | null;
+  fee_increase_pct: number | null;
+}
+
+export interface AgreementParamsView {
+  id: number;
+  name: string;
+  price_current: number | null;
+  price_next: number | null;
+  usage_increase_pct: number | null;
 }
 
 // Esito del capitolo nell'anno in corso.
@@ -143,8 +198,8 @@ export interface NextRow {
   destination: string | null;
   // Spesa stimata dell'anno in corso (fatturato + ancora da fatturare).
   current_total: number;
-  // Aumento delle bollette del tipo; null nei Misti.
-  usage_increase_pct: number | null;
+  // Variazione di quanto serve rispetto alla spesa di quest'anno, in %.
+  change_pct: number | null;
   // Aumento del canone; null senza canone.
   fee_increase_pct: number | null;
   has_fee: boolean;
@@ -177,6 +232,9 @@ export interface TypeView {
     rows: NextRow[];
     without_chapter: { utilities: number; need: number };
   };
+  // Parametri dell'anno dopo: contratti e convenzioni del tipo.
+  contracts: ContractParamsView[];
+  agreements: AgreementParamsView[];
 }
 
 export interface ForecastSummary {
@@ -203,8 +261,10 @@ export class ForecastService {
     private readonly dataSource: DataSource,
     @InjectRepository(ForecastSetting)
     private readonly settingRepo: Repository<ForecastSetting>,
-    @InjectRepository(ForecastChapterSetting)
-    private readonly chapterSettingRepo: Repository<ForecastChapterSetting>,
+    @InjectRepository(ForecastContractSetting)
+    private readonly contractSettingRepo: Repository<ForecastContractSetting>,
+    @InjectRepository(ForecastAgreementSetting)
+    private readonly agreementSettingRepo: Repository<ForecastAgreementSetting>,
   ) {}
 
   private get m(): EntityManager {
@@ -287,36 +347,63 @@ export class ForecastService {
     return this.view(await this.current(), tab);
   }
 
-  // Canone annuo a mano e aumento del canone di un capitolo. Riga senza valori
-  // = eliminata (canone dalle fatture, nessun aumento).
-  async setChapterSetting(
-    chapterId: number,
-    values: { fee_annual: number | null; fee_increase_pct: number | null },
+  // Parametri di un contratto. Riga senza valori = eliminata. `tab` = vista
+  // da restituire (quella da cui si modifica).
+  async setContractSetting(
+    contractId: number,
+    values: ContractSettingValues,
     userId: number,
+    tab: string,
   ): Promise<TypeView> {
-    const exists = await q.chapterExists(this.m, chapterId);
-    if (!exists) throw new BadRequestException('Capitolo inesistente o eliminato.');
+    if (!(await q.contractExists(this.m, contractId))) {
+      throw new BadRequestException('Contratto inesistente o eliminato.');
+    }
     if (values.fee_annual !== null && values.fee_annual < 0) {
       throw new BadRequestException('Il canone annuo non può essere negativo.');
     }
-    if (
-      values.fee_increase_pct !== null &&
-      (values.fee_increase_pct < -100 || values.fee_increase_pct > 1000)
-    ) {
-      throw new BadRequestException("L'aumento del canone deve essere tra -100 % e 1000 %.");
-    }
-    if (values.fee_annual === null && values.fee_increase_pct === null) {
-      await this.chapterSettingRepo.delete({ budget_chapter_id_fk: chapterId });
+    if (Object.values(values).every((v) => v === null)) {
+      await this.contractSettingRepo.delete({ contract_id_fk: contractId });
     } else {
-      await this.chapterSettingRepo.upsert(
-        { budget_chapter_id_fk: chapterId, ...values, updated_by_user_id: userId },
-        ['budget_chapter_id_fk'],
+      await this.contractSettingRepo.upsert(
+        { contract_id_fk: contractId, ...values, updated_by_user_id: userId },
+        ['contract_id_fk'],
       );
     }
+    return this.afterSetting(tab);
+  }
+
+  // Parametri di una convenzione: i due prezzi insieme o nessuno.
+  async setAgreementSetting(
+    agreementId: number,
+    values: AgreementSettingValues,
+    userId: number,
+    tab: string,
+  ): Promise<TypeView> {
+    if (!(await q.agreementExists(this.m, agreementId))) {
+      throw new BadRequestException('Convenzione inesistente o eliminata.');
+    }
+    if ((values.price_current === null) !== (values.price_next === null)) {
+      throw new BadRequestException(
+        "Indica sia il prezzo attuale sia quello dell'anno prossimo, o nessuno dei due.",
+      );
+    }
+    if (Object.values(values).every((v) => v === null)) {
+      await this.agreementSettingRepo.delete({ agreement_id_fk: agreementId });
+    } else {
+      await this.agreementSettingRepo.upsert(
+        { agreement_id_fk: agreementId, ...values, updated_by_user_id: userId },
+        ['agreement_id_fk'],
+      );
+    }
+    return this.afterSetting(tab);
+  }
+
+  private async afterSetting(tab: string): Promise<TypeView> {
+    if (!isHardType(tab) && tab !== 'MIXED') {
+      throw new BadRequestException('Tipo di utenza non valido.');
+    }
     await this.refresh();
-    const c = await this.current();
-    const tab = c.tabOfChapter.get(chapterId) ?? HardTypeEnum.LIGHT;
-    return this.view(c, tab);
+    return this.view(await this.current(), tab);
   }
 
   // Calcolo completo. Con asOf «come se fosse» quel giorno: dati successivi
@@ -342,6 +429,9 @@ export class ForecastService {
     );
     const utilityRows = await q.utilities(this.m);
     const all = await this.loadUtilities(utilityRows, since, cutoff);
+    const arera = new Map<number, string | null>(
+      utilityRows.map((u) => [Number(u.id), (u.arera_category as string | null) ?? null]),
+    );
 
     const settings = new Map(
       (await this.settingRepo.find()).map((s) => [
@@ -349,33 +439,75 @@ export class ForecastService {
         { unit_price: num(s.unit_price), increase_pct: num(s.increase_pct) },
       ]),
     );
-    // Canoni per capitolo, prima delle utenze: un'utenza senza righe proprie in
-    // un capitolo con canone attivo è pagata nel canone.
-    const chapterSettings = new Map(
-      (await this.chapterSettingRepo.find()).map((s) => [
-        Number(s.budget_chapter_id_fk),
-        { fee_annual: num(s.fee_annual), fee_increase_pct: num(s.fee_increase_pct) },
+    // Contratti aperti delle utenze e parametri per contratto e convenzione.
+    const contractSettings = new Map<number, ContractSettingValues>(
+      (await this.contractSettingRepo.find()).map((r) => [
+        Number(r.contract_id_fk),
+        {
+          usage_increase_pct: num(r.usage_increase_pct),
+          fee_annual: num(r.fee_annual),
+          fee_increase_pct: num(r.fee_increase_pct),
+        },
       ]),
     );
+    const agreementSettings = new Map<number, AgreementSettingValues>(
+      (await this.agreementSettingRepo.find()).map((r) => [
+        Number(r.agreement_id_fk),
+        {
+          price_current: num(r.price_current),
+          price_next: num(r.price_next),
+          usage_increase_pct: num(r.usage_increase_pct),
+        },
+      ]),
+    );
+    const contractsOf = new Map<number, UtilityContract[]>();
+    for (const r of await q.utilityContracts(this.m)) {
+      const id = Number(r.utility_id);
+      const list = contractsOf.get(id) ?? [];
+      list.push({
+        contract_id: Number(r.contract_id),
+        agreement_id: num(r.agreement_id),
+        start: (r.supply_start_date as string | null) ?? null,
+      });
+      contractsOf.set(id, list);
+    }
+    // Prima i contratti con convenzione, poi il più recente.
+    for (const list of contractsOf.values()) {
+      list.sort(
+        (x, y) =>
+          Number(y.agreement_id !== null) - Number(x.agreement_id !== null) ||
+          (y.start ?? '').localeCompare(x.start ?? '') ||
+          y.contract_id - x.contract_id,
+      );
+    }
+
+    // Canoni per contratto, prima delle utenze: un'utenza senza righe proprie
+    // di un contratto con canone attivo è pagata nel canone.
     const feeSince = fromDay(Math.min(toDay(`${year}-01-01`), today - FEE_HISTORY_DAYS));
-    const sharesBy = new Map<number, FeeShare[]>();
+    const shares: ContractFeeShare[] = [];
     for (const r of await q.feeShares(this.m, feeSince, cutoff, year)) {
       const id = Number(r.chapter_id);
       if (!chapters.has(id)) continue;
-      const list = sharesBy.get(id) ?? [];
-      list.push({
+      shares.push({
+        chapter_id: id,
+        contract_id: Number(r.contract_id),
         amount: Number(r.amount),
         fiscal_year: Number(r.fiscal_year),
         invoice_date: String(r.invoice_date),
       });
-      sharesBy.set(id, list);
     }
-    const fees = new Map<number, ChapterFee>();
-    for (const id of new Set([...sharesBy.keys(), ...chapterSettings.keys()])) {
-      if (!chapters.has(id)) continue;
-      const fee = chapterFee(sharesBy.get(id) ?? [], chapterSettings.get(id), today, year);
-      if (fee.has_fee) fees.set(id, fee);
+    const feeSettings = new Map<number, FeeSetting>();
+    for (const [id, v] of contractSettings) {
+      if (v.fee_annual !== null || v.fee_increase_pct !== null) {
+        feeSettings.set(id, { fee_annual: v.fee_annual, fee_increase_pct: v.fee_increase_pct });
+      }
     }
+    const byFee = contractFees(shares, feeSettings, today, year);
+    const fees = new Map<number, ChapterFeeOf>();
+    for (const [id, fee] of byFee.byChapter) if (fee.has_fee) fees.set(id, fee);
+    const activeFeeContracts = new Set(
+      [...byFee.byContract.values()].filter((f) => !f.ended).map((f) => f.contract_id),
+    );
 
     const dailies = new Map(all.map((u) => [u.id, buildDailyConsumption(u.consumptions)]));
     const types = new Map<HardTypeEnum, { proposed_price: number | null; trend: number }>();
@@ -423,28 +555,58 @@ export class ForecastService {
       }
     }
 
-    const utilities: UtilityForecast[] = all.map((u) => {
+    // Contesto di calcolo di un'utenza: costo, canone, parametri dell'anno dopo
+    // (contratti in ordine, poi convenzioni, poi tipo).
+    const contextOf = (u: FcUtility, similarDaily: number | null): FcContext => {
       const type = u.hard_type ? types.get(u.hard_type) : undefined;
       const manual = u.hard_type ? (settings.get(u.hard_type)?.unit_price ?? null) : null;
       const daily = dailies.get(u.id) as Map<number, number>;
       const own = proposedPrice([{ lines: u.lines, daily }], today);
       const price = manual ?? own ?? type?.proposed_price ?? null;
-      const fee = u.chapter_id !== null ? fees.get(u.chapter_id) : undefined;
+      const list = contractsOf.get(u.id) ?? [];
       const inFee =
-        !!fee &&
-        !fee.ended &&
+        list.some((c) => activeFeeContracts.has(c.contract_id)) &&
         !u.lines.some(
           (l) => toDay(l.period_end ?? l.period_start ?? l.invoice_date) > today - FEE_WINDOW_DAYS,
         );
-      const ys = utilityYears(u, {
+      const agreements = list
+        .map((c) => (c.agreement_id !== null ? agreementSettings.get(c.agreement_id) : undefined))
+        .filter((a): a is AgreementSettingValues => !!a);
+      const increase =
+        list
+          .map((c) => contractSettings.get(c.contract_id)?.usage_increase_pct ?? null)
+          .find((v) => v !== null) ??
+        agreements.map((a) => a.usage_increase_pct).find((v) => v !== null) ??
+        (u.hard_type ? (settings.get(u.hard_type)?.increase_pct ?? null) : null) ??
+        0;
+      const priced = agreements.find((a) => a.price_current !== null && a.price_next !== null);
+      return {
         today,
         years,
         trend: type?.trend ?? 1,
         price,
         daily,
-        nextIncreasePct: u.hard_type ? (settings.get(u.hard_type)?.increase_pct ?? 0) : 0,
+        nextIncreasePct: increase,
+        nextPrice: priced
+          ? { current: Number(priced.price_current), next: Number(priced.price_next) }
+          : null,
         inFee,
-      });
+        similarDaily,
+      };
+    };
+    const first = new Map(all.map((u) => [u.id, utilityYears(u, contextOf(u, null))]));
+    // Utenze nuove senza nessuna stima: spesa giornaliera mediana delle simili
+    // dell'anno in corso (stesso tipo e tipologia ARERA, poi stesso tipo).
+    const similar = similarDailies(all, first, arera, year);
+    const utilities: UtilityForecast[] = all.map((u) => {
+      let ys = first.get(u.id) as FcUtilityYear[];
+      if (ys[0]?.source === 'none' && u.hard_type && isNewUtility(u.events, today)) {
+        const value =
+          similar.get(`${u.hard_type}|${arera.get(u.id) ?? ''}`) ??
+          similar.get(u.hard_type) ??
+          null;
+        if (value !== null) ys = utilityYears(u, contextOf(u, value));
+      }
       const tab =
         u.chapter_id !== null && chapters.has(u.chapter_id)
           ? (tabOfChapter.get(u.chapter_id) ?? null)
@@ -456,7 +618,7 @@ export class ForecastService {
         chapter_id: u.chapter_id !== null && chapters.has(u.chapter_id) ? u.chapter_id : null,
         tab,
         source: ys[0]?.source ?? 'none',
-        unit_price: ys[0]?.source === 'bills' ? null : price,
+        unit_price: ys[0]?.unit_price ?? null,
         years: ys,
       };
     });
@@ -479,6 +641,10 @@ export class ForecastService {
       types,
       settings,
       fees,
+      contractFees: byFee.byContract,
+      contracts: contractInfos(await q.contractsOfTypes(this.m)),
+      contractSettings,
+      agreementSettings,
     };
   }
 
@@ -704,13 +870,14 @@ export class ForecastService {
       const adjusted = now.get(id)?.adjusted_budget ?? null;
       const budget = initial ?? adjusted;
       const need = round2((r?.billed ?? 0) + (r?.expected ?? 0));
+      const currentTotal = round2((cur?.billed ?? 0) + (cur?.expected ?? 0));
       const fee = c.fees.get(id);
       return {
         chapter_id: id,
         label: info.label,
         destination: info.destination,
-        current_total: round2((cur?.billed ?? 0) + (cur?.expected ?? 0)),
-        usage_increase_pct: tab === 'MIXED' ? null : (setting?.increase_pct ?? 0),
+        current_total: currentTotal,
+        change_pct: currentTotal > 0 ? round2((need / currentTotal - 1) * 100) : null,
         fee_increase_pct: fee && !fee.ended ? (fee.increase_pct ?? 0) : null,
         has_fee: !!fee && !fee.ended,
         need,
@@ -757,8 +924,120 @@ export class ForecastService {
         rows: nextRows,
         without_chapter: withoutNext,
       },
+      ...paramsOf(c, tab, chapterIds),
     };
   }
+}
+
+interface UtilityContract {
+  contract_id: number;
+  agreement_id: number | null;
+  start: string | null;
+}
+
+const median = (values: number[]): number => {
+  const v = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(v.length / 2);
+  return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
+};
+
+// Spesa giornaliera mediana dell'anno in corso per tipo e tipologia ARERA
+// («LIGHT|EL_BT_OTHER») e per tipo («LIGHT»), con almeno 3 utenze stimate da
+// dati propri (non nel canone, non già simili, con giorni contati).
+export function similarDailies(
+  all: FcUtility[],
+  years: Map<number, FcUtilityYear[]>,
+  arera: Map<number, string | null>,
+  year: number,
+): Map<string, number> {
+  const groups = new Map<string, number[]>();
+  const add = (key: string, v: number): void => {
+    const list = groups.get(key) ?? [];
+    list.push(v);
+    groups.set(key, list);
+  };
+  for (const u of all) {
+    if (!u.hard_type) continue;
+    const y = years.get(u.id)?.find((x) => x.year === year);
+    if (!y || y.days <= 0 || y.source === 'none' || y.source === 'fee' || y.source === 'similar') {
+      continue;
+    }
+    const v = (y.billed + y.expected) / y.days;
+    if (!(v > 0)) continue;
+    add(`${u.hard_type}|${arera.get(u.id) ?? ''}`, v);
+    add(u.hard_type, v);
+  }
+  const out = new Map<string, number>();
+  for (const [key, list] of groups) if (list.length >= 3) out.set(key, median(list));
+  return out;
+}
+
+function contractInfos(rows: Row[]): ContractInfo[] {
+  const byId = new Map<number, ContractInfo>();
+  for (const r of rows) {
+    const id = Number(r.id);
+    let info = byId.get(id);
+    if (!info) {
+      const supplier = ((r.supplier as string | null) ?? '').trim() || 'Fornitore non indicato';
+      const cig = (r.cig as string | null)?.trim();
+      const order = (r.consip_order as string | null)?.trim();
+      info = {
+        id,
+        label: `${supplier} · ${cig ? `CIG ${cig}` : order ? `ordine ${order}` : `contratto ${id}`}`,
+        agreement_id: num(r.agreement_id),
+        agreement: (r.agreement as string | null) ?? null,
+        types: [],
+      };
+      byId.set(id, info);
+    }
+    const t = r.hard_type as HardTypeEnum;
+    if (!info.types.includes(t)) info.types.push(t);
+  }
+  return [...byId.values()].sort((a, b) => a.label.localeCompare(b.label, 'it'));
+}
+
+// Contratti del tab (con utenze del tipo, o con canone su un suo capitolo) e
+// convenzioni di quei contratti, con i parametri salvati.
+function paramsOf(
+  c: Computation,
+  tab: ForecastTab,
+  chapterIds: number[],
+): { contracts: ContractParamsView[]; agreements: AgreementParamsView[] } {
+  const contracts = c.contracts.filter(
+    (k) =>
+      (tab !== 'MIXED' && k.types.includes(tab)) ||
+      (c.contractFees.get(k.id)?.chapter_ids ?? []).some((id) => chapterIds.includes(id)),
+  );
+  const agreements = new Map<number, AgreementParamsView>();
+  for (const k of contracts) {
+    if (k.agreement_id === null || agreements.has(k.agreement_id)) continue;
+    const s = c.agreementSettings.get(k.agreement_id);
+    agreements.set(k.agreement_id, {
+      id: k.agreement_id,
+      name: k.agreement ?? `Convenzione ${k.agreement_id}`,
+      price_current: s?.price_current ?? null,
+      price_next: s?.price_next ?? null,
+      usage_increase_pct: s?.usage_increase_pct ?? null,
+    });
+  }
+  return {
+    contracts: contracts.map((k) => {
+      const s = c.contractSettings.get(k.id);
+      const f = c.contractFees.get(k.id);
+      return {
+        id: k.id,
+        label: k.label,
+        agreement_id: k.agreement_id,
+        usage_increase_pct: s?.usage_increase_pct ?? null,
+        fee: f
+          ? { annual: f.annual, manual: f.manual, ended: f.ended, chapter_ids: f.chapter_ids }
+          : null,
+        fee_annual: s?.fee_annual ?? null,
+        fee_increase_pct: s?.fee_increase_pct ?? null,
+      };
+    }),
+    agreements: [...agreements.values()].sort((a, b) => a.name.localeCompare(b.name, 'it')),
+  };
 }
 
 function mergePlans(plans: FcCurrentPlan[]): FcCurrentPlan {

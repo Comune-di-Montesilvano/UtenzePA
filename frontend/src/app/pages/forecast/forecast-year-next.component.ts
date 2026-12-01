@@ -9,7 +9,7 @@ import {
 import type {CurrentRow, TypeView} from './forecast.model';
 
 // Scheda «anno prossimo»: quanto serve contro lo stanziato, spostamenti e
-// richiesta in più. Aumento del canone modificabile in riga.
+// richiesta in più. Aumenti e prezzi si cambiano in Parametri.
 @Component({
   selector: 'app-forecast-year-next',
   standalone: true,
@@ -34,7 +34,7 @@ import type {CurrentRow, TypeView} from './forecast.model';
             <tr>
               <th>Capitolo</th>
               <th class="num"><span class="tip" [matTooltip]="hints['current_total']">Spesa {{ view.year }}</span></th>
-              <th class="num"><span class="tip" [matTooltip]="hints['usage_increase']">Aumento bollette</span></th>
+              <th class="num"><span class="tip" [matTooltip]="hints['change']">Variazione</span></th>
               <th class="num"><span class="tip" [matTooltip]="hints['fee_increase']">Aumento canone</span></th>
               <th class="num"><span class="tip" [matTooltip]="hints['need']">Serve {{ view.year + 1 }}</span></th>
               <th class="num"><span class="tip" [matTooltip]="hints['budget']">Stanziato {{ view.year + 1 }}</span></th>
@@ -51,17 +51,8 @@ import type {CurrentRow, TypeView} from './forecast.model';
                   @if (r.destination) { <span class="fy-muted"> · {{ r.destination }}</span> }
                 </td>
                 <td class="num">{{ eur(r.current_total) }}</td>
-                <td class="num">{{ pct(r.usage_increase_pct) }}</td>
-                <td class="num">
-                  @if (r.has_fee && canEdit) {
-                    <input #fi class="fy-pct" type="number" step="0.5" [value]="r.fee_increase_pct ?? 0"
-                           [attr.aria-label]="'Aumento canone ' + r.label" (click)="$event.stopPropagation()"
-                           (keydown.enter)="$event.stopPropagation()"
-                           (change)="feeIncrease.emit({chapter_id: r.chapter_id, pct: fi.value === '' ? null : +fi.value})"> %
-                  } @else {
-                    {{ pct(r.fee_increase_pct) }}
-                  }
-                </td>
+                <td class="num">{{ pct(r.change_pct) }}</td>
+                <td class="num">{{ pct(r.fee_increase_pct) }}</td>
                 <td class="num">{{ eur(r.need) }}</td>
                 <td class="num">
                   {{ eur(r.budget) }}
@@ -114,9 +105,7 @@ import type {CurrentRow, TypeView} from './forecast.model';
 })
 export class ForecastYearNextComponent implements OnChanges {
   @Input({required: true}) view!: TypeView;
-  @Input() canEdit = false;
   @Output() changed = new EventEmitter<void>();
-  @Output() feeIncrease = new EventEmitter<{chapter_id: number; pct: number | null}>();
 
   readonly eur = eur;
   readonly hints = FORECAST_HINTS;

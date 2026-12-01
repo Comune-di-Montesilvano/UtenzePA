@@ -10,13 +10,15 @@ const cur = (over: Partial<CurrentRow>): CurrentRow => ({
 });
 
 const nxt = (over: Partial<NextRow>): NextRow => ({
-  chapter_id: 1, label: '100/0 — Luce A', destination: null, current_total: 14000, usage_increase_pct: 0,
+  chapter_id: 1, label: '100/0 — Luce A', destination: null, current_total: 14000, change_pct: 7.14,
   fee_increase_pct: null, has_fee: false, need: 15000, budget: 10000, budget_source: 'initial', difference: -5000,
   ...over,
 });
 
 const view = (over: Partial<TypeView> = {}): TypeView => ({
   hard_type: 'LIGHT',
+  contracts: [],
+  agreements: [],
   computed_at: '2026-11-30T03:30:00.000Z',
   year: 2026,
   setting: {proposed_price: 0.4785, unit_price: null, increase_pct: null, trend: 1},
@@ -150,6 +152,9 @@ describe('forecastXlsx', () => {
     const sheets = forecastXlsx([view(), view({hard_type: 'GAS'})]);
     expect(sheets.map(s => s.name)).toEqual(['Luce 2026', 'Luce 2027', 'Gas 2026', 'Gas 2027', 'Cosa fare', 'Legenda']);
     expect(sheets[0].rows).toContainEqual(['Utenze senza capitolo (2)', null, 100, 50, 150, null, null, null, null]);
+    expect(sheets[1].rows[3]).toEqual(['Capitolo', 'Destinazione', 'Spesa 2026', 'Variazione', 'Aumento canone',
+      'Serve 2027', 'Stanziato 2027', 'Fonte stanziamento', 'Differenza']);
+    expect(sheets[1].rows[4].slice(0, 4)).toEqual(['100/0 — Luce A', null, 14000, '+7.14 %']);
     expect(sheets[4].rows).toContainEqual(['Luce', 2026, 2, `Spostare ${eur0(3000)} da 200/0 a 100/0 — Luce A, riducendo l’impegno 2026/9 di ${eur0(3000)}`, 3000]);
     expect(sheets[4].rows).toContainEqual(['Luce', 2027, 3, `Chiedere ${eur0(150)} in più per 2 utenze senza capitolo`, 150]);
   });

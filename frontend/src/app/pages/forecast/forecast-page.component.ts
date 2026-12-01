@@ -60,8 +60,7 @@ import {ForecastTypeTabComponent} from './forecast-type-tab.component';
       @if (!summary) {
         <p class="fp-muted">{{ failed ? 'Fabbisogno non disponibile.' : 'Calcolo in corso…' }}</p>
       } @else if (view) {
-        <app-forecast-type-tab [view]="view" [canEdit]="canEdit" (viewChange)="onView($event)"
-                               (changed)="recalc()"></app-forecast-type-tab>
+        <app-forecast-type-tab [view]="view" (changed)="recalc()"></app-forecast-type-tab>
       } @else {
         <p class="fp-muted">Caricamento…</p>
       }

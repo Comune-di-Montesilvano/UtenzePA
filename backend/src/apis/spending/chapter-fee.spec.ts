@@ -1,5 +1,12 @@
 import { toDay } from '@apis/utility-consumptions/consumption-calculator';
-import { chapterFee, FEE_ENDED_DAYS, FEE_WINDOW_DAYS, type FeeShare } from './chapter-fee';
+import {
+  chapterFee,
+  contractFees,
+  FEE_ENDED_DAYS,
+  FEE_WINDOW_DAYS,
+  type ContractFeeShare,
+  type FeeShare,
+} from './chapter-fee';
 
 const TODAY = toDay('2026-11-30');
 const share = (invoice_date: string, amount: number, fiscal_year = 2026): FeeShare => ({
@@ -129,5 +136,89 @@ describe('chapterFee', () => {
     expect(f.has_fee).toBe(false);
     expect(f.expected).toBe(0);
     expect(f.next).toBe(0);
+  });
+});
+
+describe('contractFees', () => {
+  // Contratto 10: canone su due capitoli (7 da 1000 €/mese, 8 da 500 €/mese).
+  const on = (chapter_id: number, contract_id: number, list: FeeShare[]): ContractFeeShare[] =>
+    list.map((x) => ({ ...x, chapter_id, contract_id }));
+  const half = monthly.map((x) => ({ ...x, amount: 500 }));
+  const shares = [...on(7, 10, monthly), ...on(8, 10, half)];
+
+  it('dalle fatture: ogni capitolo il suo annuo, aumento del contratto su tutti', () => {
+    const { byChapter, byContract } = contractFees(
+      shares,
+      new Map([[10, { fee_annual: null, fee_increase_pct: 35 }]]),
+      TODAY,
+      2026,
+    );
+    expect(byChapter.get(7)).toMatchObject({
+      annual: 12000,
+      billed: 11000,
+      expected: 1000,
+      next: 16200,
+      increase_pct: 35,
+    });
+    expect(byChapter.get(8)).toMatchObject({
+      annual: 6000,
+      expected: 500,
+      next: 8100,
+      increase_pct: 35,
+    });
+    expect(byContract.get(10)).toMatchObject({
+      annual: 18000,
+      ended: false,
+      manual: false,
+      chapter_ids: [7, 8],
+    });
+  });
+
+  it('canone a mano del contratto diviso tra i capitoli in proporzione alle fatture', () => {
+    const { byChapter } = contractFees(
+      shares,
+      new Map([[10, { fee_annual: 27000, fee_increase_pct: null }]]),
+      TODAY,
+      2026,
+    );
+    expect(byChapter.get(7)).toMatchObject({ annual: 18000, manual: true, expected: 7000 });
+    expect(byChapter.get(8)).toMatchObject({ annual: 9000, manual: true, expected: 3500 });
+  });
+
+  it('contratto finito: tutti i suoi capitoli finiti, anche se uno ha fatture recenti di un altro contratto', () => {
+    const old = [share('2026-05-05', 1000)];
+    const { byChapter, byContract } = contractFees(
+      [...on(7, 10, old), ...on(7, 11, monthly)],
+      new Map(),
+      TODAY,
+      2026,
+    );
+    expect(byContract.get(10)?.ended).toBe(true);
+    expect(byContract.get(11)?.ended).toBe(false);
+    // Capitolo 7: canone attivo (contratto 11), il fatturato del 10 resta.
+    expect(byChapter.get(7)).toMatchObject({ ended: false, billed: 12000, annual: 12000 });
+  });
+
+  it('canone a mano 0 sul contratto: finito ovunque', () => {
+    const { byChapter } = contractFees(
+      shares,
+      new Map([[10, { fee_annual: 0, fee_increase_pct: null }]]),
+      TODAY,
+      2026,
+    );
+    expect(byChapter.get(7)?.ended).toBe(true);
+    expect(byChapter.get(8)?.ended).toBe(true);
+    expect(byChapter.get(7)?.expected).toBe(0);
+  });
+
+  it('contratto con canone a mano ma senza fatture: nessun capitolo, solo il contratto', () => {
+    const { byChapter, byContract } = contractFees(
+      [],
+      new Map([[12, { fee_annual: 5000, fee_increase_pct: null }]]),
+      TODAY,
+      2026,
+    );
+    expect(byChapter.size).toBe(0);
+    expect(byContract.get(12)).toMatchObject({ annual: 5000, manual: true, chapter_ids: [] });
   });
 });

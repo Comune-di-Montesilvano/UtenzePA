@@ -36,7 +36,7 @@ const BILLS_WINDOW_DAYS = 730;
 const DEFAULT_BILLS_PER_YEAR = 4;
 
 // 'fee' = utenza pagata nel canone del suo capitolo: niente previsto qui.
-export type ForecastSource = 'history' | 'annual' | 'spend' | 'bills' | 'fee' | 'none';
+export type ForecastSource = 'history' | 'annual' | 'spend' | 'bills' | 'fee' | 'similar' | 'none';
 
 export interface FcUtility {
   id: number;
@@ -72,8 +72,13 @@ export interface FcContext {
   daily?: Map<number, number>;
   // Aumento delle bollette del tipo per l'anno dopo, in %.
   nextIncreasePct?: number;
-  // Utenza pagata nel canone attivo del capitolo (senza righe proprie).
+  // Utenza pagata nel canone attivo del suo contratto (senza righe proprie).
   inFee?: boolean;
+  // Spesa giornaliera delle utenze simili: per le utenze senza nessuna stima.
+  similarDaily?: number | null;
+  // Prezzo dell'energia della convenzione, oggi e l'anno dopo: l'anno dopo
+  // cambia di unità × (prossimo − attuale) invece che × (1 + aumento).
+  nextPrice?: { current: number; next: number } | null;
 }
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
@@ -85,8 +90,19 @@ const hasPeriod = (l: StatsLine): boolean =>
 const lineDay = (l: StatsLine): number => toDay(l.period_end ?? l.period_start ?? l.invoice_date);
 
 // Periodi a carico del Comune: attiva e non volturata. Senza attivazioni né
-// cessazioni registrate l'utenza conta come attiva da sempre.
-export function chargeIntervals(events: SupplyEventLike[]): DayInterval[] {
+// cessazioni registrate l'utenza conta come attiva da sempre. Attivazione in
+// sospeso con data richiesta = attiva da quella data (utenza nuova).
+export function chargeIntervals(input: SupplyEventLike[]): DayInterval[] {
+  const events = input.map((e) =>
+    e.type === SupplyEventType.ACTIVATION &&
+    !e.deleted &&
+    !e.cancelled_on &&
+    !e.effective_on &&
+    !e.date_unknown &&
+    e.requested_on
+      ? { ...e, effective_on: e.requested_on }
+      : e,
+  );
   const hasActivity = events.some(
     (e) =>
       !e.deleted &&
@@ -96,6 +112,19 @@ export function chargeIntervals(events: SupplyEventLike[]): DayInterval[] {
   );
   const active = hasActivity ? activeIntervals(events) : [{ start: null, end: null }];
   return subtractIntervals(active, holderIntervals(events));
+}
+
+// Utenza nuova: attivazione (effettiva, o richiesta se in sospeso) negli
+// ultimi 365 giorni o futura. Solo a queste la stima dalle utenze simili: una
+// vecchia utenza senza dati è quasi sempre cessata senza data registrata.
+export function isNewUtility(events: SupplyEventLike[], today: number): boolean {
+  return events.some((e) => {
+    if (e.type !== SupplyEventType.ACTIVATION || e.deleted || e.cancelled_on || e.date_unknown) {
+      return false;
+    }
+    const on = e.effective_on ?? e.requested_on;
+    return !!on && toDay(on) > today - 365;
+  });
 }
 
 // Più di metà dell'importo degli ultimi 12 mesi da righe senza periodo.
@@ -188,6 +217,8 @@ function costOf(
   }
   const spend = dailySpendDated(u.lines, today);
   if (spend !== null) return { source: 'spend', cost: () => spend };
+  const similar = ctx.similarDaily ?? null;
+  if (similar !== null) return { source: 'similar', cost: () => similar };
   return { source: 'none', cost: () => 0 };
 }
 
@@ -288,6 +319,15 @@ export function utilityYears(u: FcUtility, ctx: FcContext): FcUtilityYear[] {
 
   const daily = ctx.daily ?? buildDailyConsumption(u.consumptions);
   const { source, cost } = costOf(u, daily, ctx);
+  // Anno dopo: prezzo della convenzione sulle unità (spesa / costo unitario),
+  // altrimenti × (1 + aumento).
+  const nextOf = (base: number): number => {
+    const p = ctx.nextPrice;
+    if (p && ctx.price && ctx.price > 0 && source !== 'similar') {
+      return Math.max(base + (base / ctx.price) * (p.next - p.current), 0);
+    }
+    return base * factor;
+  };
   const good = source === 'history' || source === 'annual';
   const upTo = Math.min(Math.max(...ctx.years), currentYear);
   const first = toDay(`${Math.min(...ctx.years, currentYear)}-01-01`);
@@ -335,8 +375,15 @@ export function utilityYears(u: FcUtility, ctx: FcContext): FcUtilityYear[] {
     if (y === currentYear) return currentOnce();
     const cur = currentOnce();
     const charged = chargedDays(y);
-    const expected =
-      cur.days > 0 ? round2(((cur.billed + cur.expected) / cur.days) * charged * factor) : 0;
+    // Non a carico quest'anno (utenza nuova): costo dei giorni a carico.
+    let base = 0;
+    if (cur.days > 0) base = ((cur.billed + cur.expected) / cur.days) * charged;
+    else {
+      for (let d = toDay(`${y}-01-01`), end = toDay(`${y}-12-31`); d <= end; d++) {
+        if (inCharge(d)) base += cost(d);
+      }
+    }
+    const expected = round2(nextOf(base));
     return {
       year: y,
       billed: 0,

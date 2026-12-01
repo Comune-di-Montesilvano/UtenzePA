@@ -2,7 +2,7 @@
 
 export type ForecastHardType = 'LIGHT' | 'GAS' | 'WATER' | 'INTERNET';
 export type ForecastTab = ForecastHardType | 'MIXED';
-export type ForecastSource = 'history' | 'annual' | 'spend' | 'bills' | 'fee' | 'none';
+export type ForecastSource = 'history' | 'annual' | 'spend' | 'bills' | 'fee' | 'similar' | 'none';
 export type PlanStatus = 'ok' | 'short';
 export type CurrentOutcome = 'ok' | 'commit' | 'receive' | 'variation';
 
@@ -77,7 +77,8 @@ export interface NextRow {
   label: string;
   destination: string | null;
   current_total: number;
-  usage_increase_pct: number | null;
+  // Serve rispetto alla spesa di quest'anno, in %.
+  change_pct: number | null;
   fee_increase_pct: number | null;
   has_fee: boolean;
   need: number;
@@ -109,6 +110,39 @@ export interface TypeView {
     rows: NextRow[];
     without_chapter: {utilities: number; need: number};
   };
+  // Parametri dell'anno prossimo: contratti e convenzioni del tipo.
+  contracts: ContractParams[];
+  agreements: AgreementParams[];
+}
+
+export interface ContractParams {
+  id: number;
+  label: string;
+  agreement_id: number | null;
+  usage_increase_pct: number | null;
+  fee: {annual: number; manual: boolean; ended: boolean; chapter_ids: number[]} | null;
+  fee_annual: number | null;
+  fee_increase_pct: number | null;
+}
+
+export interface AgreementParams {
+  id: number;
+  name: string;
+  price_current: number | null;
+  price_next: number | null;
+  usage_increase_pct: number | null;
+}
+
+export interface ContractSettingValue {
+  usage_increase_pct: number | null;
+  fee_annual: number | null;
+  fee_increase_pct: number | null;
+}
+
+export interface AgreementSettingValue {
+  price_current: number | null;
+  price_next: number | null;
+  usage_increase_pct: number | null;
 }
 
 export interface UtilityYear {

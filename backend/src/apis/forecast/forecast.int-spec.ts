@@ -3,13 +3,16 @@ import { SYSTEM_USER_ID } from '@apis/system-users/system-user.constants';
 import { itDataSource, resetTables } from '../../test/integration/data-source';
 import {
   insert,
+  insertConsipAgreement,
   insertContract,
   insertInvoice,
   insertInvoiceLine,
+  insertThirdParty,
   insertUtility,
   insertUtilityType,
 } from '../../test/integration/fixtures';
-import { ForecastChapterSetting } from './entity/forecast-chapter-setting.entity';
+import { ForecastAgreementSetting } from './entity/forecast-agreement-setting.entity';
+import { ForecastContractSetting } from './entity/forecast-contract-setting.entity';
 import { ForecastSetting } from './entity/forecast-setting.entity';
 import { ForecastService } from './forecast.service';
 import { wireForecastRefresh } from './forecast-triggers';
@@ -20,6 +23,8 @@ describe('ForecastService (integrazione)', () => {
   let ds: DataSource;
   let service: ForecastService;
   let light: number;
+  // Contratto di fornitura delle fatture di canone, uno per test.
+  let supply: number | null = null;
 
   beforeAll(async () => {
     ds = await itDataSource();
@@ -31,7 +36,9 @@ describe('ForecastService (integrazione)', () => {
     await resetTables(ds, [
       'chapter_forecasts',
       'forecast_settings',
-      'forecast_chapter_settings',
+      'forecast_contract_settings',
+      'forecast_agreement_settings',
+      'consip_agreement',
       'invoice_commitment_shares',
       'budget_commitment_contracts',
       'budget_commitment_years',
@@ -49,8 +56,10 @@ describe('ForecastService (integrazione)', () => {
     service = new ForecastService(
       ds,
       ds.getRepository(ForecastSetting),
-      ds.getRepository(ForecastChapterSetting),
+      ds.getRepository(ForecastContractSetting),
+      ds.getRepository(ForecastAgreementSetting),
     );
+    supply = null;
     light = await insertUtilityType(ds, { hard_type: 'LIGHT' });
   });
 
@@ -171,7 +180,8 @@ describe('ForecastService (integrazione)', () => {
     amount: number,
     over: Record<string, unknown> = {},
   ) => {
-    const contract = 'contratto_id_fk' in over ? over.contratto_id_fk : await supplyContract();
+    const contract =
+      'contratto_id_fk' in over ? over.contratto_id_fk : (supply ??= await supplyContract());
     const invoice = await insertInvoice(ds, {
       invoice_date: date,
       total_amount: amount,
@@ -272,37 +282,139 @@ describe('ForecastService (integrazione)', () => {
     expect((await cacheRow(f))?.hard_type).toBe('LIGHT');
   });
 
-  it('canone annuo a mano: salvato, usato dal calcolo, riga tolta senza valori', async () => {
+  it('canone annuo a mano sul contratto: diviso tra i capitoli, aumento del contratto, riga tolta senza valori', async () => {
     const f = await chapter('13508', { hard_type: 'LIGHT' });
+    const g = await chapter('13512', { hard_type: 'LIGHT' });
     const k = await commitment(f, 1, thisYear, 100000);
-    await feeInvoice(k, dayAgo(10), 1000);
-    await service.setChapterSetting(f, { fee_annual: 50000, fee_increase_pct: 35 }, SYSTEM_USER_ID);
-    const row = await cacheRow(f);
-    const billed = Number(row!.fee_billed);
-    expect(Number(row!.fee_expected)).toBe(50000 - billed);
-    const [next] = await ds.query(
-      'SELECT fee_expected FROM chapter_forecasts WHERE budget_chapter_id_fk = ? AND fiscal_year = ?',
-      [f, thisYear + 1],
-    );
-    expect(Number(next.fee_expected)).toBe(67500);
-
-    await service.setChapterSetting(
-      f,
-      { fee_annual: null, fee_increase_pct: null },
+    const h = await commitment(g, 2, thisYear, 100000);
+    await feeInvoice(k, dayAgo(10), 3000);
+    await feeInvoice(h, dayAgo(10), 1000);
+    const c = supply as number;
+    await service.setContractSetting(
+      c,
+      { usage_increase_pct: null, fee_annual: 40000, fee_increase_pct: 35 },
       SYSTEM_USER_ID,
+      'LIGHT',
     );
-    const [{ n }] = await ds.query('SELECT COUNT(*) AS n FROM forecast_chapter_settings');
+    const next = async (id: number) =>
+      Number(
+        (
+          await ds.query(
+            'SELECT fee_expected FROM chapter_forecasts WHERE budget_chapter_id_fk = ? AND fiscal_year = ?',
+            [id, thisYear + 1],
+          )
+        )[0].fee_expected,
+      );
+    // 40000 diviso 3:1 come le fatture, × 1,35.
+    expect(await next(f)).toBe(40500);
+    expect(await next(g)).toBe(13500);
+    const view = await service.typeView('LIGHT');
+    expect(view.contracts.find((x) => x.id === c)).toMatchObject({
+      fee_annual: 40000,
+      fee_increase_pct: 35,
+      fee: { annual: 40000, manual: true, ended: false },
+    });
+
+    await service.setContractSetting(
+      c,
+      { usage_increase_pct: null, fee_annual: null, fee_increase_pct: null },
+      SYSTEM_USER_ID,
+      'LIGHT',
+    );
+    const [{ n }] = await ds.query('SELECT COUNT(*) AS n FROM forecast_contract_settings');
     expect(Number(n)).toBe(0);
   });
 
-  it('impostazioni del capitolo: 400 su capitolo inesistente o cancellato e valori fuori limite', async () => {
-    const gone = await chapter('13509', { deleted: 1 });
-    const ok = await chapter('13510');
-    const set = (id: number, fee_annual: number | null, fee_increase_pct: number | null) =>
-      service.setChapterSetting(id, { fee_annual, fee_increase_pct }, SYSTEM_USER_ID);
-    await expect(set(999999, 1000, null)).rejects.toThrow('Capitolo');
-    await expect(set(gone, 1000, null)).rejects.toThrow('Capitolo');
-    await expect(set(ok, -1, null)).rejects.toThrow('canone');
-    await expect(set(ok, null, 1001)).rejects.toThrow('aumento');
+  it('utenza di un contratto con canone attivo, senza righe proprie: nel canone anche su un altro capitolo', async () => {
+    const f = await chapter('13513', { hard_type: 'LIGHT' });
+    const other = await chapter('13514', { hard_type: 'LIGHT' });
+    const k = await commitment(f, 1, thisYear, 10000);
+    await feeInvoice(k, dayAgo(10), 1000);
+    const u = await insertUtility(ds, {
+      utility_type_id_fk: light,
+      budget_chapter_code_fk: other,
+      estimated_annual_consumption: 3650,
+    });
+    await insert(ds, 'contract_utilities', { contract_id: supply, utility_id: u });
+    await service.refresh();
+    const [utility] = await service.chapterUtilities(other);
+    expect(utility.source).toBe('fee');
+  });
+
+  it('aumento delle bollette: contratto, poi convenzione, poi tipo; prezzo della convenzione sulle unità', async () => {
+    const supplier = await insertThirdParty(ds);
+    const agreement = await insertConsipAgreement(ds, supplier);
+    const c = await insertContract(ds, { consip_agreement_id: agreement });
+    const f = await chapter('13515', { hard_type: 'LIGHT' });
+    const u = await insertUtility(ds, {
+      utility_type_id_fk: light,
+      budget_chapter_code_fk: f,
+      estimated_annual_consumption: 3650,
+    });
+    await insert(ds, 'contract_utilities', { contract_id: c, utility_id: u });
+    await insert(ds, 'forecast_settings', {
+      hard_type: 'LIGHT',
+      unit_price: 0.5,
+      increase_pct: 10,
+    });
+    const nextOf = async () => {
+      const [x] = await service.chapterUtilities(f);
+      return x.years.find((y) => y.year === thisYear + 1)?.expected ?? 0;
+    };
+    const days = (y: number) => (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 366 : 365);
+    const base = 10 * 0.5 * days(thisYear + 1);
+    await service.refresh();
+    expect(await nextOf()).toBeCloseTo(base * 1.1, 0);
+    await service.setAgreementSetting(
+      agreement,
+      { price_current: null, price_next: null, usage_increase_pct: 20 },
+      SYSTEM_USER_ID,
+      'LIGHT',
+    );
+    expect(await nextOf()).toBeCloseTo(base * 1.2, 0);
+    await service.setContractSetting(
+      c,
+      { usage_increase_pct: 30, fee_annual: null, fee_increase_pct: null },
+      SYSTEM_USER_ID,
+      'LIGHT',
+    );
+    expect(await nextOf()).toBeCloseTo(base * 1.3, 0);
+    await service.setAgreementSetting(
+      agreement,
+      { price_current: 0.3, price_next: 0.4, usage_increase_pct: null },
+      SYSTEM_USER_ID,
+      'LIGHT',
+    );
+    // Prezzo della convenzione: + 10 kWh/giorno × 0,1 €, non × aumento.
+    expect(await nextOf()).toBeCloseTo(base + 10 * 0.1 * days(thisYear + 1), 0);
+    const view = await service.typeView('LIGHT');
+    expect(view.agreements).toEqual([
+      expect.objectContaining({ id: agreement, price_current: 0.3, price_next: 0.4 }),
+    ]);
+  });
+
+  it('parametri: 400 su contratto o convenzione inesistente e su un solo prezzo', async () => {
+    const supplier = await insertThirdParty(ds);
+    const agreement = await insertConsipAgreement(ds, supplier);
+    const none = { usage_increase_pct: 5, fee_annual: null, fee_increase_pct: null };
+    await expect(service.setContractSetting(999999, none, SYSTEM_USER_ID, 'LIGHT')).rejects.toThrow(
+      'Contratto',
+    );
+    await expect(
+      service.setAgreementSetting(
+        999999,
+        { price_current: null, price_next: null, usage_increase_pct: 5 },
+        SYSTEM_USER_ID,
+        'LIGHT',
+      ),
+    ).rejects.toThrow('Convenzione');
+    await expect(
+      service.setAgreementSetting(
+        agreement,
+        { price_current: 0.3, price_next: null, usage_increase_pct: null },
+        SYSTEM_USER_ID,
+        'LIGHT',
+      ),
+    ).rejects.toThrow('prezzo');
   });
 });

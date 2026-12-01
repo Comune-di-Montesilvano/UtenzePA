@@ -6,7 +6,8 @@ import { BudgetCommitmentsModule } from '@apis/budget-commitments/budget-commitm
 import { CommitmentReconcileService } from '@apis/budget-commitments/commitment-reconcile.service';
 import { ChapterDerivationService } from '@apis/spending-destinations/chapter-derivation.service';
 import { ChapterForecast } from './entity/chapter-forecast.entity';
-import { ForecastChapterSetting } from './entity/forecast-chapter-setting.entity';
+import { ForecastAgreementSetting } from './entity/forecast-agreement-setting.entity';
+import { ForecastContractSetting } from './entity/forecast-contract-setting.entity';
 import { ForecastSetting } from './entity/forecast-setting.entity';
 import { ForecastController } from './forecast.controller';
 import { ForecastService } from './forecast.service';
@@ -14,7 +15,12 @@ import { wireForecastRefresh } from './forecast-triggers';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([ChapterForecast, ForecastSetting, ForecastChapterSetting]),
+    TypeOrmModule.forFeature([
+      ChapterForecast,
+      ForecastSetting,
+      ForecastContractSetting,
+      ForecastAgreementSetting,
+    ]),
     BudgetCommitmentsModule,
   ],
   providers: [ForecastService],

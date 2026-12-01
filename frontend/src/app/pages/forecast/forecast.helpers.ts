@@ -17,6 +17,7 @@ export const SOURCE_LABEL: Record<ForecastSource, string> = {
   spend: 'Stima dalla sola spesa',
   bills: 'A bollette',
   fee: 'Nel canone',
+  similar: 'Utenza nuova: come le simili',
   none: 'Senza dati',
 };
 
@@ -48,9 +49,9 @@ export const FORECAST_HINTS: Record<string, string> = {
   paid_elsewhere: 'Fatture delle utenze del capitolo pagate dalla ragioneria su altri capitoli negli ultimi 12 mesi',
   fee: 'Canone del capitolo: fatture senza righe per utenza (es. servizio luce). Annuo a mano, o dalle fatture: il maggiore tra ultimi 12 mesi e anno prima',
   current_total: 'Spesa stimata dell’anno in corso (fatturato + ancora da fatturare)',
-  usage_increase: 'Aumento delle bollette del tipo per l’anno prossimo (Parametri)',
-  fee_increase: 'Aumento del canone comunicato per l’anno prossimo',
-  need: 'Anno in corso portato ai giorni dell’anno prossimo, con l’aumento delle bollette; canone annuo con il suo aumento',
+  change: 'Quanto serve l’anno prossimo rispetto alla spesa di quest’anno: giorni a carico, prezzi e aumenti dei Parametri',
+  fee_increase: 'Aumento del canone del contratto per l’anno prossimo (Parametri)',
+  need: 'Anno in corso portato ai giorni dell’anno prossimo, con il prezzo della convenzione o l’aumento delle bollette (contratto, convenzione, tipo); canone annuo con l’aumento del contratto',
   budget: 'Stanziamento iniziale dell’anno prossimo; se non c’è, l’assestato dell’anno in corso',
   next_difference: 'Stanziato − serve: sotto zero manca',
 };
@@ -240,9 +241,9 @@ export function forecastXlsx(views: TypeView[]): XlsxSheet[] {
         [`Fabbisogno ${name} ${v.year + 1} — ${stamp}`],
         [nextSentence(v)],
         [],
-        ['Capitolo', 'Destinazione', `Spesa ${v.year}`, 'Aumento bollette', 'Aumento canone', `Serve ${v.year + 1}`,
+        ['Capitolo', 'Destinazione', `Spesa ${v.year}`, 'Variazione', 'Aumento canone', `Serve ${v.year + 1}`,
           `Stanziato ${v.year + 1}`, 'Fonte stanziamento', 'Differenza'],
-        ...v.next.rows.map((r): XlsxCell[] => [r.label, r.destination, r.current_total, pctCell(r.usage_increase_pct),
+        ...v.next.rows.map((r): XlsxCell[] => [r.label, r.destination, r.current_total, pctCell(r.change_pct),
           pctCell(r.fee_increase_pct), r.need, r.budget,
           r.budget_source === 'initial' ? 'Iniziale' : r.budget_source === 'adjusted' ? `Assestato ${v.year}` : null,
           r.difference]),

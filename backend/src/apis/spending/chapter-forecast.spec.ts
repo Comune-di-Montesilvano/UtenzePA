@@ -14,6 +14,7 @@ import {
   withFees,
   type FcUtility,
   isBillsUtility,
+  isNewUtility,
   nextYearPlan,
   utilityYears,
 } from './chapter-forecast';
@@ -213,6 +214,75 @@ describe('anno dopo', () => {
       ctx({ years: [2026, 2027], nextIncreasePct: 20 }),
     );
     expect(next.expected).toBeCloseTo(4000 * 1.2, 2);
+  });
+
+  it('attivazione in sospeso: a carico dalla data richiesta', () => {
+    const pending = { ...activation('2027-03-01'), effective_on: null };
+    const u = utility({ events: [pending], estimated_annual_consumption: 3650 });
+    const [cur, next] = utilityYears(u, ctx({ years: [2026, 2027], price: 0.5 }));
+    expect(cur.days).toBe(0);
+    expect(cur.expected).toBe(0);
+    // 1/3–31/12 = 306 giorni × 10 kWh × 0,5 €.
+    expect(next.days).toBe(306);
+    expect(next.expected).toBeCloseTo(306 * 5, 2);
+    expect(next.source).toBe('annual');
+  });
+
+  it('senza nessuna stima: spesa giornaliera delle utenze simili, non affidabile', () => {
+    const [cur, next] = utilityYears(utility(), ctx({ years: [2026, 2027], similarDaily: 2 }));
+    expect(cur.source).toBe('similar');
+    expect(cur.expected).toBeCloseTo(365 * 2, 2);
+    expect(cur.reliable).toBe(0);
+    expect(next.expected).toBeCloseTo(365 * 2, 2);
+  });
+
+  it('nuova l’anno prossimo senza dati: utenze simili sui giorni a carico', () => {
+    const pending = { ...activation('2027-07-01'), effective_on: null };
+    const [, next] = utilityYears(
+      utility({ events: [pending] }),
+      ctx({ years: [2026, 2027], similarDaily: 3 }),
+    );
+    expect(next.days).toBe(184);
+    expect(next.expected).toBeCloseTo(184 * 3, 2);
+  });
+
+  it('prezzo della convenzione: anno dopo + unità × (prossimo − attuale), non × aumento', () => {
+    const [cur, next] = utilityYears(
+      daily,
+      ctx({
+        years: [2026, 2027],
+        price: 0.5,
+        nextIncreasePct: 50,
+        nextPrice: { current: 0.3, next: 0.4 },
+      }),
+    );
+    const base = ((cur.billed + cur.expected) / cur.days) * 365;
+    expect(next.expected).toBeCloseTo(base + (base / 0.5) * 0.1, 2);
+  });
+
+  it('prezzo della convenzione senza costo unitario dell’utenza: × (1 + aumento)', () => {
+    const [, next] = utilityYears(
+      daily,
+      ctx({ years: [2026, 2027], nextIncreasePct: 10, nextPrice: { current: 0.3, next: 0.4 } }),
+    );
+    expect(next.expected).toBeCloseTo(365 * 1.1, 2);
+  });
+
+  it('utenza nuova: attivazione effettiva o richiesta negli ultimi 365 giorni o futura', () => {
+    const pending = (on: string) => ({ ...activation(on), effective_on: null });
+    expect(isNewUtility([activation('2026-03-01')], NOV30)).toBe(true);
+    expect(isNewUtility([pending('2027-02-01')], NOV30)).toBe(true);
+    expect(isNewUtility([activation('2025-11-01')], NOV30)).toBe(false);
+    expect(isNewUtility([{ ...activation('2026-03-01'), cancelled_on: '2026-04-01' }], NOV30)).toBe(
+      false,
+    );
+    expect(
+      isNewUtility(
+        [{ ...activation('2026-03-01'), date_unknown: true, effective_on: null }],
+        NOV30,
+      ),
+    ).toBe(false);
+    expect(isNewUtility([], NOV30)).toBe(false);
   });
 
   it('0 giorni contati: anno dopo 0', () => {

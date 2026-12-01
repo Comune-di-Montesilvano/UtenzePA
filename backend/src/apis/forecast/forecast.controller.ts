@@ -7,6 +7,7 @@ import {
   ParseIntPipe,
   Post,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { Roles } from '@core/auth/decorators/roles.decorator';
@@ -14,7 +15,8 @@ import { CurrentUser, ICurrentUser } from '@/core/auth/decorators/current-user.d
 import { JwtAuthGuard } from '@/core/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '@/core/auth/guards/roles.guard';
 import { HardTypeEnum } from '@apis/utility-types/enum/hard-type.enum';
-import { ForecastChapterSettingDto } from './dto/forecast-chapter-setting.dto';
+import { ForecastAgreementSettingDto } from './dto/forecast-agreement-setting.dto';
+import { ForecastContractSettingDto } from './dto/forecast-contract-setting.dto';
 import { ForecastSettingDto } from './dto/forecast-setting.dto';
 import {
   ForecastService,
@@ -69,17 +71,46 @@ export class ForecastController {
     );
   }
 
+  // Parametri di un contratto; `type` = vista restituita (MIXED ammesso).
   @Roles('Admin', 'Operatore')
-  @Put('chapters/:id/settings')
-  setChapterSetting(
+  @Put('contracts/:id/settings')
+  setContractSetting(
     @Param('id', ParseIntPipe) id: number,
-    @Body() dto: ForecastChapterSettingDto,
+    @Query('type') type: string,
+    @Body() dto: ForecastContractSettingDto,
     @CurrentUser() user: ICurrentUser,
   ): Promise<TypeView> {
-    return this.service.setChapterSetting(
+    assertType(type, true);
+    return this.service.setContractSetting(
       id,
-      { fee_annual: dto.fee_annual, fee_increase_pct: dto.fee_increase_pct },
+      {
+        usage_increase_pct: dto.usage_increase_pct,
+        fee_annual: dto.fee_annual,
+        fee_increase_pct: dto.fee_increase_pct,
+      },
       user.id,
+      type,
+    );
+  }
+
+  @Roles('Admin', 'Operatore')
+  @Put('agreements/:id/settings')
+  setAgreementSetting(
+    @Param('id', ParseIntPipe) id: number,
+    @Query('type') type: string,
+    @Body() dto: ForecastAgreementSettingDto,
+    @CurrentUser() user: ICurrentUser,
+  ): Promise<TypeView> {
+    assertType(type, true);
+    return this.service.setAgreementSetting(
+      id,
+      {
+        price_current: dto.price_current,
+        price_next: dto.price_next,
+        usage_increase_pct: dto.usage_increase_pct,
+      },
+      user.id,
+      type,
     );
   }
 
