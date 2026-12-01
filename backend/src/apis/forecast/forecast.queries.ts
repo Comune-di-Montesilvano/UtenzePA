@@ -19,6 +19,7 @@ export function utilities(m: EntityManager): Promise<Row[]> {
     .addSelect('t.hard_type', 'hard_type')
     .addSelect('u.budget_chapter_code_fk', 'chapter_id')
     .addSelect('u.estimated_annual_consumption', 'estimated_annual_consumption')
+    .addSelect('u.arera_category', 'arera_category')
     .from('utilities', 'u')
     .leftJoin('utility_types', 't', 't.id = u.utility_type_id_fk')
     .where('u.deleted = 0')
@@ -161,4 +162,134 @@ export function sharesWithoutLines(m: EntityManager, year: number): Promise<Row[
     .andWhere(`NOT EXISTS ${withLines}`)
     .groupBy('bcm.budget_chapter_id_fk')
     .getRawMany();
+}
+
+// Quote di canoni: fatture senza righe su utenze (non cancellate, non
+// rifiutate, non compensate) sugli impegni del capitolo, fino al giorno del
+// calcolo, dalla data `since` o degli esercizi `year - 1` e `year`.
+export function feeShares(
+  m: EntityManager,
+  since: string,
+  cutoff: string,
+  year: number,
+): Promise<Row[]> {
+  const qb = m.createQueryBuilder();
+  const withLines = qb
+    .subQuery()
+    .select('1')
+    .from('invoice_lines', 'il')
+    .where('il.invoice_id_fk = i.id AND il.utility_id_fk IS NOT NULL')
+    .getQuery();
+  return (
+    qb
+      .select('bcm.budget_chapter_id_fk', 'chapter_id')
+      .addSelect('i.contratto_id_fk', 'contract_id')
+      .addSelect('s.amount', 'amount')
+      .addSelect('s.fiscal_year', 'fiscal_year')
+      .addSelect(day('i.invoice_date'), 'invoice_date')
+      .from('invoice_commitment_shares', 's')
+      .innerJoin(
+        'invoices',
+        'i',
+        `i.id = s.invoice_id_fk AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND ${NOT_OFFSET_SQL('i')}`,
+      )
+      .innerJoin(
+        'budget_commitments',
+        'bcm',
+        'bcm.id = s.commitment_id_fk AND bcm.deleted = 0 AND bcm.budget_chapter_id_fk IS NOT NULL',
+      )
+      .where(`NOT EXISTS ${withLines}`)
+      // Solo fatture di un contratto di fornitura (con utenze): lavori e servizi
+      // una tantum senza contratto di fornitura non sono un canone.
+      .andWhere(
+        'EXISTS (SELECT 1 FROM contract_utilities cu WHERE cu.contract_id = i.contratto_id_fk)',
+      )
+      .andWhere('i.invoice_date <= :cutoff', { cutoff })
+      .andWhere('(i.invoice_date >= :since OR s.fiscal_year >= :prev)', { since, prev: year - 1 })
+      .getRawMany()
+  );
+}
+
+// Tipi delle utenze dei contratti collegati agli impegni di ogni capitolo:
+// tab dei capitoli pagati a canone senza natura e senza utenze proprie.
+export function chapterContractTypes(m: EntityManager): Promise<Row[]> {
+  return m
+    .createQueryBuilder()
+    .select('bcm.budget_chapter_id_fk', 'chapter_id')
+    .distinct(true)
+    .addSelect('t.hard_type', 'hard_type')
+    .from('budget_commitments', 'bcm')
+    .innerJoin('budget_commitment_contracts', 'bx', 'bx.commitment_id = bcm.id')
+    .innerJoin('contracts', 'cx', 'cx.id = bx.contract_id AND cx.deleted = 0')
+    .innerJoin('contract_utilities', 'cu', 'cu.contract_id = cx.id')
+    .innerJoin('utilities', 'ux', 'ux.id = cu.utility_id AND ux.deleted = 0')
+    .innerJoin('utility_types', 't', 't.id = ux.utility_type_id_fk')
+    .where('bcm.deleted = 0 AND bcm.budget_chapter_id_fk IS NOT NULL AND t.hard_type IS NOT NULL')
+    .getRawMany();
+}
+
+// Contratti aperti delle utenze, con la convenzione: parametri dell'anno dopo
+// e canoni per contratto.
+export function utilityContracts(m: EntityManager): Promise<Row[]> {
+  return m
+    .createQueryBuilder()
+    .select('cu.utility_id', 'utility_id')
+    .addSelect('c.id', 'contract_id')
+    .addSelect('c.consip_agreement_id', 'agreement_id')
+    .addSelect(day('c.supply_start_date'), 'supply_start_date')
+    .from('contract_utilities', 'cu')
+    .innerJoin(
+      'contracts',
+      'c',
+      'c.id = cu.contract_id AND c.deleted = 0 AND c.closed = 0 AND c.draft = 0',
+    )
+    .getRawMany();
+}
+
+// Contratti di fornitura aperti con il tipo delle loro utenze (pannello
+// Parametri): una riga per contratto e tipo. Anche utenze cancellate, come per
+// i canoni: un contratto del canone resta nei Parametri.
+export function contractsOfTypes(m: EntityManager): Promise<Row[]> {
+  return m
+    .createQueryBuilder()
+    .select('c.id', 'id')
+    .distinct(true)
+    .addSelect('t.hard_type', 'hard_type')
+    .addSelect('c.consip_agreement_id', 'agreement_id')
+    .addSelect('c.cig_contract', 'cig')
+    .addSelect('c.consip_order', 'consip_order')
+    .addSelect(
+      "COALESCE(tp.company_name, TRIM(CONCAT(COALESCE(tp.last_name, ''), ' ', COALESCE(tp.first_name, ''))))",
+      'supplier',
+    )
+    .addSelect('ca.name', 'agreement')
+    .from('contracts', 'c')
+    .innerJoin('contract_utilities', 'cu', 'cu.contract_id = c.id')
+    .innerJoin('utilities', 'u', 'u.id = cu.utility_id')
+    .innerJoin('utility_types', 't', 't.id = u.utility_type_id_fk AND t.hard_type IS NOT NULL')
+    .leftJoin('third_parties', 'tp', 'tp.id = c.supplier_id_fk')
+    .leftJoin('consip_agreement', 'ca', 'ca.id = c.consip_agreement_id AND ca.deleted = 0')
+    .where('c.deleted = 0 AND c.closed = 0 AND c.draft = 0')
+    .getRawMany();
+}
+
+// Contratto / convenzione esistente e non cancellato.
+export async function contractExists(m: EntityManager, id: number): Promise<boolean> {
+  const row = await m
+    .createQueryBuilder()
+    .select('c.id', 'id')
+    .from('contracts', 'c')
+    .where('c.id = :id AND c.deleted = 0', { id })
+    .getRawOne();
+  return !!row;
+}
+
+export async function agreementExists(m: EntityManager, id: number): Promise<boolean> {
+  const row = await m
+    .createQueryBuilder()
+    .select('a.id', 'id')
+    .from('consip_agreement', 'a')
+    .where('a.id = :id AND a.deleted = 0', { id })
+    .getRawOne();
+  return !!row;
 }

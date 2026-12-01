@@ -1,0 +1,20 @@
+// Stili comuni delle due schede del fabbisogno.
+.fy { display: flex; flex-direction: column; gap: 1rem; padding: 1rem 0; }
+.fy h3 { margin: 0 0 4px; font-size: 1rem; }
+.fy-card { border-radius: 6px; padding: 0.75rem 1rem; font-size: 1rem; font-weight: 500;
+  background: var(--tone-ok-bg); color: var(--tone-ok-fg); }
+.fy-card--short { background: var(--tone-danger-bg); color: var(--tone-danger-fg); }
+.fy-steps { margin: 0; padding-left: 1.5rem; display: flex; flex-direction: column; gap: 4px; }
+.fy-muted { color: var(--app-text-muted); font-size: 0.875rem; }
+.fy-scroll { overflow-x: auto; }
+.num { text-align: right; white-space: nowrap; }
+.sheet-table th.num { text-align: right; }
+.fy-caret { font-size: 18px; width: 18px; height: 18px; vertical-align: text-bottom; }
+.fy-warn { font-size: 16px; width: 16px; height: 16px; vertical-align: text-bottom; color: var(--tone-warn-fg); margin-left: 4px; }
+.fy-danger { color: var(--tone-danger-fg); }
+.fy-detail > td { padding: 8px 0 8px 28px; background: var(--app-surface-2); }
+.fy-sim { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--app-border); border-radius: 6px; padding: 12px; }
+.fy-sim summary { cursor: pointer; font-weight: 500; }
+.fy-sim-row { display: flex; justify-content: space-between; gap: 12px; font-size: 0.875rem; max-width: 640px; }
+.fy-sim-total { padding: 8px 12px; border-radius: 6px; font-size: 0.875rem; background: var(--tone-info-bg); color: var(--tone-info-fg); }
+.fy-pct { width: 72px; text-align: right; }

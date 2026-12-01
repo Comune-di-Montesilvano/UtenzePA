@@ -988,6 +988,7 @@ export function chapterForecastRows(m: EntityManager, year: number): Promise<Row
       'f.hard_type AS hard_type',
       'f.expected AS expected',
       'f.coverage AS coverage',
+      'f.has_fee AS has_fee',
       'b.chapter_code AS chapter_code',
       'b.article AS article',
       'b.description AS description',

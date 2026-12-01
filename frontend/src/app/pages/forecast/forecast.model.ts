@@ -2,52 +2,54 @@
 
 export type ForecastHardType = 'LIGHT' | 'GAS' | 'WATER' | 'INTERNET';
 export type ForecastTab = ForecastHardType | 'MIXED';
-export type ForecastSource = 'history' | 'annual' | 'spend' | 'bills' | 'none';
+export type ForecastSource = 'history' | 'annual' | 'spend' | 'bills' | 'fee' | 'similar' | 'none';
 export type PlanStatus = 'ok' | 'short';
+export type CurrentOutcome = 'ok' | 'commit' | 'receive' | 'variation';
 
-export interface CurrentPlanTotals {
-  commit: number;
-  move: number;
-  move_from_commitments: number;
-  variation: number;
-}
+export type CurrentStep =
+  | {kind: 'commit'; chapter_id: number; amount: number}
+  | {kind: 'move'; chapter_id: number; from_chapter_id: number; amount: number;
+    reduce: {commitment_id: number; amount: number}[]}
+  | {kind: 'variation'; chapter_id: number; amount: number}
+  | {kind: 'assign_chapter'; chapter_id: null; amount: number; utilities: number};
 
-export interface MoveIn {
-  from: number;
-  amount: number;
-  reduce: {commitment_id: number; amount: number}[];
-}
+export type NextStep =
+  | {kind: 'move'; chapter_id: number; from_chapter_id: number; amount: number}
+  | {kind: 'extra'; chapter_id: number; amount: number}
+  | {kind: 'extra'; chapter_id: null; amount: number; utilities: number};
 
-export interface CurrentAction {
-  chapter_id: number;
-  commit: number;
-  moves_in: MoveIn[];
-  variation: number;
-}
-
-export interface CurrentPlan {
-  balance: number;
+export interface CurrentHeadline {
   status: PlanStatus;
-  actions: CurrentAction[];
-  totals: CurrentPlanTotals;
+  // Ancora da fatturare fino al 31/12, utenze senza capitolo comprese.
+  to_bill: number;
+  // Impegni rimasti + da impegnare.
+  available: number;
+  balance: number;
 }
 
-export interface NextPlan {
-  balance: number;
+export interface NextHeadline {
   status: PlanStatus;
-  moves: {from: number; to: number; amount: number}[];
+  need: number;
+  budget: number;
+  short: number;
+  surplus: number;
+  moves: number;
   extra: number;
-  free: number;
 }
 
 export interface ForecastSummary {
   computed_at: string;
   year: number;
-  types: {
-    hard_type: ForecastTab;
-    current: {balance: number; status: PlanStatus; totals: CurrentPlanTotals};
-    next: {balance: number; status: PlanStatus; extra: number; free: number};
-  }[];
+  types: {hard_type: ForecastTab; current: CurrentHeadline; next: NextHeadline}[];
+}
+
+export interface ChapterFeeView {
+  billed: number;
+  expected: number;
+  annual: number;
+  manual: boolean;
+  ended: boolean;
+  increase_pct: number | null;
 }
 
 export interface CurrentRow {
@@ -56,15 +58,17 @@ export interface CurrentRow {
   destination: string | null;
   utilities: number;
   billed: number;
-  expected: number;
+  to_bill: number;
+  total: number;
   committed: number;
   remaining: number;
   to_commit: number | null;
+  difference: number;
+  outcome: CurrentOutcome;
+  fee: ChapterFeeView | null;
   non_supply_remaining: number;
   paid_elsewhere: number;
-  shares_without_lines: number;
   coverage: number;
-  balance: number;
   alert: 'short' | 'insufficient_data' | null;
 }
 
@@ -72,8 +76,12 @@ export interface NextRow {
   chapter_id: number;
   label: string;
   destination: string | null;
-  prev_year_spend: number;
-  expected: number;
+  current_total: number;
+  // Serve rispetto alla spesa di quest'anno, in %.
+  change_pct: number | null;
+  fee_increase_pct: number | null;
+  has_fee: boolean;
+  need: number;
   budget: number | null;
   budget_source: 'initial' | 'adjusted' | null;
   difference: number | null;
@@ -90,12 +98,51 @@ export interface TypeView {
     trend: number | null;
   };
   current: {
+    headline: CurrentHeadline;
+    steps: CurrentStep[];
     rows: CurrentRow[];
-    plan: CurrentPlan;
     commitments: {id: number; label: string; chapter_id: number}[];
+    without_chapter: {utilities: number; billed: number; to_bill: number};
   };
-  next: {rows: NextRow[]; plan: NextPlan};
-  without_chapter: {utilities: number; billed: number; expected: number; next_expected: number};
+  next: {
+    headline: NextHeadline;
+    steps: NextStep[];
+    rows: NextRow[];
+    without_chapter: {utilities: number; need: number};
+  };
+  // Parametri dell'anno prossimo: contratti e convenzioni del tipo.
+  contracts: ContractParams[];
+  agreements: AgreementParams[];
+}
+
+export interface ContractParams {
+  id: number;
+  label: string;
+  agreement_id: number | null;
+  usage_increase_pct: number | null;
+  fee: {annual: number; manual: boolean; ended: boolean; chapter_ids: number[]} | null;
+  fee_annual: number | null;
+  fee_increase_pct: number | null;
+}
+
+export interface AgreementParams {
+  id: number;
+  name: string;
+  price_current: number | null;
+  price_next: number | null;
+  usage_increase_pct: number | null;
+}
+
+export interface ContractSettingValue {
+  usage_increase_pct: number | null;
+  fee_annual: number | null;
+  fee_increase_pct: number | null;
+}
+
+export interface AgreementSettingValue {
+  price_current: number | null;
+  price_next: number | null;
+  usage_increase_pct: number | null;
 }
 
 export interface UtilityYear {
@@ -103,7 +150,7 @@ export interface UtilityYear {
   billed: number;
   expected: number;
   days: number;
-  good_days: number;
+  reliable: number;
   source: ForecastSource;
   unit_price: number | null;
 }

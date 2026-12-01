@@ -842,6 +842,8 @@ export function forecastAnomalies(
           remaining,
           to_commit: y?.available ?? null,
           commitments: [{ id, label: '', chapter_id: id, remaining, supply_linked: true }],
+          // Capitolo con canone: i suoi impegni non si riducono (come nella pagina).
+          has_fee: Number(r.has_fee ?? 0) === 1 || r.has_fee === true,
           coverage: Number(r.coverage),
           row: r,
         };

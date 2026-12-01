@@ -9,6 +9,8 @@ describe('ForecastController', () => {
     typeView: jest.Mock;
     chapterUtilities: jest.Mock;
     setSetting: jest.Mock;
+    setContractSetting: jest.Mock;
+    setAgreementSetting: jest.Mock;
     requestRefresh: jest.Mock;
   };
   const operator = { id: 2, email: 'o', role: 'Operatore' };
@@ -19,6 +21,8 @@ describe('ForecastController', () => {
       typeView: jest.fn().mockResolvedValue({}),
       chapterUtilities: jest.fn().mockResolvedValue([]),
       setSetting: jest.fn().mockResolvedValue({}),
+      setContractSetting: jest.fn().mockResolvedValue({}),
+      setAgreementSetting: jest.fn().mockResolvedValue({}),
       requestRefresh: jest.fn(),
     };
     controller = new ForecastController(service as never);
@@ -54,9 +58,31 @@ describe('ForecastController', () => {
     const roles = (name: keyof ForecastController) =>
       Reflect.getMetadata(ROLES_KEY, ForecastController.prototype[name]) as string[] | undefined;
     expect(roles('setSetting')).toEqual(['Admin', 'Operatore']);
+    expect(roles('setContractSetting')).toEqual(['Admin', 'Operatore']);
+    expect(roles('setAgreementSetting')).toEqual(['Admin', 'Operatore']);
     expect(roles('recalc')).toEqual(['Admin', 'Operatore']);
     expect(roles('summary')).toBeUndefined();
     expect(roles('type')).toBeUndefined();
+  });
+
+  it('PUT del contratto: parametri con id dell’utente e vista del tipo', async () => {
+    const values = { usage_increase_pct: null, fee_annual: 700000, fee_increase_pct: 35 };
+    await controller.setContractSetting(10, 'LIGHT', values, operator);
+    expect(service.setContractSetting).toHaveBeenCalledWith(10, values, 2, 'LIGHT');
+  });
+
+  it('PUT della convenzione: prezzi con id dell’utente', async () => {
+    const values = { price_current: 0.3, price_next: 0.4, usage_increase_pct: null };
+    await controller.setAgreementSetting(57, 'LIGHT', values, operator);
+    expect(service.setAgreementSetting).toHaveBeenCalledWith(57, values, 2, 'LIGHT');
+  });
+
+  it('PUT di contratto e convenzione: tipo non valido = 400', () => {
+    const values = { usage_increase_pct: 3, fee_annual: null, fee_increase_pct: null };
+    expect(() => controller.setContractSetting(10, 'FOO', values, operator)).toThrow(
+      BadRequestException,
+    );
+    expect(service.setContractSetting).not.toHaveBeenCalled();
   });
 
   it('ricalcolo: in coda, risponde subito', () => {

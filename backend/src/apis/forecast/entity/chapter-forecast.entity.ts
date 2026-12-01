@@ -32,6 +32,17 @@ export class ChapterForecast {
   @Column({ type: 'decimal', precision: 5, scale: 4 })
   coverage: number;
 
+  // Parte canoni (già dentro billed/expected): fatture senza righe su utenze.
+  @Column({ type: 'decimal', precision: 14, scale: 2, default: 0 })
+  fee_billed: number;
+
+  @Column({ type: 'decimal', precision: 14, scale: 2, default: 0 })
+  fee_expected: number;
+
+  // Capitolo con canone: i suoi impegni non si propongono da ridurre.
+  @Column({ type: 'tinyint', default: 0 })
+  has_fee: number;
+
   @Column({ type: 'timestamp' })
   computed_at: Date;
 

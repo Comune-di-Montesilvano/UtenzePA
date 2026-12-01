@@ -19,6 +19,7 @@ import {
   SHORTFALL_MIN_RATIO,
 } from './consumption-price';
 import type { StatsLine } from './chapter-utility-stats';
+import type { ChapterFee } from './chapter-fee';
 import { lineFiscalYear } from './line-year';
 
 // Fabbisogno per tipo di utenza (roadmap voce 24, rilascio b). Funzioni pure,
@@ -34,7 +35,8 @@ const HISTORY_YEARS = 5;
 const BILLS_WINDOW_DAYS = 730;
 const DEFAULT_BILLS_PER_YEAR = 4;
 
-export type ForecastSource = 'history' | 'annual' | 'spend' | 'bills' | 'none';
+// 'fee' = utenza pagata nel canone del suo capitolo: niente previsto qui.
+export type ForecastSource = 'history' | 'annual' | 'spend' | 'bills' | 'fee' | 'similar' | 'none';
 
 export interface FcUtility {
   id: number;
@@ -53,8 +55,9 @@ export interface FcUtilityYear {
   expected: number;
   // Giorni contati (fatturati + previsti a carico del Comune).
   days: number;
-  // Giorni da fatture o da consumi/presunto (non dalla sola spesa).
-  good_days: number;
+  // Importo (fatturato + previsto) da dati affidabili: fatture, storico dei
+  // consumi, presunto annuo. Non la spesa media né la stima a bollette.
+  reliable: number;
   source: ForecastSource;
   unit_price: number | null;
 }
@@ -62,10 +65,20 @@ export interface FcUtilityYear {
 export interface FcContext {
   today: number;
   years: number[];
+  // Andamento dei consumi: solo per stimare i giorni dell'anno in corso.
   trend: number;
   // Costo unitario dell'utenza (già risolto: a mano, proprio o del tipo).
   price: number | null;
   daily?: Map<number, number>;
+  // Aumento delle bollette del tipo per l'anno dopo, in %.
+  nextIncreasePct?: number;
+  // Utenza pagata nel canone attivo del suo contratto (senza righe proprie).
+  inFee?: boolean;
+  // Spesa giornaliera delle utenze simili: per le utenze senza nessuna stima.
+  similarDaily?: number | null;
+  // Prezzo dell'energia della convenzione, oggi e l'anno dopo: l'anno dopo
+  // cambia di unità × (prossimo − attuale) invece che × (1 + aumento).
+  nextPrice?: { current: number; next: number } | null;
 }
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
@@ -77,8 +90,19 @@ const hasPeriod = (l: StatsLine): boolean =>
 const lineDay = (l: StatsLine): number => toDay(l.period_end ?? l.period_start ?? l.invoice_date);
 
 // Periodi a carico del Comune: attiva e non volturata. Senza attivazioni né
-// cessazioni registrate l'utenza conta come attiva da sempre.
-export function chargeIntervals(events: SupplyEventLike[]): DayInterval[] {
+// cessazioni registrate l'utenza conta come attiva da sempre. Attivazione in
+// sospeso con data richiesta = attiva da quella data (utenza nuova).
+export function chargeIntervals(input: SupplyEventLike[]): DayInterval[] {
+  const events = input.map((e) =>
+    e.type === SupplyEventType.ACTIVATION &&
+    !e.deleted &&
+    !e.cancelled_on &&
+    !e.effective_on &&
+    !e.date_unknown &&
+    e.requested_on
+      ? { ...e, effective_on: e.requested_on }
+      : e,
+  );
   const hasActivity = events.some(
     (e) =>
       !e.deleted &&
@@ -88,6 +112,19 @@ export function chargeIntervals(events: SupplyEventLike[]): DayInterval[] {
   );
   const active = hasActivity ? activeIntervals(events) : [{ start: null, end: null }];
   return subtractIntervals(active, holderIntervals(events));
+}
+
+// Utenza nuova: attivazione (effettiva, o richiesta se in sospeso) negli
+// ultimi 365 giorni o futura. Solo a queste la stima dalle utenze simili: una
+// vecchia utenza senza dati è quasi sempre cessata senza data registrata.
+export function isNewUtility(events: SupplyEventLike[], today: number): boolean {
+  return events.some((e) => {
+    if (e.type !== SupplyEventType.ACTIVATION || e.deleted || e.cancelled_on || e.date_unknown) {
+      return false;
+    }
+    const on = e.effective_on ?? e.requested_on;
+    return !!on && toDay(on) > today - 365;
+  });
 }
 
 // Più di metà dell'importo degli ultimi 12 mesi da righe senza periodo.
@@ -180,13 +217,20 @@ function costOf(
   }
   const spend = dailySpendDated(u.lines, today);
   if (spend !== null) return { source: 'spend', cost: () => spend };
+  const similar = ctx.similarDaily ?? null;
+  if (similar !== null) return { source: 'similar', cost: () => similar };
   return { source: 'none', cost: () => 0 };
 }
 
 // Spesa per anno di un'utenza: fatturato e previsto. Gli anni prima di quello
-// di `today` hanno solo il fatturato.
+// di `today` hanno solo il fatturato. L'anno dopo è l'anno in corso stimato,
+// riportato ai giorni a carico dell'anno dopo, × (1 + aumento delle bollette):
+// niente andamento dei consumi, che serve solo per i giorni dell'anno in corso.
+// Limite: righe senza periodo su un'utenza «a giorni» aggiungono importo senza
+// giorni e gonfiano un po' l'anno dopo.
 export function utilityYears(u: FcUtility, ctx: FcContext): FcUtilityYear[] {
   const currentYear = yearOfDay(ctx.today);
+  const factor = 1 + (ctx.nextIncreasePct ?? 0) / 100;
   // Righe senza periodo: nell'anno della fattura, senza coprire giorni.
   const loose = new Map<number, number>();
   for (const l of u.lines) {
@@ -200,6 +244,41 @@ export function utilityYears(u: FcUtility, ctx: FcContext): FcUtilityYear[] {
     end: i.end === null ? Infinity : toDay(i.end),
   }));
   const inCharge = (d: number): boolean => intervals.some((i) => d >= i.start && d <= i.end);
+  const chargedDays = (y: number): number => {
+    let n = 0;
+    for (let d = toDay(`${y}-01-01`), end = toDay(`${y}-12-31`); d <= end; d++) {
+      if (inCharge(d)) n++;
+    }
+    return n;
+  };
+  // Fatturato dalle righe con periodo, pro rata sui giorni dell'anno.
+  const datedBilled = (y: number): number => {
+    let billed = 0;
+    for (const l of u.lines) {
+      if (!hasPeriod(l)) continue;
+      const s = toDay(l.period_start as string);
+      const e = toDay(l.period_end as string);
+      const lo = Math.max(s, toDay(`${y}-01-01`));
+      const hi = Math.min(e, toDay(`${y}-12-31`));
+      if (hi >= lo) billed += (Number(l.amount) * (hi - lo + 1)) / (e - s + 1);
+    }
+    return billed;
+  };
+
+  if (ctx.inFee) {
+    return ctx.years.map((y) => {
+      const billed = round2((loose.get(y) ?? 0) + datedBilled(y));
+      return {
+        year: y,
+        billed,
+        expected: 0,
+        days: 0,
+        reliable: billed,
+        source: 'fee',
+        unit_price: null,
+      };
+    });
+  }
 
   if (isBillsUtility(u.lines, ctx.today)) {
     const year = billsYear(u.lines, ctx.today);
@@ -214,21 +293,24 @@ export function utilityYears(u: FcUtility, ctx: FcContext): FcUtilityYear[] {
       return n / (to - from + 1);
     };
     return ctx.years.map((y) => {
-      let billed = loose.get(y) ?? 0;
-      for (const l of u.lines) {
-        if (!hasPeriod(l)) continue;
-        const s = toDay(l.period_start as string);
-        const e = toDay(l.period_end as string);
-        const lo = Math.max(s, toDay(`${y}-01-01`));
-        const hi = Math.min(e, toDay(`${y}-12-31`));
-        if (hi >= lo) billed += (Number(l.amount) * (hi - lo + 1)) / (e - s + 1);
+      if (y > currentYear) {
+        return {
+          year: y,
+          billed: 0,
+          expected: round2(year * chargeShare(y) * factor),
+          days: daysInYear(y),
+          reliable: 0,
+          source: 'bills',
+          unit_price: null,
+        };
       }
+      const billed = round2((loose.get(y) ?? 0) + datedBilled(y));
       return {
         year: y,
-        billed: round2(billed),
+        billed,
         expected: y < currentYear ? 0 : round2(Math.max(year - billed, 0) * chargeShare(y)),
         days: daysInYear(y),
-        good_days: 0,
+        reliable: billed,
         source: 'bills',
         unit_price: null,
       };
@@ -237,9 +319,19 @@ export function utilityYears(u: FcUtility, ctx: FcContext): FcUtilityYear[] {
 
   const daily = ctx.daily ?? buildDailyConsumption(u.consumptions);
   const { source, cost } = costOf(u, daily, ctx);
+  // Anno dopo: prezzo della convenzione sulle unità (spesa / costo unitario),
+  // altrimenti × (1 + aumento).
+  const nextOf = (base: number): number => {
+    const p = ctx.nextPrice;
+    if (p && ctx.price && ctx.price > 0 && source !== 'similar') {
+      return Math.max(base + (base / ctx.price) * (p.next - p.current), 0);
+    }
+    return base * factor;
+  };
   const good = source === 'history' || source === 'annual';
-  const first = toDay(`${Math.min(...ctx.years)}-01-01`);
-  const last = toDay(`${Math.max(...ctx.years)}-12-31`);
+  const upTo = Math.min(Math.max(...ctx.years), currentYear);
+  const first = toDay(`${Math.min(...ctx.years, currentYear)}-01-01`);
+  const last = toDay(`${Math.max(upTo, currentYear)}-12-31`);
   const billedDay = new Map<number, number>();
   for (const l of u.lines) {
     if (!hasPeriod(l)) continue;
@@ -250,13 +342,13 @@ export function utilityYears(u: FcUtility, ctx: FcContext): FcUtilityYear[] {
       billedDay.set(d, (billedDay.get(d) ?? 0) + perDay);
     }
   }
-  return ctx.years.map((y) => {
+  const yearUpToNow = (y: number): FcUtilityYear => {
     const out: FcUtilityYear = {
       year: y,
       billed: loose.get(y) ?? 0,
       expected: 0,
       days: 0,
-      good_days: 0,
+      reliable: 0,
       source,
       unit_price: ctx.price,
     };
@@ -266,16 +358,41 @@ export function utilityYears(u: FcUtility, ctx: FcContext): FcUtilityYear[] {
       if (real !== undefined) {
         out.billed += real;
         out.days++;
-        out.good_days++;
       } else if (y >= currentYear && inCharge(d)) {
         out.expected += cost(d);
         out.days++;
-        if (good) out.good_days++;
       }
     }
     out.billed = round2(out.billed);
     out.expected = round2(out.expected);
+    out.reliable = round2(out.billed + (good ? out.expected : 0));
     return out;
+  };
+  let current: FcUtilityYear | null = null;
+  const currentOnce = (): FcUtilityYear => (current ??= yearUpToNow(currentYear));
+  return ctx.years.map((y) => {
+    if (y < currentYear) return yearUpToNow(y);
+    if (y === currentYear) return currentOnce();
+    const cur = currentOnce();
+    const charged = chargedDays(y);
+    // Non a carico quest'anno (utenza nuova): costo dei giorni a carico.
+    let base = 0;
+    if (cur.days > 0) base = ((cur.billed + cur.expected) / cur.days) * charged;
+    else {
+      for (let d = toDay(`${y}-01-01`), end = toDay(`${y}-12-31`); d <= end; d++) {
+        if (inCharge(d)) base += cost(d);
+      }
+    }
+    const expected = round2(nextOf(base));
+    return {
+      year: y,
+      billed: 0,
+      expected,
+      days: charged,
+      reliable: good ? expected : 0,
+      source,
+      unit_price: ctx.price,
+    };
   });
 }
 
@@ -294,14 +411,39 @@ export interface FcChapterYear {
   chapter_id: number | null;
   year: number;
   utilities: number;
+  // Consumi + canoni.
   billed: number;
   expected: number;
+  // Quota dell'importo (fatturato + previsto) da dati affidabili.
   coverage: number;
+  // Importo da dati affidabili.
+  reliable: number;
+  // Parte canoni (già dentro billed/expected).
+  fee_billed: number;
+  fee_expected: number;
+  has_fee: boolean;
 }
 
+const coverageOf = (reliable: number, amount: number, hasFee: boolean): number =>
+  amount > 0 ? Math.min(1, Math.round((reliable / amount) * 10000) / 10000) : hasFee ? 1 : 0;
+
+const emptyYear = (chapter_id: number | null, year: number): FcChapterYear => ({
+  chapter_id,
+  year,
+  utilities: 0,
+  billed: 0,
+  expected: 0,
+  coverage: 0,
+  reliable: 0,
+  fee_billed: 0,
+  fee_expected: 0,
+  has_fee: false,
+});
+
 // Ogni capitolo del tab ha una riga per anno, anche senza utenze (es. un
-// capitolo con natura e stanziamento ma utenze non ancora ricavate): la cache
-// letta dalle segnalazioni vede gli stessi capitoli della pagina.
+// capitolo con natura e stanziamento ma utenze non ancora ricavate, o pagato
+// solo a canone): la cache letta dalle segnalazioni vede gli stessi capitoli
+// della pagina.
 export function withEmptyChapters<T extends string, R extends FcChapterYear & { tab: T }>(
   rows: R[],
   tabOfChapter: Map<number, T>,
@@ -312,46 +454,71 @@ export function withEmptyChapters<T extends string, R extends FcChapterYear & { 
   for (const [id, tab] of tabOfChapter) {
     for (const year of years) {
       if (seen.has(`${id}|${year}`)) continue;
-      out.push({ chapter_id: id, year, utilities: 0, billed: 0, expected: 0, coverage: 0, tab });
+      out.push({ ...emptyYear(id, year), tab });
     }
   }
   return out;
 }
 
+// Somma i canoni alle righe dei capitoli: anno in corso fatturato e ancora da
+// fatturare, anno dopo il canone con l'aumento. I canoni sono dati affidabili.
+export function withFees<R extends FcChapterYear>(
+  rows: R[],
+  fees: Map<number, ChapterFee>,
+  year: number,
+): R[] {
+  return rows.map((r) => {
+    const fee = r.chapter_id === null ? undefined : fees.get(r.chapter_id);
+    if (!fee?.has_fee || (r.year !== year && r.year !== year + 1)) return r;
+    const feeBilled = r.year === year ? fee.billed : 0;
+    const feeExpected = r.year === year ? fee.expected : fee.next;
+    const billed = round2(r.billed + feeBilled);
+    const expected = round2(r.expected + feeExpected);
+    const reliable = round2(r.reliable + feeBilled + feeExpected);
+    return {
+      ...r,
+      billed,
+      expected,
+      reliable,
+      fee_billed: feeBilled,
+      fee_expected: feeExpected,
+      // Capitolo «con canone» (impegni protetti, segnalazioni) solo se attivo.
+      has_fee: !fee.ended,
+      coverage: coverageOf(reliable, billed + expected, true),
+    };
+  });
+}
+
 export function aggregate(
   rows: { chapter_id: number | null; years: FcUtilityYear[] }[],
 ): FcChapterYear[] {
-  const map = new Map<string, FcChapterYear & { days: number; good: number }>();
+  const map = new Map<string, FcChapterYear>();
   for (const r of rows) {
     for (const y of r.years) {
       const key = `${r.chapter_id ?? ''}|${y.year}`;
       let b = map.get(key);
       if (!b) {
-        b = {
-          chapter_id: r.chapter_id,
-          year: y.year,
-          utilities: 0,
-          billed: 0,
-          expected: 0,
-          coverage: 0,
-          days: 0,
-          good: 0,
-        };
+        b = emptyYear(r.chapter_id, y.year);
         map.set(key, b);
       }
       b.utilities++;
       b.billed += y.billed;
       b.expected += y.expected;
-      b.days += y.days;
-      b.good += y.good_days;
+      b.reliable += y.reliable;
     }
   }
-  return [...map.values()].map(({ days, good, ...b }) => ({
-    ...b,
-    billed: round2(b.billed),
-    expected: round2(b.expected),
-    coverage: days ? Math.round((good / days) * 10000) / 10000 : 0,
-  }));
+  return [...map.values()].map((b) => {
+    const billed = round2(b.billed);
+    const expected = round2(b.expected);
+    const reliable = round2(b.reliable);
+    return {
+      ...b,
+      billed,
+      expected,
+      reliable,
+      coverage: coverageOf(reliable, billed + expected, false),
+    };
+  });
 }
 
 // Regola degli avvisi: mancanza oltre 200 € e oltre il 5 % della base, con
@@ -381,6 +548,9 @@ export interface FcBalanceInput {
   // Assestato − impegnato; null = assestato non caricato.
   to_commit: number | null;
   commitments: FcCommitment[];
+  // Capitolo pagato (anche) a canone: i suoi impegni servono al contratto e
+  // non si propongono mai da ridurre.
+  has_fee?: boolean;
 }
 
 export interface FcMoveIn {
@@ -401,7 +571,14 @@ export interface FcCurrentPlan {
   balance: number;
   status: 'ok' | 'short';
   actions: FcAction[];
-  totals: { commit: number; move: number; move_from_commitments: number; variation: number };
+  totals: {
+    commit: number;
+    move: number;
+    move_from_commitments: number;
+    variation: number;
+    // Previsto delle utenze senza capitolo: si copre assegnando un capitolo.
+    assign: number;
+  };
 }
 
 // Anno in corso, per un tipo. Saldo del capitolo = rimanenza + da impegnare −
@@ -409,7 +586,7 @@ export interface FcCurrentPlan {
 // riceve dai capitoli che avanzano (prima il non impegnato, poi l'impegno in
 // eccesso, riducendo gli impegni con la rimanenza più alta), il resto è
 // variazione.
-export function currentYearPlan(rows: FcBalanceInput[]): FcCurrentPlan {
+export function currentYearPlan(rows: FcBalanceInput[], unassigned = 0): FcCurrentPlan {
   const balance = round2(
     rows.reduce((s, r) => s + r.remaining + Math.max(r.to_commit ?? 0, 0) - r.expected, 0),
   );
@@ -420,12 +597,13 @@ export function currentYearPlan(rows: FcBalanceInput[]): FcCurrentPlan {
     .map((r) => ({
       id: r.chapter_id,
       free: round2(Math.max(r.to_commit ?? 0, 0) - Math.max(r.expected - r.remaining, 0)),
-      excess: round2(Math.max(r.remaining - r.expected, 0)),
+      excess: r.has_fee ? 0 : round2(Math.max(r.remaining - r.expected, 0)),
       commitments: [...r.commitments]
         .filter((c) => c.remaining > 0)
         .sort((a, b) => b.remaining - a.remaining)
         .map((c) => ({ id: c.id, left: c.remaining })),
     }))
+    .filter((d) => d.free + d.excess > 0)
     .sort((a, b) => b.free + b.excess - (a.free + a.excess));
   const takers = rows
     .map((r) => ({ r, missing: round2(r.expected - r.remaining) }))
@@ -474,13 +652,14 @@ export function currentYearPlan(rows: FcBalanceInput[]): FcCurrentPlan {
   }
   return {
     balance,
-    status: totals.variation > 0 ? 'short' : 'ok',
+    status: totals.variation > 0 || unassigned > 0 ? 'short' : 'ok',
     actions,
     totals: {
       commit: round2(totals.commit),
       move: round2(totals.move),
       move_from_commitments: round2(totals.move_from_commitments),
       variation: round2(totals.variation),
+      assign: round2(Math.max(unassigned, 0)),
     },
   };
 }
@@ -493,6 +672,8 @@ export interface FcNextPlan {
   extra: number;
   // Avanzo che resta dopo gli spostamenti.
   free: number;
+  // Da chiedere per capitolo: mancanza dopo gli spostamenti o senza stanziamento.
+  extras: { chapter_id: number; amount: number }[];
 }
 
 // Anno dopo, per un tipo: previsto × (1 + aumento) contro lo stanziamento.
@@ -530,11 +711,18 @@ export function nextYearPlan(
   const balance = round2(
     items.reduce((s, i) => s + (i.budget === null ? -i.expected : i.budget - i.expected), 0),
   );
+  const extras = [
+    ...takers.filter((t) => t.left > 0).map((t) => ({ chapter_id: t.id, amount: t.left })),
+    ...items
+      .filter((i) => i.budget === null && i.expected > 0)
+      .map((i) => ({ chapter_id: i.id, amount: round2(i.expected) })),
+  ];
   return {
     balance,
     status: extra > 0 ? 'short' : 'ok',
     moves,
     extra,
     free: round2(donors.reduce((s, d) => s + d.left, 0)),
+    extras,
   };
 }
