@@ -9,6 +9,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatAutocompleteModule, MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { filterByPosition, POSITION_FILTER_OPTIONS, PositionFilter } from './map-position-filter';
 import { openSheet } from '../../core/components/entity-sheet/sheet-utils';
 import { EntityNavigatorService } from '../../core/services/entity-navigator.service';
 import { MatDialog } from '@angular/material/dialog';
@@ -103,6 +105,7 @@ const SAFE_DEFAULT_CENTER: L.LatLngExpression = [42.5083, 14.15];
     MatButtonModule,
     MatAutocompleteModule,
     MatTooltipModule,
+    MatButtonToggleModule,
     MultiSelectComponent,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -158,6 +161,9 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
   plantStatusOptions: TOption[] = (Object.keys(PLANT_STATUS_LABEL) as PlantStatus[])
     .map((s) => ({ label: PLANT_STATUS_LABEL[s], value: s }));
   includeInactiveUtilities = new FormControl(false, { nonNullable: true });
+  // Posizione precisa (GPS) o stimata: filtro lato client, senza ricaricare.
+  positionFilter = new FormControl<PositionFilter>('all', { nonNullable: true });
+  readonly positionOptions = POSITION_FILTER_OPTIONS;
   // Ricerca unica: un immobile in anagrafica (suggerimenti) oppure, con
   // Invio o "Cerca indirizzo", un indirizzo qualsiasi (geocodifica).
   search = new FormControl<string>('', { nonNullable: true });
@@ -281,6 +287,7 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
       this.utilityTypeIds, this.includeInactiveUtilities, this.natureIds, this.functionIds, this.statuses]) {
       (c.valueChanges as Observable<unknown>).subscribe(() => this.reload());
     }
+    this.positionFilter.valueChanges.subscribe(() => this.renderPoints(this.visiblePoints()));
     this.search.valueChanges.subscribe((text) => this.updateSearchMatches(text));
   }
 
@@ -1061,7 +1068,7 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
   // Tutti i punti: gli immobili di un complesso nello stesso punto confluiscono
   // nel suo pin (classifyGroup), quelli lontani restano con una linea al complesso.
   private visiblePoints(): MapPoint[] {
-    return this.lastPoints;
+    return filterByPosition(this.lastPoints, this.positionFilter.value);
   }
 
   openDetail(point: MapPoint | UngeolocatedItem): void {

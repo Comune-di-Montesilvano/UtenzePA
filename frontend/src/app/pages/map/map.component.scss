@@ -193,3 +193,13 @@
     font-size: 0.75rem;
   }
 }
+
+// Filtro Posizione: tre scelte su tutta la larghezza del pannello.
+.mp-position {
+  display: flex;
+  width: 100%;
+
+  mat-button-toggle {
+    flex: 1;
+  }
+}
