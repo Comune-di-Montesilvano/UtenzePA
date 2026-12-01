@@ -32,6 +32,8 @@ interface MenuItem {
            })
 export class SidebarComponent implements OnInit {
   appVersion = '';
+  // Voci solo per gli amministratori (le API rispondono 403 agli altri).
+  private readonly isAdmin = inject(AuthService).getCurrentUser()?.role === 'Admin';
 
   readonly theme = inject(ThemeService);
 
@@ -73,6 +75,8 @@ export class SidebarComponent implements OnInit {
     {label: 'Atti', icon: 'gavel', route: '/acts'},
     {label: 'Soggetti terzi', icon: 'groups', route: '/third-parties', groupLabel: 'Gestione economica'},
     {label: 'Capitoli di spesa', icon: 'attach_money', route: '/budget-chapter'},
+    {label: 'Impegni', icon: 'request_quote', route: '/commitments'},
+    {label: 'Fabbisogno', icon: 'query_stats', route: '/forecast'},
     {label: 'Fatture', icon: 'receipt_long', route: '/invoices'},
     {label: 'Contratti di fornitura', icon: 'description', route: '/contracts'},
     {label: 'Convenzioni CONSIP', icon: 'handshake', route: '/consip-agreement'},
@@ -81,10 +85,12 @@ export class SidebarComponent implements OnInit {
         {label: 'Funzioni immobili', icon: 'widgets', route: '/asset-function'},
         {label: 'Tipologie uso contatore', icon: 'sell', route: '/utility-types'},
         {label: 'Tipi di atto', icon: 'gavel', route: '/act-types'},
+        {label: 'Destinazioni di spesa', icon: 'place', route: '/spending-destinations'},
         {label: 'Utenti e ruoli', icon: 'group', route: '/system-users'},
         {label: 'Log attività', icon: 'history', route: '/audit-log'},
         {label: 'Backup e manutenzione', icon: 'storage', route: '/backup-import'},
         {label: 'Import fatture', icon: 'mark_email_read', route: '/invoice-import'},
+        ...(this.isAdmin ? [{label: 'Contabilità', icon: 'account_balance', route: '/accounting-import'}] : []),
         {label: 'Branding', icon: 'palette', route: '/branding'},
       ]},
     {label: 'Guida', icon: 'help_outline', route: '/guida'},

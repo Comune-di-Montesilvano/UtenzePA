@@ -1,6 +1,7 @@
+import { AccLiquidation } from '@apis/accounting-import/entity/acc-liquidation.entity';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository, SelectQueryBuilder } from 'typeorm';
 import { Invoice } from './entity/invoice.entity';
 import { NOT_REJECTED_SQL, SDI_STATUS_NONE } from './sdi-status';
 import { InvoiceLine } from './entity/invoice-line.entity';
@@ -15,13 +16,20 @@ import { BudgetCommitment } from '@apis/budget-commitments/entity/budget-commitm
 import { SdiMessage } from '@apis/invoice-import/entity/sdi-message.entity';
 import { ConsumptionLinker } from '@apis/invoice-import/consumption-linker.service';
 import { ConsumptionRecalcService } from '@apis/utility-consumptions/consumption-recalc.service';
+import { CommitmentReconcileService } from '@apis/budget-commitments/commitment-reconcile.service';
+import { annualityFor } from '@apis/budget-commitments/annuality';
+import { commitmentLabel } from '@apis/budget-commitments/commitment-label';
+import { invoiceCompetenceYear } from '@apis/spending/line-year';
+import { dbDay } from '@/helpers/date.helpers';
+import { InvoiceCommitmentShare } from './entity/invoice-commitment-share.entity';
+import { CommitmentShareSource } from './entity/commitment-share-source.enum';
+import { InvoiceCommitmentShareDto } from './dto/invoice-commitment-share.dto';
 
 // Confronto righe per l'audit: stessi valori normalizzati, stesso ordine.
 const lineKey = (l: Partial<InvoiceLine>): string =>
   JSON.stringify([
     Number(l.amount).toFixed(2),
     l.utility_id_fk ?? null,
-    l.commitment_id_fk ?? null,
     l.period_start ? String(l.period_start).slice(0, 10) : null,
     l.period_end ? String(l.period_end).slice(0, 10) : null,
     l.consumption === null || l.consumption === undefined ? null : Number(l.consumption).toFixed(3),
@@ -30,6 +38,84 @@ const lineKey = (l: Partial<InvoiceLine>): string =>
   ]);
 const sameLines = (a: Partial<InvoiceLine>[], b: Partial<InvoiceLine>[]): boolean =>
   a.length === b.length && a.every((l, i) => lineKey(l) === lineKey(b[i]));
+
+// Confronto quote per l'audit: l'ordine non conta.
+type ShareRow = Pick<InvoiceCommitmentShare, 'commitment_id_fk' | 'fiscal_year' | 'amount'>;
+const sharesKey = (shares: ShareRow[]): string =>
+  JSON.stringify(
+    shares
+      .map((s) => [Number(s.commitment_id_fk), Number(s.fiscal_year), Number(s.amount).toFixed(2)])
+      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+  );
+
+// Colonne della testata nell'elenco fatture (findList).
+const LIST_FIELDS = [
+  'id',
+  'invoice_id',
+  'invoice_date',
+  'protocol_number',
+  'net_amount_excl_vat',
+  'total_amount',
+  'supplier_id_fk',
+  'last_invoice_arrears',
+  'notes_on_invoices',
+  'update_date',
+  'source',
+  'sdi_identifier',
+  'sdi_status',
+  'sdi_outcome_discarded',
+  'contratto_id_fk',
+  'payment_status',
+  'paid_on',
+] as const;
+
+const PARTY_FIELDS = ['id', 'type', 'company_name', 'last_name', 'first_name'] as const;
+
+// Aggregati delle righe e capitoli dalle quote, per fattura (elenco leggero).
+const LINES_AGG_SQL =
+  'SELECT invoice_id_fk AS id, COUNT(DISTINCT utility_id_fk) AS utilities, SUM(amount) AS total, ' +
+  'SUM(utility_id_fk IS NULL) AS contract_lines, MIN(period_start) AS period_start, MAX(period_end) AS period_end, ' +
+  "GROUP_CONCAT(DISTINCT supply_code SEPARATOR ' ') AS supply_codes FROM invoice_lines GROUP BY invoice_id_fk";
+const CHAPTERS_AGG_SQL =
+  "SELECT s.invoice_id_fk AS id, GROUP_CONCAT(DISTINCT CONCAT(c.chapter_code, '/', COALESCE(c.article, 0)) " +
+  "ORDER BY c.chapter_code, c.article SEPARATOR ', ') AS chapters FROM invoice_commitment_shares s " +
+  'JOIN budget_commitments b ON b.id = s.commitment_id_fk ' +
+  'JOIN budget_chapters c ON c.id = b.budget_chapter_id_fk GROUP BY s.invoice_id_fk';
+
+export interface InvoicePayment {
+  liquidation_number: string | null;
+  commitment: string;
+  amount: number;
+  mandate_number: string | null;
+  mandate_date: string | null;
+  paid_date: string | null;
+  paid_amount: number | null;
+}
+
+export type InvoiceListRow = Invoice & {
+  utilities_count: number;
+  // Righe senza utenza (canoni e servizi del contratto in testata).
+  contract_lines_count: number;
+  lines_total: number | null;
+  period_start: string | null;
+  period_end: string | null;
+  chapters: string;
+  supply_codes: string;
+};
+
+const OTHER_CONTRACT_SHARES =
+  "Le quote d'impegno sono di un altro contratto: aggiornale nel tab Impegni";
+
+// Competenza della fattura: periodo complessivo delle righe, altrimenti data fattura.
+function invoiceFiscalYear(
+  lines: { period_start?: unknown; period_end?: unknown }[],
+  invoiceDate: unknown,
+): number {
+  return invoiceCompetenceYear(
+    lines.map((l) => ({ period_start: dbDay(l.period_start), period_end: dbDay(l.period_end) })),
+    dbDay(invoiceDate) ?? '',
+  );
+}
 
 // Nota di credito = totale documento negativo: solo lì l'imponibile può
 // essere negativo. Le decimal arrivano da mysql2 come stringa.
@@ -52,8 +138,9 @@ export class InvoicesService extends BaseService<Invoice, CreateInvoiceDto, Upda
     'lines',
     'lines.utility',
     'lines.utility.utilityType',
-    'lines.commitment',
-    'lines.commitment.budgetChapter',
+    'commitmentShares',
+    'commitmentShares.commitment',
+    'commitmentShares.commitment.budgetChapter',
     'created_by',
     'updated_by',
   ];
@@ -66,15 +153,26 @@ export class InvoicesService extends BaseService<Invoice, CreateInvoiceDto, Upda
     private readonly dataSource: DataSource,
     private readonly linker: ConsumptionLinker,
     private readonly recalc: ConsumptionRecalcService,
+    private readonly reconcile: CommitmentReconcileService,
   ) {
     super();
   }
 
   // Eliminata la fattura, i suoi consumi da fattura non contano più.
   override async remove(id: number, updatedByUserId: number): Promise<void> {
+    const before = await this.repo.findOne({ where: { id } as never });
     await super.remove(id, updatedByUserId);
-    const utilityIds = await this.dataSource.transaction((manager) => this.linker.unlink(manager, id));
+    const utilityIds = await this.dataSource.transaction((manager) =>
+      this.linker.unlink(manager, id),
+    );
     await this.recalcUtilities(utilityIds);
+    await this.reconcileContracts(before?.contratto_id_fk);
+  }
+
+  // Consumo degli impegni: le righe automatiche seguono fattura e contratto.
+  private async reconcileContracts(...ids: (number | null | undefined)[]): Promise<void> {
+    const contracts = [...new Set(ids.filter((id): id is number => !!id))];
+    if (contracts.length) await this.reconcile.reconcileSafe(contracts);
   }
 
   private async recalcUtilities(utilityIds: number[]): Promise<void> {
@@ -82,7 +180,10 @@ export class InvoicesService extends BaseService<Invoice, CreateInvoiceDto, Upda
       try {
         await this.recalc.recalcUtility(utilityId);
       } catch (error) {
-        console.error(`[InvoicesService] Ricalcolo consumi dell'utenza ${utilityId} non riuscito`, error);
+        console.error(
+          `[InvoicesService] Ricalcolo consumi dell'utenza ${utilityId} non riuscito`,
+          error,
+        );
       }
     }
   }
@@ -93,9 +194,96 @@ export class InvoicesService extends BaseService<Invoice, CreateInvoiceDto, Upda
     qb.leftJoinAndSelect('contratto.supplier', 'supplier', 'supplier.deleted = 0');
     qb.leftJoinAndSelect('Invoice.supplier', 'invoiceSupplier');
     qb.leftJoinAndSelect('Invoice.lines', 'lines');
-    qb.leftJoinAndSelect('lines.commitment', 'commitment');
-    qb.leftJoinAndSelect('commitment.budgetChapter', 'commitmentChapter');
+    qb.leftJoinAndSelect('Invoice.commitmentShares', 'commitmentShares');
+    qb.leftJoinAndSelect('commitmentShares.commitment', 'shareCommitment');
+    qb.leftJoinAndSelect('shareCommitment.budgetChapter', 'commitmentChapter');
+    this.applySearch(qb, filters);
+    return qb.getMany();
+  }
 
+  // Liquidazioni della fattura dalla contabilità (passo payments), per la scheda.
+  async findPayments(id: number): Promise<InvoicePayment[]> {
+    const rows = await this.dataSource.getRepository(AccLiquidation).find({
+      where: { invoice_id_fk: id, cancelled: false },
+      order: { liquidation_number: 'ASC', id: 'ASC' },
+    });
+    return rows.map((r) => ({
+      liquidation_number: r.liquidation_number,
+      commitment: commitmentLabel(r.commitment_year, r.commitment_num, r.commitment_sub),
+      amount: Number(r.amount),
+      mandate_number: r.mandate_number,
+      mandate_date: r.mandate_date,
+      paid_date: r.paid_date,
+      paid_amount: r.paid_amount === null ? null : Number(r.paid_amount),
+    }));
+  }
+
+  // Elenco fatture: testata, contratto e nome del fornitore, senza righe né
+  // quote (con migliaia di fatture la risposta completa pesava decine di MB).
+  // Capitoli, utenze, totale e periodo delle righe li calcola il server; la
+  // scheda ricarica la fattura completa con findOne.
+  async findList(filters?: Partial<SearchInvoiceDto>): Promise<InvoiceListRow[]> {
+    const party = (alias: string) => PARTY_FIELDS.map((f) => `${alias}.${f} AS ${alias}_${f}`);
+    // Una sola query con righe grezze: le entità TypeORM di migliaia di fatture
+    // costavano più della query stessa.
+    const qb = this.repo.createQueryBuilder('Invoice');
+    qb.leftJoin('Invoice.contratto', 'contratto', 'contratto.deleted = 0');
+    qb.leftJoin('contratto.supplier', 'supplier', 'supplier.deleted = 0');
+    qb.leftJoin('Invoice.supplier', 'invoiceSupplier');
+    qb.leftJoin(`(${LINES_AGG_SQL})`, 'agg', 'agg.id = Invoice.id');
+    qb.leftJoin(`(${CHAPTERS_AGG_SQL})`, 'chap', 'chap.id = Invoice.id');
+    qb.select([
+      ...LIST_FIELDS.map((f) => `Invoice.${f} AS ${f}`),
+      'contratto.id AS contratto_id',
+      'contratto.cig_contract AS contratto_cig_contract',
+      ...party('supplier'),
+      ...party('invoiceSupplier'),
+      'agg.utilities AS agg_utilities',
+      'agg.total AS agg_total',
+      'agg.contract_lines AS agg_contract_lines',
+      'agg.period_start AS agg_period_start',
+      'agg.period_end AS agg_period_end',
+      'agg.supply_codes AS agg_supply_codes',
+      'chap.chapters AS chap_chapters',
+    ]);
+    this.applySearch(qb, filters);
+    const rows: Record<string, unknown>[] = await qb.getRawMany();
+    return rows.map((r) => {
+      const pick = (alias: string) =>
+        r[`${alias}_id`] == null
+          ? null
+          : Object.fromEntries(PARTY_FIELDS.map((f) => [f, r[`${alias}_${f}`]]));
+      const invoice = Object.fromEntries(LIST_FIELDS.map((f) => [f, r[f]])) as Record<
+        string,
+        unknown
+      >;
+      return {
+        ...invoice,
+        invoice_date: dbDay(r.invoice_date),
+        paid_on: dbDay(r.paid_on),
+        sdi_outcome_discarded: !!Number(r.sdi_outcome_discarded),
+        contratto:
+          r.contratto_id == null
+            ? null
+            : {
+                id: Number(r.contratto_id),
+                cig_contract: r.contratto_cig_contract,
+                supplier: pick('supplier'),
+              },
+        supplier: pick('invoiceSupplier'),
+        utilities_count: Number(r.agg_utilities ?? 0),
+        contract_lines_count: Number(r.agg_contract_lines ?? 0),
+        lines_total: r.agg_total == null ? null : Number(r.agg_total),
+        period_start: dbDay(r.agg_period_start),
+        period_end: dbDay(r.agg_period_end),
+        chapters: String(r.chap_chapters ?? ''),
+        // Per la ricerca libera dell'elenco (un POD trova le sue fatture).
+        supply_codes: String(r.agg_supply_codes ?? ''),
+      } as unknown as InvoiceListRow;
+    });
+  }
+
+  private applySearch(qb: SelectQueryBuilder<Invoice>, filters?: Partial<SearchInvoiceDto>): void {
     if (filters?.deleted !== undefined && filters.deleted !== null) {
       const deletedValue = filters.deleted.toString();
       qb.where('Invoice.deleted = :deleted_filter', {
@@ -116,7 +304,7 @@ export class InvoicesService extends BaseService<Invoice, CreateInvoiceDto, Upda
       }
       if (filters.budget_chapter_ids && filters.budget_chapter_ids.length > 0) {
         qb.andWhere(
-          'EXISTS (SELECT 1 FROM invoice_lines fl JOIN budget_commitments fc ON fc.id = fl.commitment_id_fk WHERE fl.invoice_id_fk = Invoice.id AND fc.budget_chapter_id_fk IN (:...chapterIds))',
+          'EXISTS (SELECT 1 FROM invoice_commitment_shares fs JOIN budget_commitments fc ON fc.id = fs.commitment_id_fk WHERE fs.invoice_id_fk = Invoice.id AND fc.budget_chapter_id_fk IN (:...chapterIds))',
           { chapterIds: filters.budget_chapter_ids },
         );
       }
@@ -140,9 +328,14 @@ export class InvoicesService extends BaseService<Invoice, CreateInvoiceDto, Upda
       } else if (filters.sdi_status) {
         qb.andWhere('Invoice.sdi_status = :sdiStatus', { sdiStatus: filters.sdi_status });
       }
+      if (filters.payment_status)
+        qb.andWhere('Invoice.payment_status = :paymentStatus', {
+          paymentStatus: filters.payment_status,
+        });
       this.applyFilters(qb, filters, 'Invoice', [
         'deleted',
         'sdi_status',
+        'payment_status',
         'utility_id',
         'supplier_id_fk',
         'budget_chapter_ids',
@@ -156,54 +349,87 @@ export class InvoicesService extends BaseService<Invoice, CreateInvoiceDto, Upda
     const orderByField = filters?.orderBy || 'id';
     const orderDirection = filters?.orderDirection || 'ASC';
     qb.orderBy(`Invoice.${orderByField}`, orderDirection.toUpperCase() as 'ASC' | 'DESC');
-    return qb.getMany();
   }
 
   async create(dto: CreateInvoiceDto, userId?: number): Promise<Invoice> {
-    const { lines, ...rest } = dto;
+    const { lines, commitment_shares: shares, ...rest } = dto;
     checkCreditNote(rest.total_amount, rest.net_amount_excl_vat);
+    await this.assertNotDraft(rest.contratto_id_fk);
     const header = await this.withSupplier(rest);
     const saved = await this.dataSource.transaction(async (manager) => {
-      if (lines?.length) await this.checkLines(manager, lines, header.contratto_id_fk ?? null);
+      if (lines?.length) this.checkLines(lines);
+      const shareRows = shares?.length
+        ? await this.checkShares(manager, shares, header.contratto_id_fk ?? null, () =>
+            invoiceFiscalYear(lines ?? [], rest.invoice_date),
+          )
+        : [];
       const entity = manager.create(Invoice, {
         ...header,
         ...(userId !== undefined && { created_by_user_id: userId, updated_by_user_id: userId }),
       } as never);
       const savedEntity = await manager.save(Invoice, entity);
       if (lines?.length) await manager.save(InvoiceLine, this.toRows(savedEntity.id, lines));
+      if (shareRows.length) await this.saveShares(manager, savedEntity.id, shareRows);
       return manager.findOne(Invoice, {
         where: { id: savedEntity.id },
         relations: toFindOptionsRelations<Invoice>(this.relations),
       });
     });
     await this.recordAudit(AuditAction.CREATE, saved.id, userId ?? saved.updated_by_user_id, []);
+    await this.reconcileContracts(header.contratto_id_fk);
     return saved;
   }
 
   async update(id: number, updateDto: UpdateInvoiceDto, userId?: number): Promise<Invoice> {
-    const { lines, ...rest } = updateDto;
+    const { lines, commitment_shares: shares, ...rest } = updateDto;
     const before = await this.repo.findOne({ where: { id } as never });
     if (!before) throw new BadRequestException('Fattura non trovata');
     checkCreditNote(
       rest.total_amount !== undefined ? rest.total_amount : before.total_amount,
-      rest.net_amount_excl_vat !== undefined ? rest.net_amount_excl_vat : before.net_amount_excl_vat,
+      rest.net_amount_excl_vat !== undefined
+        ? rest.net_amount_excl_vat
+        : before.net_amount_excl_vat,
     );
     const beforeSnapshot: Record<string, unknown> = { ...before };
     const contractId =
       rest.contratto_id_fk !== undefined ? rest.contratto_id_fk : before.contratto_id_fk;
+    const contractChanged = (contractId ?? null) !== (before.contratto_id_fk ?? null);
+    if (contractChanged) await this.assertNotDraft(contractId);
     const header = await this.withSupplier({ ...rest, contratto_id_fk: contractId });
     let previousLines: InvoiceLine[] = [];
+    let previousShares: InvoiceCommitmentShare[] = [];
+    let shareRows: ShareRow[] = [];
     let utilityIds: number[] = [];
 
     const result = await this.dataSource.transaction(async (manager) => {
       if (lines !== undefined) {
-        await this.checkLines(manager, lines, contractId ?? null);
+        this.checkLines(lines);
         previousLines = await manager.find(InvoiceLine, { where: { invoice_id_fk: id } });
-      } else if ((contractId ?? null) !== (before.contratto_id_fk ?? null)) {
-        // Contratto cambiato senza reinviare le righe: gli impegni esistenti
-        // devono restare coerenti col nuovo contratto.
-        const existing = await manager.find(InvoiceLine, { where: { invoice_id_fk: id } });
-        await this.checkLines(manager, existing as unknown as InvoiceLineDto[], contractId ?? null);
+      }
+      if (
+        shares !== undefined &&
+        (await manager.count(InvoiceCommitmentShare, {
+          where: { invoice_id_fk: id, source: CommitmentShareSource.ACCOUNTING },
+        }))
+      ) {
+        throw new BadRequestException('Le quote della ragioneria non si modificano.');
+      }
+      if (shares !== undefined || contractChanged) {
+        previousShares = await manager.find(InvoiceCommitmentShare, {
+          where: { invoice_id_fk: id, source: CommitmentShareSource.MANUAL },
+        });
+      }
+      if (shares?.length) {
+        shareRows = await this.checkShares(manager, shares, contractId ?? null, async () =>
+          invoiceFiscalYear(
+            lines ?? (await manager.find(InvoiceLine, { where: { invoice_id_fk: id } })),
+            rest.invoice_date ?? before.invoice_date,
+          ),
+        );
+      } else if (shares === undefined && contractChanged && previousShares.length) {
+        // Contratto cambiato senza reinviare le quote: quelle a mano devono
+        // restare coerenti col nuovo contratto.
+        await this.checkKeptShares(manager, previousShares, contractId ?? null);
       }
       const entity = await manager.findOne(Invoice, { where: { id } });
       Object.assign(entity, header);
@@ -217,6 +443,20 @@ export class InvoicesService extends BaseService<Invoice, CreateInvoiceDto, Upda
         await manager.delete(InvoiceLine, { invoice_id_fk: id });
         if (lines.length) await manager.save(InvoiceLine, this.toRows(id, lines));
         utilityIds = await this.linker.follow(manager, id, previousLines);
+      }
+      if (shares !== undefined) {
+        // Mai quote miste: le quote a mano sostituiscono anche l'automatica;
+        // [] toglie quelle a mano e l'automatica la rimette il ricalcolo.
+        await manager.delete(
+          InvoiceCommitmentShare,
+          shareRows.length
+            ? {
+                invoice_id_fk: id,
+                source: In([CommitmentShareSource.AUTO, CommitmentShareSource.MANUAL]),
+              }
+            : { invoice_id_fk: id, source: CommitmentShareSource.MANUAL },
+        );
+        if (shareRows.length) await this.saveShares(manager, id, shareRows);
       }
       return manager.findOne(Invoice, {
         where: { id },
@@ -232,13 +472,25 @@ export class InvoicesService extends BaseService<Invoice, CreateInvoiceDto, Upda
       );
       // Righe reinviate identiche (Salva senza modifiche) non sono un cambiamento.
       if (lines !== undefined && !sameLines(previousLines, this.toRows(id, lines))) {
-        changes.push({ fieldName: 'lines', oldValue: previousLines.length, newValue: lines.length });
+        changes.push({
+          fieldName: 'lines',
+          oldValue: previousLines.length,
+          newValue: lines.length,
+        });
+      }
+      if (shares !== undefined && sharesKey(previousShares) !== sharesKey(shareRows)) {
+        changes.push({
+          fieldName: 'commitment_shares',
+          oldValue: previousShares.length,
+          newValue: shareRows.length,
+        });
       }
       await this.recordAudit(AuditAction.UPDATE, id, userId ?? result.updated_by_user_id, changes);
     } catch (error) {
       console.error(`[InvoicesService] Errore durante il calcolo/registrazione audit`, error);
     }
     await this.recalcUtilities(utilityIds);
+    await this.reconcileContracts(before.contratto_id_fk, contractId);
     return result;
   }
 
@@ -263,39 +515,98 @@ export class InvoicesService extends BaseService<Invoice, CreateInvoiceDto, Upda
   >(header: T): Promise<T> {
     if (header.supplier_id_fk || !header.contratto_id_fk) return header;
     const contract = await this.contractRepo.findOne({ where: { id: header.contratto_id_fk } });
-    return contract?.supplier_id_fk ? { ...header, supplier_id_fk: contract.supplier_id_fk } : header;
+    return contract?.supplier_id_fk
+      ? { ...header, supplier_id_fk: contract.supplier_id_fk }
+      : header;
   }
 
-  private async checkLines(
-    manager: EntityManager,
-    lines: InvoiceLineDto[],
-    contractId: number | null,
-  ): Promise<void> {
+  // Un ordine in bozza non è un contratto valido: non riceve fatture.
+  private async assertNotDraft(contractId: number | null | undefined): Promise<void> {
+    if (!contractId) return;
+    const contract = await this.contractRepo.findOne({ where: { id: contractId } });
+    if (contract?.draft) {
+      throw new BadRequestException(
+        'Il contratto è una bozza (ordine non ancora emesso): non può ricevere fatture.',
+      );
+    }
+  }
+
+  private checkLines(lines: InvoiceLineDto[]): void {
     lines.forEach((l, i) => {
       if (l.period_start && l.period_end && l.period_end < l.period_start) {
         throw new BadRequestException(`Riga ${i + 1}: la fine del periodo è prima dell’inizio`);
       }
     });
-    const ids = [...new Set(lines.map((l) => l.commitment_id_fk).filter((v): v is number => !!v))];
-    if (!ids.length) return;
+  }
+
+  // Quote a mano: impegno del contratto della fattura, esercizio tra le sue
+  // annualità (assente = annualità per la competenza della fattura).
+  private async checkShares(
+    manager: EntityManager,
+    shares: InvoiceCommitmentShareDto[],
+    contractId: number | null,
+    competence: () => number | Promise<number>,
+  ): Promise<ShareRow[]> {
     // Senza contratto l'impegno non ha un contratto con cui essere coerente.
     if (!contractId) {
-      const i = lines.findIndex((l) => !!l.commitment_id_fk);
-      throw new BadRequestException(
-        `La riga ${i + 1} ha un impegno ma la fattura non ha un contratto`,
-      );
+      throw new BadRequestException("Le quote d'impegno richiedono un contratto sulla fattura");
     }
-    const found = await manager.find(BudgetCommitment, { where: { id: In(ids), deleted: false } });
-    lines.forEach((l, i) => {
-      if (!l.commitment_id_fk) return;
-      const c = found.find((f) => f.id === l.commitment_id_fk);
-      if (!c) throw new BadRequestException(`L'impegno della riga ${i + 1} non esiste`);
-      if (contractId && c.contract_id_fk !== contractId) {
+    const ids = [...new Set(shares.map((s) => s.commitment_id_fk))];
+    const found = await manager.find(BudgetCommitment, {
+      where: { id: In(ids), deleted: false },
+      relations: { contracts: true, years: true },
+    });
+    const year = shares.some((s) => s.fiscal_year === null || s.fiscal_year === undefined)
+      ? await competence()
+      : null;
+    return shares.map((s, i) => {
+      const c = found.find((f) => f.id === s.commitment_id_fk);
+      if (!c) throw new BadRequestException(`L'impegno della quota ${i + 1} non esiste`);
+      if (!(c.contracts ?? []).some((k) => k.id === contractId)) {
         throw new BadRequestException(
-          `L'impegno della riga ${i + 1} non è del contratto della fattura`,
+          `L'impegno della quota ${i + 1} non è del contratto della fattura`,
         );
       }
+      const years = (c.years ?? []).map((y) => Number(y.fiscal_year));
+      const label = commitmentLabel(c.commitment_year, c.commitment_num, c.commitment_sub);
+      const name = label === '—' ? `della quota ${i + 1}` : label;
+      const fiscalYear = s.fiscal_year ?? annualityFor(years, year!);
+      if (fiscalYear === null) throw new BadRequestException(`L'impegno ${name} non ha annualità`);
+      if (!years.includes(fiscalYear)) {
+        throw new BadRequestException(`L'impegno ${name} non ha l'esercizio ${fiscalYear}`);
+      }
+      return { commitment_id_fk: c.id, fiscal_year: fiscalYear, amount: Number(s.amount) };
     });
+  }
+
+  // Quote a mano rimaste: tutte su impegni del (nuovo) contratto della fattura.
+  private async checkKeptShares(
+    manager: EntityManager,
+    shares: InvoiceCommitmentShare[],
+    contractId: number | null,
+  ): Promise<void> {
+    const ids = [...new Set(shares.map((s) => s.commitment_id_fk))];
+    const found = contractId
+      ? await manager.find(BudgetCommitment, {
+          where: { id: In(ids) },
+          relations: { contracts: true },
+        })
+      : [];
+    const ok = ids.every((id) =>
+      (found.find((c) => c.id === id)?.contracts ?? []).some((k) => k.id === contractId),
+    );
+    if (!ok) throw new BadRequestException(OTHER_CONTRACT_SHARES);
+  }
+
+  private async saveShares(
+    manager: EntityManager,
+    invoiceId: number,
+    rows: ShareRow[],
+  ): Promise<void> {
+    await manager.save(
+      InvoiceCommitmentShare,
+      rows.map((r) => ({ invoice_id_fk: invoiceId, ...r, source: CommitmentShareSource.MANUAL })),
+    );
   }
 
   private toRows(invoiceId: number, lines: InvoiceLineDto[]): Partial<InvoiceLine>[] {
@@ -303,7 +614,6 @@ export class InvoicesService extends BaseService<Invoice, CreateInvoiceDto, Upda
       invoice_id_fk: invoiceId,
       amount: l.amount,
       utility_id_fk: l.utility_id_fk ?? null,
-      commitment_id_fk: l.commitment_id_fk ?? null,
       period_start: l.period_start ?? null,
       period_end: l.period_end ?? null,
       consumption: l.consumption ?? null,

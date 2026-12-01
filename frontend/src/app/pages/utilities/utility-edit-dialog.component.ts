@@ -1,3 +1,4 @@
+import {AccountingStateService} from '../../core/services/accounting-state.service';
 import {ContractKind, noCigLabel} from '../contracts/contract-kind';
 import {ChangeDetectionStrategy, Component, inject, OnInit, QueryList, ViewChild, ViewChildren} from '@angular/core';
 import {AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators} from '@angular/forms';
@@ -52,8 +53,9 @@ import {UtilitySupplyTabComponent} from './supply/utility-supply-tab.component';
 import {SUPPLY_EVENT_LABEL} from './supply/supply.model';
 import {toIsoDate} from '../../core/helpers/date.helper';
 import type {CostInfo} from './entity/utility.interface';
-import {CommitmentService} from '../contracts/commitments/commitment.service';
+import {CommitmentService} from '../commitments/commitment.service';
 import {forkJoin} from 'rxjs';
+import {ChapterInfo, chapterOriginText, paidElsewhereText} from './chapter-info';
 
 
 // Un'utenza serve almeno un immobile o un impianto (stessa regola del backend).
@@ -88,6 +90,9 @@ interface PlantRow {
   templateUrl: './utility-edit-dialog.component.html'
 })
 export class UtilityEditDialogComponent implements OnInit {
+  // Import della contabilità acceso: impegni e capitoli solo dalla contabilità.
+  accountingActive = false;
+  private accountingSub = inject(AccountingStateService).active$.subscribe(a => (this.accountingActive = a));
   private fb = inject(FormBuilder);
   private dialogRef = inject(MatDialogRef<UtilityEditDialogComponent, Utility | SheetRefresh | undefined>);
   private authService = inject(AuthService);
@@ -264,7 +269,12 @@ export class UtilityEditDialogComponent implements OnInit {
     for (const [name, control] of Object.entries(this.form.controls)) this.snapshot.set(name, control.value);
   }
 
+  chapterInfo: ChapterInfo | null = null;
+  chapterOrigin = '';
+  paidElsewhere: string[] = [];
+
   ngOnInit(): void {
+    this.loadChapterInfo();
     this.refreshLinks();
     this.loadPlants();
     this.loadAssets();
@@ -274,6 +284,22 @@ export class UtilityEditDialogComponent implements OnInit {
     if (this.canEdit) {
       this.form.controls.utility_type_id_fk.valueChanges.subscribe(id => this.onUtilityTypeChange(id));
     }
+  }
+
+  // Capitolo ricavato dalla destinazione: in sola lettura, con la spiegazione.
+  private loadChapterInfo(): void {
+    if (this.isNew || !this.data.item?.id) return;
+    this.utilityService.getChapterInfo(this.data.item.id).subscribe({
+      next: info => {
+        this.chapterInfo = info;
+        this.chapterOrigin = chapterOriginText(info);
+        this.paidElsewhere = info.paid_elsewhere.map(paidElsewhereText);
+        const control = this.form.controls.budget_chapter_code_fk;
+        if (info.source === 'DERIVED') control.disable({emitEvent: false});
+        else if (this.canEdit) control.enable({emitEvent: false});
+      },
+      error: () => (this.chapterInfo = null),
+    });
   }
 
   private loadBudgetChapters(): void {
@@ -334,12 +360,12 @@ export class UtilityEditDialogComponent implements OnInit {
 
   // Fornitura di un contratto a titolo gratuito aperto: capitolo non necessario.
   get freeOfCharge(): boolean {
-    return this.contracts.some(c => !c.closed && c.contract_kind === ContractKind.FREE);
+    return this.contracts.some(c => !c.closed && !c.draft && c.contract_kind === ContractKind.FREE);
   }
 
   // Contratto aperto dell'utenza, solo se uno: precompila la nuova fattura.
   currentContractId(): number | null {
-    const open = this.contracts.filter(c => !c.closed);
+    const open = this.contracts.filter(c => !c.closed && !c.draft);
     return open.length === 1 ? open[0].id : null;
   }
 
@@ -595,9 +621,9 @@ export class UtilityEditDialogComponent implements OnInit {
   }
 
   private loadCommittedChapters(): void {
-    const open = this.contracts.filter(c => !c.closed);
+    const open = this.contracts.filter(c => !c.closed && !c.draft);
     if (!open.length) return;
-    forkJoin(open.map(c => this.commitmentService.list(c.id))).subscribe({
+    forkJoin(open.map(c => this.commitmentService.byContract(c.id))).subscribe({
       next: lists => {
         this.committedChapterIds = new Set(lists.flat().map(c => c.budget_chapter_id_fk));
         this.buildBudgetChapterOptions();

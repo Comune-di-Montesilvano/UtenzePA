@@ -1,6 +1,7 @@
 import { AuditAction, AuditLog } from '@apis/audit-log/entity/audit-log.entity';
 import { Invoice } from '@apis/invoices/entity/invoice.entity';
 import { InvoiceLine } from '@apis/invoices/entity/invoice-line.entity';
+import { InvoiceCommitmentShare } from '@apis/invoices/entity/invoice-commitment-share.entity';
 import { InvoiceImportIssue } from './entity/invoice-import-issue.entity';
 import { SdiMessage } from './entity/sdi-message.entity';
 import { ImportIssueType } from './enum/import-issue-type.enum';
@@ -30,7 +31,6 @@ const match = (over: Partial<MatchResult> = {}): MatchResult => ({
     {
       utility_id_fk: 812,
       contract_id: 5,
-      commitment_id_fk: 70,
       period_start: '2026-06-01',
       period_end: '2026-06-30',
       amount: 122,
@@ -100,7 +100,6 @@ describe('InvoiceApplier', () => {
       expect.objectContaining({
         invoice_id_fk: 500,
         utility_id_fk: 812,
-        commitment_id_fk: 70,
         amount: 122,
       }),
     ]);
@@ -132,6 +131,26 @@ describe('InvoiceApplier', () => {
     expect(manager.save).toHaveBeenCalledWith(InvoiceLine, [
       expect.objectContaining({ invoice_id_fk: 321 }),
     ]);
+  });
+
+  it('rielaborazione: righe sostituite senza impegno, quote d’impegno intatte', async () => {
+    manager.findOne.mockResolvedValue({ id: 321, contratto_id_fk: 5, import_locked: false });
+    manager.find.mockResolvedValue([{ utility_id_fk: 812, consumption_id_fk: null }]);
+    await applier.apply(message(), extracted, match({ existingInvoiceId: 321 }), 3, 7);
+    expect(manager.delete).toHaveBeenCalledWith(InvoiceLine, { invoice_id_fk: 321 });
+    const rows = manager.save.mock.calls.find(([e]) => e === InvoiceLine)[1];
+    expect(rows).toEqual([expect.objectContaining({ invoice_id_fk: 321, utility_id_fk: 812 })]);
+    expect(rows[0]).not.toHaveProperty('commitment_id_fk');
+    expect(rows[0]).not.toHaveProperty('commitment_auto');
+    // Le quote (anche a mano) restano: l'import non le scrive.
+    for (const fn of [manager.save, manager.delete, manager.update]) {
+      expect(fn).not.toHaveBeenCalledWith(InvoiceCommitmentShare, expect.anything());
+      expect(fn).not.toHaveBeenCalledWith(
+        InvoiceCommitmentShare,
+        expect.anything(),
+        expect.anything(),
+      );
+    }
   });
 
   it('contratto già valorizzato sulla fattura: non sovrascritto', async () => {
@@ -211,19 +230,33 @@ describe('InvoiceApplier: matricola', () => {
     save: jest.Mock;
     update: jest.Mock;
     delete: jest.Mock;
-    query: jest.Mock;
+    createQueryBuilder: jest.Mock;
   };
+  // Aggiornamento della matricola: set e where registrati (condizione provata in
+  // invoice-applier.int-spec.ts).
+  let meterUpdate: { set: jest.Mock; where: jest.Mock };
   let linker: { link: jest.Mock };
   let applier: InvoiceApplier;
 
   beforeEach(() => {
+    meterUpdate = { set: jest.fn(), where: jest.fn() };
     manager = {
       findOne: jest.fn().mockResolvedValue(null),
       find: jest.fn().mockResolvedValue([]),
       save: jest.fn(async (_e, data) => (Array.isArray(data) ? data : { id: 500, ...data })),
       update: jest.fn(),
       delete: jest.fn(),
-      query: jest.fn(async () => ({ affectedRows: 1 })),
+      createQueryBuilder: jest.fn(() => {
+        const qb = {
+          update: jest.fn(() => qb),
+          set: meterUpdate.set,
+          where: meterUpdate.where,
+          execute: jest.fn(async () => ({ affected: 1 })),
+        };
+        meterUpdate.set.mockReturnValue(qb);
+        meterUpdate.where.mockReturnValue(qb);
+        return qb;
+      }),
     };
     const dataSource = { transaction: jest.fn((cb) => cb(manager)), query: jest.fn() };
     linker = { link: jest.fn(async () => ({ issues: [], utilityIds: [812] })) };
@@ -245,11 +278,14 @@ describe('InvoiceApplier: matricola', () => {
       3,
       7,
     );
-    const [sql, params] = manager.query.mock.calls[0];
-    expect(sql).toMatch(
-      /UPDATE utilities SET meter_number = \?, updated_by_user_id = \? WHERE id = \? AND NOT \(meter_number <=> \?\)/,
-    );
-    expect(params).toEqual(['000000000000283767', 7, 812, '000000000000283767']);
+    expect(meterUpdate.set).toHaveBeenCalledWith({
+      meter_number: '000000000000283767',
+      updated_by_user_id: 7,
+    });
+    expect(meterUpdate.where.mock.calls[0][1]).toEqual({
+      utilityId: 812,
+      value: '000000000000283767',
+    });
     expect(manager.save).toHaveBeenCalledWith(
       AuditLog,
       expect.objectContaining({
@@ -284,7 +320,8 @@ describe('InvoiceApplier: matricola', () => {
       3,
       7,
     );
-    expect(manager.query.mock.calls[0][1]).toEqual(['285039', 7, 812, '285039']);
+    expect(meterUpdate.set).toHaveBeenCalledWith({ meter_number: '285039', updated_by_user_id: 7 });
+    expect(meterUpdate.where.mock.calls[0][1]).toEqual({ utilityId: 812, value: '285039' });
     expect(manager.save).toHaveBeenCalledWith(
       AuditLog,
       expect.objectContaining({

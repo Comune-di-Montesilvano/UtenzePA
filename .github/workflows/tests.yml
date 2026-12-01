@@ -1,11 +1,14 @@
 # .github/workflows/tests.yml
 name: Test
 
+# Solo PR e merge queue: la coda prova lo stesso albero che finisce su main, un run su
+# push di main sarebbe un doppione (il controllo assoluto giornaliero su main e' in
+# security.yml).
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
+  # Merge queue di main: i check girano sulla PR gia' unita a main prima del merge.
+  merge_group:
 
 # Cancella run precedenti sullo stesso branch/PR quando arriva un nuovo push -
 # evita di sprecare minuti CI su commit gia' superati (push rapidi, force-push).
@@ -13,47 +16,594 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
-  backend:
+  # PR o coda di sola documentazione (docs/, *.md, tranne la guida operatori): i job pesanti
+  # saltano restando verdi per il ruleset (per job, o per step nella matrice docker).
+  # security-scripts gira sempre (note di rilascio). scripts/ci/changes.mjs, testato in
+  # scripts/ci/test/changes.test.mjs.
+  changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: File cambiati rispetto alla base
+        id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: node scripts/ci/changes.mjs "$BASE_SHA" HEAD
+
+  # Script dei gate di sicurezza (scripts/security, solo moduli Node built-in) usati da
+  # security.yml: un errore qui renderebbe inaffidabili i differenziali sulle PR.
+  security-scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Versione Node dall'immagine base
+        id: node
+        run: |
+          major=$(sed -nE 's/^FROM node:([0-9]+)-.*/\1/p' backend/Dockerfile | head -n1)
+          [ -n "$major" ] || { echo "::error::FROM node:<major> non trovato in backend/Dockerfile"; exit 1; }
+          echo "major=$major" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ steps.node.outputs.major }}
+
+      - name: Test script di sicurezza
+        run: node --test 'scripts/security/test/*.test.mjs'
+
+      - name: Test script di CI
+        run: node --test 'scripts/ci/test/*.test.mjs'
+
+      # La softwareVersion di publiccode.yml ha le sue note (docs/releases/<versione>.md):
+      # release.yml le richiede per buildare il tag e le pubblica come release GitHub.
+      - name: Note di rilascio
+        run: bash scripts/release-notes.sh check-publiccode
+
+  backend:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          version: 11.24.0
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # pnpm dal campo packageManager (con hash) di backend/package.json: una sola fonte,
+      # la stessa che corepack usa nei Dockerfile.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: backend/package.json
+
+      # Le tre copie di packageManager (backend, frontend, e2e) devono coincidere.
+      - name: Stessa versione di pnpm nei tre progetti
+        working-directory: .
+        run: |
+          versions=$(for d in backend frontend e2e; do jq -r .packageManager "$d/package.json"; done | sort -u)
+          echo "$versions"
+          [ "$(printf '%s\n' "$versions" | wc -l)" -eq 1 ] || { echo "::error::packageManager diverso tra backend, frontend ed e2e"; exit 1; }
+
+      # Major di Node dall'immagine base del backend (aggiornata da Dependabot): la CI
+      # testa sulla stessa versione che gira in produzione.
+      - name: Versione Node dall'immagine base
+        id: node
+        run: |
+          major=$(sed -nE 's/^FROM node:([0-9]+)-.*/\1/p' Dockerfile | head -n1)
+          [ -n "$major" ] || { echo "::error::FROM node:<major> non trovato in backend/Dockerfile"; exit 1; }
+          echo "major=$major" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: 24
+          node-version: ${{ steps.node.outputs.major }}
           cache: 'pnpm'
           cache-dependency-path: backend/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run lint
-      - run: pnpm run test:unit
+      # Senza --fix: in CI un errore correggibile fa fallire il job invece di sparire.
+      - run: pnpm run lint:ci
+      # tsc su tutto il progetto, spec compresi (nest build non li vede).
+      - run: pnpm run type-check
+      # Argomenti senza `--`: con pnpm 11 `pnpm run x -- a` passa `--` a jest, che tratta
+      # gli argomenti come pattern di file (nessuna coverage, tutti i test).
+      - run: pnpm run test:unit --coverage --coverageReporters=json-summary --coverageReporters=text-summary
+      - name: Coverage nel summary
+        run: node ../scripts/ci/coverage-summary.mjs backend coverage/coverage-summary.json
       - run: pnpm run build
 
   frontend:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          version: 11.24.0
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: frontend/package.json
+
+      - name: Versione Node dall'immagine base
+        id: node
+        run: |
+          major=$(sed -nE 's/^FROM node:([0-9]+)-.*/\1/p' ../backend/Dockerfile | head -n1)
+          [ -n "$major" ] || { echo "::error::FROM node:<major> non trovato in backend/Dockerfile"; exit 1; }
+          echo "major=$major" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: 24
+          node-version: ${{ steps.node.outputs.major }}
           cache: 'pnpm'
           cache-dependency-path: frontend/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
+      - run: pnpm run lint
+      # Vitest su jsdom (builder @angular/build:unit-test): nessun browser. Reporter di
+      # coverage in angular.json (text-summary, json-summary).
+      - run: pnpm exec ng test --watch=false --coverage
+      - name: Coverage nel summary
+        run: node ../scripts/ci/coverage-summary.mjs frontend "$(find coverage -name coverage-summary.json | head -n1)"
       - run: pnpm run build
+
+  # Build delle immagini di produzione come in release.yml (immagini base ripescate), una
+  # sola per e2e, tinn-runtime e scansione Trivy differenziale. Nessun push. Su main e nel
+  # giro giornaliero la scansione assoluta e' trivy-image di security.yml.
+  # Solo in merge queue (e2e e tinn-runtime anche): sulla PR gli step sono saltati e il job
+  # e' verde. Skip per step e non per job: un job
+  # matrice saltato non crea i check "docker (<app>, <target>)" richiesti dal ruleset.
+  docker:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # security-events: SARIF di Trivy (stessa categoria che trivy-image di security.yml usa su
+    # main e nel giro giornaliero).
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      # Build solo in coda e se la PR non e' di sola documentazione.
+      BUILD: ${{ github.event_name == 'merge_group' && needs.changes.outputs.code == 'true' }}
+      BASE_SHA: ${{ github.event.merge_group.base_sha }}
+      IMAGE: ghcr.io/comune-di-montesilvano/utenzepa-${{ matrix.app }}:ci
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: backend
+            target: production
+          - app: frontend
+            target: prod
+          - app: tinn
+            target: production
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: env.BUILD == 'true'
+        with:
+          persist-credentials: false
+
+      # Gate differenziale preso dalla base: una PR non puo' indebolire il gate che la giudica.
+      - name: Checkout base
+        if: env.BUILD == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.BASE_SHA }}
+          path: .base
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        if: env.BUILD == 'true'
+
+      - name: Data per PKG_REFRESH
+        if: env.BUILD == 'true'
+        id: day
+        run: echo "pkg_refresh=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
+      # Una sola build per e2e, tinn-runtime e Trivy, con gli stessi build-args di release.yml
+      # (PKG_REFRESH: pacchetti di sistema del giorno).
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        if: env.BUILD == 'true'
+        with:
+          context: ${{ matrix.app }}
+          file: ${{ matrix.app }}/Dockerfile
+          target: ${{ matrix.target }}
+          pull: true
+          load: true
+          # Stesso nome di docker-compose.yml con IMAGE_TAG=ci: il job e2e avvia lo stack di
+          # produzione con queste immagini.
+          tags: ${{ env.IMAGE }}
+          build-args: |
+            PKG_REFRESH=${{ steps.day.outputs.pkg_refresh }}
+          # Package ghcr pubblico: la cache si legge senza login, mai scritta dalle PR.
+          cache-from: type=registry,ref=ghcr.io/comune-di-montesilvano/utenzepa-${{ matrix.app }}:buildcache
+
+      # Scansione dell'immagine in coda (prima in trivy-image di security.yml, con una seconda
+      # build). SARIF senza gate; il gate e' differenziale rispetto alla `latest` pubblicata:
+      # una CVE gia' in produzione non blocca le PR, la corregge il rebuild giornaliero.
+      - name: Trivy ${{ matrix.app }}
+        if: env.BUILD == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.76.1
+          image-ref: ${{ env.IMAGE }}
+          format: sarif
+          output: trivy-image.sarif
+          severity: CRITICAL,HIGH
+          exit-code: '0'
+          ignore-unfixed: true
+          limit-severities-for-sarif: true
+          trivyignores: .trivyignore.yaml
+
+      - name: Trivy ${{ matrix.app }} differenziale (nuove rispetto a latest)
+        if: env.BUILD == 'true'
+        env:
+          TRIVY_CACHE_DIR: ${{ github.workspace }}/.cache/trivy
+          LATEST: ghcr.io/comune-di-montesilvano/utenzepa-${{ matrix.app }}:latest
+        run: |
+          opts=(image --quiet --skip-db-update --scanners vuln --severity "CRITICAL,HIGH"
+            --ignore-unfixed --ignorefile .trivyignore.yaml --format json)
+          trivy "${opts[@]}" --output "$RUNNER_TEMP/head.json" "$IMAGE"
+          if docker pull --quiet "$LATEST" >/dev/null 2>&1; then
+            trivy "${opts[@]}" --output "$RUNNER_TEMP/base.json" "$LATEST"
+            base=(--base "$RUNNER_TEMP/base.json")
+          else
+            echo "::warning::$LATEST non disponibile: tutte le vulnerabilita' contano come nuove"
+            base=(--base-empty)
+          fi
+          GATE=.base/scripts/security/diff-gate.mjs; [ -f "$GATE" ] || GATE=scripts/security/diff-gate.mjs
+          node "$GATE" --format trivy --head "$RUNNER_TEMP/head.json" "${base[@]}"
+
+      - name: Upload SARIF
+        if: always() && env.BUILD == 'true'
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image-${{ matrix.app }}
+
+      # backend e frontend per e2e, tinn per tinn-runtime (non fa parte dello stack di e2e).
+      - name: Salva l'immagine per i job successivi
+        if: env.BUILD == 'true'
+        run: docker save "$IMAGE" | gzip -1 > image-${{ matrix.app }}.tar.gz
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.BUILD == 'true'
+        with:
+          name: image-${{ matrix.app }}
+          path: image-${{ matrix.app }}.tar.gz
+          retention-days: 1
+
+  # Container Tinn: test Python e selftest dell'estrazione su un DB Firebird finto
+  # (tinn/testdata, nessun dato reale). Nessun collegamento SFTP in CI.
+  tinn:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Build dello stage di test
+        run: docker build --pull --target test -t utenzepa-tinn:test tinn
+
+      - name: Test
+        run: docker run --rm utenzepa-tinn:test python3 -m pytest -q
+
+      - name: Selftest dell'estrazione
+        run: docker run --rm utenzepa-tinn:test python3 -m app.selftest
+
+  # Immagine di produzione di tinn (job docker) con i vincoli di docker-compose.yml: filesystem
+  # in sola lettura, solo le capability dichiarate, tmpfs su /tmp. Il selftest usa Firebird
+  # embedded come l'estrazione notturna (log e lock in /tmp): una scrittura fuori posto fallisce.
+  tinn-runtime:
+    needs: [changes, docker]
+    # Solo in merge queue, come la build delle immagini: sulla PR il job saltato vale verde.
+    if: github.event_name == 'merge_group' && needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-tinn
+
+      - name: Carica l'immagine
+        run: gunzip -c image-tinn.tar.gz | docker load
+
+      - name: Selftest in sola lettura
+        run: |
+          docker run --rm --read-only --security-opt no-new-privileges:true             --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETUID --cap-add SETGID             --tmpfs /tmp -v "$PWD/tinn/testdata:/app/testdata:ro"             --entrypoint python3 ghcr.io/comune-di-montesilvano/utenzepa-tinn:ci -m app.selftest
+
+  # Migration su un database vuoto (installazione nuova), entity allineate alle migration
+  # (schema:log = solo la baseline nota) e giro down -> up di quelle aggiunte dalla PR.
+  # Vedi backend/scripts/check-migrations.sh.
+  # Immagine MySQL letta da docker-compose.yml (tag + digest, aggiornata da Dependabot): le
+  # migration si provano sullo stesso MySQL della produzione.
+  mysql-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      image: ${{ steps.img.outputs.image }}
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: docker-compose.yml
+          sparse-checkout-cone-mode: false
+
+      - name: Immagine mysql dal compose
+        id: img
+        run: |
+          image=$(yq -r '.services.mysql.image' docker-compose.yml)
+          case "$image" in
+            mysql:*@sha256:*) ;;
+            *) echo "::error::services.mysql.image senza digest: '$image'"; exit 1 ;;
+          esac
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+  migrations:
+    needs: [changes, mysql-image]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: ${{ needs.mysql-image.outputs.image }}
+        env:
+          MYSQL_ROOT_PASSWORD: ci
+          MYSQL_DATABASE: mydatabase
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -pci"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # Storia completa: serve il confronto con la base per contare le migration nuove
+          # (git diff locale, nessuna credenziale necessaria).
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: backend/package.json
+
+      - name: Versione Node dall'immagine base
+        id: node
+        run: |
+          major=$(sed -nE 's/^FROM node:([0-9]+)-.*/\1/p' Dockerfile | head -n1)
+          [ -n "$major" ] || { echo "::error::FROM node:<major> non trovato in backend/Dockerfile"; exit 1; }
+          echo "major=$major" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ steps.node.outputs.major }}
+          cache: 'pnpm'
+          cache-dependency-path: backend/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Migration da zero, schema:log e down -> up
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: '3306'
+          MYSQL_USER: root
+          MYSQL_PASSWORD: ci
+          MYSQL_DB: mydatabase
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          set -eu
+          # Migration aggiunte rispetto alla base (minimo 1: si prova sempre l'ultima).
+          added=$(git diff --name-only --diff-filter=A "$BASE_SHA" HEAD -- src/database/migrations 2>/dev/null | grep -c '\.ts$' || true)
+          echo "Migration nuove: ${added:-0}"
+          sh scripts/check-migrations.sh "${added:-1}"
+
+  # Test d'integrazione (*.int-spec.ts) sull'SQL vero: database utenzepa_it ricreato e
+  # migrato dal globalSetup di jest, stessa immagine MySQL della produzione.
+  integration:
+    needs: [changes, mysql-image]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: ${{ needs.mysql-image.outputs.image }}
+        env:
+          MYSQL_ROOT_PASSWORD: ci
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -pci"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: backend/package.json
+
+      - name: Versione Node dall'immagine base
+        id: node
+        run: |
+          major=$(sed -nE 's/^FROM node:([0-9]+)-.*/\1/p' Dockerfile | head -n1)
+          [ -n "$major" ] || { echo "::error::FROM node:<major> non trovato in backend/Dockerfile"; exit 1; }
+          echo "major=$major" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ steps.node.outputs.major }}
+          cache: 'pnpm'
+          cache-dependency-path: backend/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Test d'integrazione
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: '3306'
+          MYSQL_USER: root
+          MYSQL_PASSWORD: ci
+          MYSQL_DB: utenzepa_it
+        run: pnpm run test:int
+
+  # Stack di produzione (docker-compose.yml) con le immagini del job docker su un DB nuovo:
+  # avvio, migration all'avvio, Admin creato via SQL, poi smoke Playwright (e2e/).
+  e2e:
+    needs: [changes, docker]
+    # Solo in merge queue: prova lo stack con la PR gia' unita a main, un giro anche sulla PR
+    # sarebbe un doppione. Sulla PR il job saltato vale verde per il ruleset.
+    if: github.event_name == 'merge_group' && needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      # Valori usa e getta del solo CI, nessun segreto reale.
+      IMAGE_TAG: ci
+      MYSQL_PASSWORD: ci-mysql-password-not-secret
+      JWT_ACCESS_SECRET: ci-jwt-secret-not-secret-0123456789abcdef0123456789abcdef
+      COOKIE_SECRET: ci-cookie-secret-not-secret-0123456789abcdef0123456789abcdef
+      SETUP_BOOTSTRAP_TOKEN: ci-setup-token-not-secret
+      CORS_ORIGIN: http://localhost:4300
+      # Vuoto: il browser chiama /api/v1 sul frontend, nginx inoltra all'API (come in produzione).
+      API_URL: ''
+      INVOICE_IMPORT_DISABLED: 'true'
+      E2E_USERNAME: e2e.admin
+      E2E_PASSWORD: ci-e2e-password-not-secret
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-{backend,frontend}
+          merge-multiple: true
+
+      - name: Carica le immagini
+        run: for f in image-backend.tar.gz image-frontend.tar.gz; do gunzip -c "$f" | docker load; done
+
+      - name: Avvia lo stack di produzione
+        run: |
+          set -eu
+          docker compose -f docker-compose.yml up -d --pull missing
+          # Migration all'avvio su DB vuoto: l'API risponde solo a migration finite. Attesa
+          # attraverso il frontend: prova insieme API pronta e proxy di nginx.
+          for i in $(seq 1 90); do
+            if curl -fsS http://localhost:4300/api/v1/health/liveness >/dev/null; then
+              echo "API pronta dopo $((i * 2)) s"; exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::API non pronta in 180 s"; exit 1
+
+      - name: Crea l'Admin di prova
+        run: scripts/e2e-admin.sh
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: e2e/package.json
+
+      - name: Versione Node dall'immagine base
+        id: node
+        run: |
+          major=$(sed -nE 's/^FROM node:([0-9]+)-.*/\1/p' backend/Dockerfile | head -n1)
+          [ -n "$major" ] || { echo "::error::FROM node:<major> non trovato in backend/Dockerfile"; exit 1; }
+          echo "major=$major" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ steps.node.outputs.major }}
+          cache: 'pnpm'
+          cache-dependency-path: e2e/pnpm-lock.yaml
+
+      - name: Playwright
+        working-directory: e2e
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+          pnpm test
+
+      - name: Log dello stack
+        if: failure()
+        run: docker compose -f docker-compose.yml logs --no-color --tail 300
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-report
+          path: e2e/playwright-report
+          retention-days: 7

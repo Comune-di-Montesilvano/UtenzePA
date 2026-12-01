@@ -12,6 +12,8 @@ export interface SpendingEditDialogData {
   item?: BudgetChapterSpending;
   // Anno proposto per una riga nuova (es. esercizio con soli impegni/fatture).
   year?: number;
+  // Riga dalla contabilità con l'import acceso: si modificano solo le note.
+  locked?: boolean;
 }
 
 const AMOUNTS = ['initial_budget', 'adjusted_budget', 'amount'] as const;
@@ -46,8 +48,9 @@ function someAmount(group: AbstractControl): ValidationErrors | null {
           <input matInput type="number" min="0" step="0.01" formControlName="adjusted_budget">
         </mat-form-field>
         <mat-form-field style="flex: 1 1 40%;">
-          <mat-label>Spesa ragioneria (€)</mat-label>
+          <mat-label>Liquidato dalla ragioneria (€)</mat-label>
           <input matInput type="number" min="0" step="0.01" formControlName="amount">
+          <mat-hint>Importo liquidato sul capitolo nell’esercizio</mat-hint>
         </mat-form-field>
         <mat-form-field style="flex: 1 1 100%;">
           <mat-label>Note</mat-label>
@@ -84,6 +87,12 @@ export class SpendingEditDialogComponent {
     amount: [this.data.item?.amount ?? null as number | null, Validators.min(0)],
     notes: [this.data.item?.notes ?? ''],
   }, {validators: someAmount});
+
+  constructor() {
+    if (this.data.locked) {
+      for (const c of ['year', ...AMOUNTS] as const) this.form.controls[c].disable();
+    }
+  }
 
   save(): void {
     if (this.form.invalid) {

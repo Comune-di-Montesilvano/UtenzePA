@@ -8,8 +8,22 @@ import {BudgetChapterSpendingService, formatEuro} from './budget-chapter-spendin
 import {SpendingEditDialogComponent, SpendingEditDialogData} from './spending-edit-dialog.component';
 import {ChapterYear} from '../chapter-budget.model';
 
-// Esercizi del capitolo: dati della ragioneria (inseriti) accanto a impegnato,
-// fatturato e disponibile (calcolati). I dati li carica la scheda.
+// Esercizi del capitolo: dati della ragioneria (inseriti o da contabilità)
+// accanto a impegnato, fatturato sugli impegni, rimanenza e da impegnare
+// (calcolati). Ogni colonna ha un tooltip con la definizione: «fatturato» e
+// «liquidato» si confondono facilmente. I dati li carica la scheda.
+export const YEAR_COLUMN_HINTS = {
+  initial: 'Stanziamento del bilancio di previsione',
+  adjusted: 'Stanziamento dopo le variazioni di bilancio',
+  committed: 'Somma degli impegni del capitolo per l’esercizio (annualità)',
+  invoiced:
+    'Fatture arrivate e assegnate agli impegni del capitolo per l’esercizio, pagate o ancora da liquidare',
+  remaining: 'Impegnato meno fatturato sugli impegni: quanto si può ancora fatturare senza nuovi impegni',
+  liquidated:
+    'Importo liquidato dalla ragioneria sul capitolo. Con l’import della contabilità arriva da Tinn e non comprende le fatture ancora da liquidare; senza import si inserisce a mano',
+  free: 'Assestato meno impegnato: quanto si può ancora impegnare',
+} as const;
+
 @Component({
   selector: 'app-budget-chapter-years-tab',
   standalone: true,
@@ -17,19 +31,20 @@ import {ChapterYear} from '../chapter-budget.model';
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="yt">
-      @if (canEdit) {
+      @if (canEdit && !accountingActive) {
         <button mat-stroked-button type="button" (click)="edit()"><mat-icon>add</mat-icon> Nuovo esercizio</button>
       }
       <table class="yt-table">
         <thead>
           <tr>
             <th>Esercizio</th>
-            <th class="n">Stanz. iniziale</th>
-            <th class="n">Assestato</th>
-            <th class="n">Impegnato</th>
-            <th class="n">Fatturato</th>
-            <th class="n">Spesa ragioneria</th>
-            <th class="n">Disponibile</th>
+            <th class="n"><span class="tip" [matTooltip]="hints.initial">Stanz. iniziale</span></th>
+            <th class="n"><span class="tip" [matTooltip]="hints.adjusted">Assestato</span></th>
+            <th class="n"><span class="tip" [matTooltip]="hints.committed">Impegnato</span></th>
+            <th class="n"><span class="tip" [matTooltip]="hints.invoiced">Fatturato sugli impegni</span></th>
+            <th class="n"><span class="tip" [matTooltip]="hints.remaining">Rimanenza impegni</span></th>
+            <th class="n"><span class="tip" [matTooltip]="hints.liquidated">Liquidato dalla ragioneria</span></th>
+            <th class="n"><span class="tip" [matTooltip]="hints.free">Da impegnare</span></th>
             <th>Note</th>
             <th></th>
           </tr>
@@ -37,7 +52,12 @@ import {ChapterYear} from '../chapter-budget.model';
         <tbody>
           @for (y of years; track y.year) {
             <tr [class.over]="y.over_budget">
-              <td>{{ y.year }}</td>
+              <td>
+                {{ y.year }}
+                @if (y.spending_source === 'ACCOUNTING') {
+                  <mat-icon class="acc" matTooltip="Dati della ragioneria dalla contabilità">account_balance</mat-icon>
+                }
+              </td>
               <td class="n">{{ eur(y.initial_budget) }}</td>
               <td class="n">{{ eur(y.adjusted_budget) }}</td>
               <td class="n">
@@ -52,6 +72,7 @@ import {ChapterYear} from '../chapter-budget.model';
                   <div class="sub">{{ y.invoices }} {{ y.invoices === 1 ? 'fattura' : 'fatture' }}</div>
                 }
               </td>
+              <td class="n">{{ y.remaining === null ? '' : eur(y.remaining) }}</td>
               <td class="n">{{ eur(y.recorded_spending) }}</td>
               <td class="n">
                 {{ eur(y.available) }}
@@ -63,8 +84,8 @@ import {ChapterYear} from '../chapter-budget.model';
               <td class="actions">
                 @if (canEdit) {
                   <button mat-icon-button type="button" (click)="edit(y)" matTooltip="Modifica"><mat-icon>edit</mat-icon></button>
-                  @if (y.spending_id) {
-                    <button mat-icon-button type="button" (click)="remove(y)" matTooltip="Elimina dati della ragioneria">
+                  @if (y.spending_id && !(accountingActive && y.spending_source === 'ACCOUNTING')) {
+                    <button mat-icon-button type="button" (click)="remove(y)" matTooltip="Elimina stanziamenti e liquidato">
                       <mat-icon>delete</mat-icon>
                     </button>
                   }
@@ -84,15 +105,20 @@ import {ChapterYear} from '../chapter-budget.model';
     .yt-table tr.over td { background: var(--tone-danger-bg); }
     .sub { font-size: 0.75rem; color: var(--sheet-muted); }
     .actions { white-space: nowrap; text-align: right; }
+    .acc { font-size: 16px; width: 16px; height: 16px; vertical-align: middle; color: var(--sheet-muted); }
   `],
 })
 export class BudgetChapterYearsTabComponent {
   private dialog = inject(MatDialog);
   private spending = inject(BudgetChapterSpendingService);
 
+  readonly hints = YEAR_COLUMN_HINTS;
   @Input({required: true}) chapterId!: number;
   @Input() years: ChapterYear[] = [];
   @Input() canEdit = false;
+  // Import della contabilità acceso: nessun esercizio nuovo; quelli importati
+  // hanno importi in sola lettura e non si eliminano.
+  @Input() accountingActive = false;
   @Output() changed = new EventEmitter<void>();
 
   readonly eur = formatEuro;
@@ -112,7 +138,10 @@ export class BudgetChapterYearsTabComponent {
       : undefined;
     this.dialog.open<SpendingEditDialogComponent, SpendingEditDialogData, boolean>(SpendingEditDialogComponent, {
       width: '520px',
-      data: {chapterId: this.chapterId, item, year: y?.year},
+      data: {
+        chapterId: this.chapterId, item, year: y?.year,
+        locked: this.accountingActive && y?.spending_source === 'ACCOUNTING',
+      },
     }).afterClosed().subscribe(saved => {
       if (saved) this.changed.emit();
     });
@@ -123,7 +152,7 @@ export class BudgetChapterYearsTabComponent {
       width: '380px',
       data: {
         title: 'Elimina dati dell’esercizio',
-        message: `Eliminare stanziamenti e spesa ragioneria del ${y.year}? Impegni e fatture restano.`,
+        message: `Eliminare stanziamenti e liquidato del ${y.year}? Impegni e fatture restano.`,
         confirmLabel: 'Elimina',
         danger: true,
       },

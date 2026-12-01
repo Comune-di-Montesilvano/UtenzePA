@@ -1,10 +1,15 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
+import { ForecastService } from '@apis/forecast/forecast.service';
+import { ChapterDerivationService } from '@apis/spending-destinations/chapter-derivation.service';
 import { randomBytes } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as tar from 'tar';
-import { createConnection, RowDataPacket } from 'mysql2/promise';
+import { createConnection } from 'mysql2/promise';
+import { DataSource } from 'typeorm';
 import { maintenance } from '@common/maintenance/maintenance';
+import { RetentionPolicy, retentionPolicyFromEnv, selectBackupsToKeep } from './backup-retention';
+import { createTableSql, dropTables, listTables, replayDump, tableRows } from './backup.sql';
 
 // Due formati: ".sql" (solo dump, sempre) e ".tar.gz" (dump.sql + foto,
 // solo backup manuali — vedi createBackup). Entrambi coesistono nella
@@ -36,6 +41,35 @@ function escapeValue(v: unknown): string {
     .replace(/\n/g, '\\n')
     .replace(/\r/g, '\\r')
     .replace(/\0/g, '\\0')}'`;
+}
+
+// Caratteri per blocco inviato a MySQL durante il ripristino: in UTF-8 al
+// massimo 16 MB, sotto il max_allowed_packet di default del server (64 MB).
+const RESTORE_BATCH_CHARS = 4 * 1024 * 1024;
+
+/**
+ * Divide un dump in blocchi di istruzioni intere. Il dump inviato in una sola
+ * query è un solo pacchetto: oltre max_allowed_packet il server lo rifiuta
+ * («Got a packet bigger than 'max_allowed_packet' bytes»). Il taglio cade solo
+ * dopo una riga che finisce con ";": gli a capo nei valori sono scritti come
+ * "\n" (vedi escapeValue), quindi una riga così chiude sempre un'istruzione.
+ */
+export function* sqlBatches(sql: string, maxChars = RESTORE_BATCH_CHARS): Generator<string> {
+  let start = 0;
+  let pos = 0;
+  while (pos < sql.length) {
+    const newline = sql.indexOf('\n', pos);
+    const lineEnd = newline === -1 ? sql.length : newline;
+    const lastChar = sql.charAt(sql.charAt(lineEnd - 1) === '\r' ? lineEnd - 2 : lineEnd - 1);
+    pos = newline === -1 ? sql.length : newline + 1;
+    if (pos - start >= maxChars && lastChar === ';') {
+      yield sql.slice(start, pos);
+      start = pos;
+    }
+  }
+  // Una coda di soli spazi darebbe «Query was empty».
+  const rest = sql.slice(start);
+  if (rest.trim().length > 0) yield rest;
 }
 
 export interface BackupInfo {
@@ -71,7 +105,11 @@ export class BackupService {
   // finirebbe tutto nella memoria del browser.
   private readonly downloadTickets = new Map<string, { filename: string; expiresAt: number }>();
 
-  constructor() {
+  constructor(
+    @Optional() private readonly derivation?: ChapterDerivationService,
+    @Optional() private readonly dataSource?: DataSource,
+    @Optional() private readonly forecast?: ForecastService,
+  ) {
     this.backupDir = process.env.BACKUP_DIR ?? path.join(process.cwd(), 'backups');
     fs.mkdirSync(this.backupDir, { recursive: true });
   }
@@ -150,14 +188,11 @@ export class BackupService {
       await write('SET FOREIGN_KEY_CHECKS=0;\n');
       await write('SET SQL_MODE="NO_AUTO_VALUE_ON_ZERO";\n\n');
 
-      const [tables] = await conn.query<RowDataPacket[]>('SHOW TABLES');
-      for (const tableRow of tables) {
-        const table = Object.values(tableRow)[0] as string;
-        const [[createRow]] = await conn.query<RowDataPacket[]>(`SHOW CREATE TABLE \`${table}\``);
+      for (const table of await listTables(conn)) {
         await write(`DROP TABLE IF EXISTS \`${table}\`;\n`);
-        await write(`${createRow['Create Table'] as string};\n\n`);
+        await write(`${await createTableSql(conn, table)};\n\n`);
 
-        const [rows] = await conn.query<RowDataPacket[]>(`SELECT * FROM \`${table}\``);
+        const rows = await tableRows(conn, table);
         if (rows.length > 0) {
           const cols = Object.keys(rows[0]);
           const colList = cols.map((c) => `\`${c}\``).join(', ');
@@ -184,8 +219,8 @@ export class BackupService {
 
   // includePhotos/includeAttachments: solo sui backup manuali (POST /backup)
   // — lo schedulato (handleScheduledBackup) resta sempre solo SQL, per non far
-  // crescere senza controllo lo storage dei backup giornalieri con retention
-  // 30gg quando ci sono molte foto o molti allegati.
+  // crescere senza controllo lo storage dei backup giornalieri conservati
+  // dalla retention quando ci sono molte foto o molti allegati.
   async createBackup(includePhotos = false, includeAttachments = false): Promise<BackupInfo> {
     const archive = includePhotos || includeAttachments;
     const ext = archive ? 'tar.gz' : 'sql';
@@ -210,7 +245,11 @@ export class BackupService {
           }
           const attachmentsDir = this.resolveAttachmentsDir();
           if (includeAttachments && fs.existsSync(attachmentsDir)) {
-            fs.symlinkSync(path.resolve(attachmentsDir), path.join(stagingDir, 'attachments'), 'dir');
+            fs.symlinkSync(
+              path.resolve(attachmentsDir),
+              path.join(stagingDir, 'attachments'),
+              'dir',
+            );
           }
           const tmpArchivePath = `${finalPath}.tmp`;
           // Compressione minima: PDF e foto sono già compressi, il livello
@@ -346,12 +385,23 @@ export class BackupService {
     });
   }
 
+  private extractDumpTables(sqlContent: string): Set<string> {
+    const dropRegex = /^DROP TABLE IF EXISTS `([^`]+)`;$/gm;
+    return new Set([...sqlContent.matchAll(dropRegex)].map((m) => m[1]));
+  }
+
   private async restoreSqlFile(sqlFilePath: string, excludeTables: string[]): Promise<void> {
     const rawSql = fs.readFileSync(sqlFilePath, 'utf8');
+    const dumpTables = this.extractDumpTables(rawSql);
     const sqlContent = this.filterDumpTables(rawSql, excludeTables);
     const conn = await createConnection({ ...this.dbConfig(), multipleStatements: true });
     try {
-      await conn.query(sqlContent);
+      await replayDump(conn, sqlBatches(sqlContent));
+      if (dumpTables.size > 0) {
+        const keep = new Set([...dumpTables, ...excludeTables]);
+        const extra = (await listTables(conn)).filter((t) => !keep.has(t));
+        await dropTables(conn, extra);
+      }
       this.logger.log(`Restore completato da: ${sqlFilePath}`);
     } catch (err) {
       this.logger.error(`Restore fallito: ${(err as Error).message}`);
@@ -359,15 +409,25 @@ export class BackupService {
     } finally {
       await conn.end().catch(() => {});
     }
+    if (dumpTables.size > 0 && this.dataSource?.isInitialized) {
+      const applied = await this.dataSource.runMigrations();
+      if (applied.length > 0) {
+        this.logger.log(
+          `Restore: applicate ${applied.length} migration successive al backup (${applied.map((m) => m.name).join(', ')})`,
+        );
+      }
+    }
   }
 
-  async applyRetention(retentionDays: number): Promise<{ deleted: string[] }> {
-    const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
+  // Vale per tutti i file della cartella, manuali compresi: un backup manuale
+  // conta come backup del suo giorno (vedi backup-retention.ts).
+  async applyRetention(policy: RetentionPolicy): Promise<{ deleted: string[] }> {
     const backups = await this.listBackups();
+    const keep = selectBackupsToKeep(backups, policy);
     const deleted: string[] = [];
 
     for (const backup of backups) {
-      if (backup.createdAt.getTime() < cutoff) {
+      if (!keep.has(backup)) {
         await this.deleteBackup(backup.filename);
         deleted.push(backup.filename);
       }
@@ -375,7 +435,7 @@ export class BackupService {
 
     if (deleted.length > 0) {
       this.logger.log(
-        `Retention: cancellati ${deleted.length} backup oltre ${retentionDays} giorni`,
+        `Retention: cancellati ${deleted.length} backup (giornalieri ${policy.daily}, settimanali ${policy.weekly}, mensili ${policy.monthly}, annuali ${policy.yearly})`,
       );
     }
     return { deleted };
@@ -425,6 +485,9 @@ export class BackupService {
     return (async () => {
       filePath = prepare();
       await this.restoreFromFile(filePath, excludeTables);
+      // Destinazioni, capitoli e fabbisogno riallineati sui dati ripristinati.
+      await this.derivation?.requestAllSafe();
+      this.forecast?.requestRefresh();
     })()
       .then(() => {
         this.jobs.lastRestore = { finishedAt: new Date() };
@@ -471,8 +534,7 @@ export class BackupService {
     }
     try {
       await this.createBackup();
-      const retentionDays = parseInt(process.env.BACKUP_RETENTION_DAYS ?? '30', 10);
-      await this.applyRetention(retentionDays);
+      await this.applyRetention(retentionPolicyFromEnv());
     } catch (err) {
       this.logger.error(`Backup schedulato fallito: ${(err as Error).message}`);
     }

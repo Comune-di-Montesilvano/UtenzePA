@@ -1,21 +1,38 @@
 import { Injectable } from '@nestjs/common';
-import { NOT_REJECTED_SQL } from '@apis/invoices/sdi-status';
 import { DataSource } from 'typeorm';
-import { partyNameSql } from '@apis/third-parties/third-party.name';
-import { inChargeSql } from '@apis/utility/cost-status';
+import { idList } from '@apis/budget-commitments/id-list';
 import {
-  CHAPTER_LINES,
-  COMMITMENTS,
   ChapterYear,
   ChapterYearSummary,
   chaptersYearSummary,
   currentYear,
-  LINE_CHAPTER,
-  LINE_YEAR,
   mergeChapterYears,
-  Query,
 } from './chapter-year';
+import {
+  chapterInvoiced,
+  chapterItems,
+  chapterYearInvoiced,
+  contractSpent,
+} from './chapter-items.sql';
+import * as q from './spending.queries';
 import { BudgetCheckDto } from './dto/budget-check.dto';
+import { invoiceCompetenceYear, lineFiscalYear } from './line-year';
+import { annualityFor } from '@apis/budget-commitments/annuality';
+import { commitmentLabel } from '@apis/budget-commitments/commitment-label';
+import {
+  type ConsumptionRecord,
+  fromDay,
+  todayDay,
+} from '@apis/utility-consumptions/consumption-calculator';
+import { HardTypeEnum } from '@apis/utility-types/enum/hard-type.enum';
+import {
+  type ChapterUtilityStats,
+  chapterUtilityStats,
+  periodWindows,
+  type StatsPeriod,
+} from './chapter-utility-stats';
+
+const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 
 export interface YearSpending {
   year: number;
@@ -35,16 +52,22 @@ export interface ChapterSummary {
 
 export interface ChapterCommitment {
   id: number;
-  contract_id: number;
+  label: string;
+  // Prima annualità e tutte le annualità (pluriennale); importi sommati.
   fiscal_year: number;
-  commitment_number: string | null;
+  fiscal_years: number[];
   amount: number | null;
-  cig_contract: string | null;
+  spent: number;
+  remaining: number | null;
   supplier: string | null;
+  contract_ids: number[];
 }
 
+// Voce del capitolo: quota d'impegno della fattura (id della quota, senza
+// utenza) o riga di una fattura senza quote (id della riga).
 export interface ChapterInvoiceLine {
   id: number;
+  kind: 'share' | 'line';
   invoice_id: number;
   number: string;
   invoice_date: string;
@@ -63,12 +86,6 @@ export interface BudgetWarning {
   adjusted_budget: number;
 }
 
-// Anno di una riga: esercizio dell'impegno, altrimenti anno della fattura.
-const YEAR = 'COALESCE(bcm.fiscal_year, YEAR(i.invoice_date))';
-const LINES = `FROM invoice_lines il
-  JOIN invoices i ON i.id = il.invoice_id_fk AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')}
-  LEFT JOIN budget_commitments bcm ON bcm.id = il.commitment_id_fk`;
-
 const toYears = (rows: Record<string, unknown>[]): YearSpending[] =>
   rows.map((r) => ({ year: Number(r.year), total: Number(r.total), invoices: Number(r.invoices) }));
 
@@ -77,64 +94,46 @@ const toYears = (rows: Record<string, unknown>[]): YearSpending[] =>
 export class SpendingService {
   constructor(private readonly dataSource: DataSource) {}
 
-  private q: Query = (sql, params) => this.dataSource.query(sql, params);
+  private get m() {
+    return this.dataSource.manager;
+  }
 
   // Scheda capitolo: un elemento per esercizio (bilancio, impegni, fatturato).
   async forChapter(chapterId: number): Promise<ChapterYear[]> {
-    const budget = await this.q(
-      `SELECT id, year, initial_budget, adjusted_budget, amount, notes
-       FROM budget_chapter_spending WHERE budget_chapter_id_fk = ? AND deleted = 0`,
-      [chapterId],
-    );
-    const commitments = await this.q(
-      `SELECT bcm.fiscal_year AS year, COUNT(*) AS commitments, SUM(bcm.amount) AS total,
-              SUM(bcm.amount IS NULL) AS without_amount
-       ${COMMITMENTS} WHERE bcm.budget_chapter_id_fk = ? AND bcm.deleted = 0 GROUP BY bcm.fiscal_year`,
-      [chapterId],
-    );
-    const invoiced = await this.q(
-      `SELECT ${LINE_YEAR} AS year, SUM(il.amount) AS total, COUNT(DISTINCT i.id) AS invoices
-       ${CHAPTER_LINES} WHERE ${LINE_CHAPTER} = ? GROUP BY year`,
-      [chapterId],
-    );
+    const budget = await q.chapterBudgets(this.m, chapterId);
+    const commitments = await q.chapterCommitted(this.m, chapterId);
+    const invoiced = await chapterInvoiced(this.m, chapterId);
     return mergeChapterYears(budget, commitments, invoiced, currentYear());
   }
 
   async chapterCommitments(chapterId: number): Promise<ChapterCommitment[]> {
-    const rows = await this.q(
-      `SELECT bcm.id, bcm.contract_id_fk AS contract_id, bcm.fiscal_year, bcm.commitment_number, bcm.amount,
-              c.cig_contract, ${partyNameSql('s')} AS supplier
-       FROM budget_commitments bcm
-       JOIN contracts c ON c.id = bcm.contract_id_fk AND c.deleted = 0
-       LEFT JOIN third_parties s ON s.id = c.supplier_id_fk
-       WHERE bcm.budget_chapter_id_fk = ? AND bcm.deleted = 0
-       ORDER BY bcm.fiscal_year DESC, supplier`,
-      [chapterId],
-    );
-    return rows.map((r) => ({
-      id: Number(r.id),
-      contract_id: Number(r.contract_id),
-      fiscal_year: Number(r.fiscal_year),
-      commitment_number: (r.commitment_number as string) ?? null,
-      amount: r.amount == null ? null : Number(r.amount),
-      cig_contract: (r.cig_contract as string) ?? null,
-      supplier: (r.supplier as string) ?? null,
-    }));
+    const rows = await q.chapterCommitments(this.m, chapterId);
+    return rows.map((r) => {
+      const amount = r.amount == null ? null : Number(r.amount);
+      const spent = Math.round(Number(r.spent ?? 0) * 100) / 100;
+      return {
+        id: Number(r.id),
+        label: commitmentLabel(
+          num(r.commitment_year),
+          num(r.commitment_num),
+          num(r.commitment_sub),
+        ),
+        fiscal_year: Number(r.fiscal_year),
+        fiscal_years: idList(r.fiscal_years),
+        amount,
+        spent,
+        remaining: amount === null ? null : Math.round((amount - spent) * 100) / 100,
+        supplier: (r.supplier as string) ?? null,
+        contract_ids: idList(r.contract_ids),
+      };
+    });
   }
 
   async chapterInvoiceLines(chapterId: number): Promise<ChapterInvoiceLine[]> {
-    const rows = await this.q(
-      `SELECT il.id, i.id AS invoice_id, i.invoice_id AS number, DATE_FORMAT(i.invoice_date, '%Y-%m-%d') AS invoice_date,
-              ${partyNameSql('s')} AS supplier, u.id AS utility_id, u.utility_id AS utility_code,
-              ${LINE_YEAR} AS year, il.amount
-       ${CHAPTER_LINES}
-       LEFT JOIN third_parties s ON s.id = i.supplier_id_fk
-       WHERE ${LINE_CHAPTER} = ?
-       ORDER BY i.invoice_date DESC, i.id DESC, il.id`,
-      [chapterId],
-    );
+    const rows = await chapterItems(this.m, chapterId);
     return rows.map((r) => ({
-      id: Number(r.id),
+      id: Number(r.line_id ?? r.share_id),
+      kind: r.line_id == null ? ('share' as const) : ('line' as const),
       invoice_id: Number(r.invoice_id),
       number: String(r.number),
       invoice_date: String(r.invoice_date),
@@ -146,55 +145,125 @@ export class SpendingService {
     }));
   }
 
-  // Scheda fattura: capitoli che con queste righe superano l'assestato
-  // dell'esercizio. Capitolo ed esercizio di ogni riga con le regole di
-  // CHAPTER_LINES; la fattura stessa (già salvata) non si conta due volte.
-  async budgetCheck(dto: BudgetCheckDto): Promise<BudgetWarning[]> {
-    const ids = (values: (number | null | undefined)[]) => [...new Set(values.filter((v): v is number => !!v))];
-    const commitmentIds = ids(dto.lines.map((l) => l.commitment_id_fk));
-    const utilityIds = ids(dto.lines.filter((l) => !l.commitment_id_fk).map((l) => l.utility_id_fk));
-    const commitments = commitmentIds.length
-      ? await this.q(
-          'SELECT id, budget_chapter_id_fk AS chapter_id, fiscal_year FROM budget_commitments WHERE id IN (?) AND deleted = 0',
-          [commitmentIds],
-        )
+  // Scheda capitolo → Utenze: statistiche delle utenze oggi sul capitolo nel
+  // periodo e di quelle di altri capitoli pagate sul capitolo dalla ragioneria
+  // (quote d'impegno), con gli anni che hanno fatture per il selettore.
+  async chapterUtilityStats(
+    chapterId: number,
+    period: StatsPeriod,
+  ): Promise<ChapterUtilityStats & { years: number[] }> {
+    const today = todayDay();
+    const { current, previous } = periodWindows(period, today);
+    const paidHere = await q.paidHereLines(
+      this.m,
+      chapterId,
+      fromDay(current.start),
+      fromDay(current.end),
+    );
+    const otherIds = [
+      ...new Set(paidHere.filter((l) => l.utility_id != null).map((l) => Number(l.utility_id))),
+    ];
+    const utilities = await q.statsUtilities(this.m, chapterId, otherIds);
+    const ids = utilities.map((u) => Number(u.id));
+    const lines = ids.length
+      ? await q.utilityLines(this.m, chapterId, ids, fromDay(previous.start), fromDay(current.end))
       : [];
-    const utilities = utilityIds.length
-      ? await this.q('SELECT id, budget_chapter_code_fk AS chapter_id FROM utilities WHERE id IN (?)', [utilityIds])
-      : [];
-    const byCommitment = new Map(commitments.map((c) => [Number(c.id), c] as const));
-    const byUtility = new Map(utilities.map((u) => [Number(u.id), u] as const));
-    const invoiceYear = Number(String(dto.invoice_date).slice(0, 4));
+    const consumptions = ids.length ? await q.utilityConsumptions(this.m, ids) : [];
+    const years = ids.length ? await q.utilityLineYears(this.m, ids) : [];
 
-    // Somma delle righe per capitolo + esercizio (righe senza capitolo ignorate).
+    const byUtility = <T extends Record<string, unknown>>(rows: T[]) => {
+      const map = new Map<number, T[]>();
+      rows.forEach((r) =>
+        map.set(Number(r.utility_id), [...(map.get(Number(r.utility_id)) ?? []), r]),
+      );
+      return map;
+    };
+    const linesOf = byUtility(lines);
+    const consumptionsOf = byUtility(consumptions);
+    const toLine = (l: Record<string, unknown>) => ({
+      amount: Number(l.amount),
+      period_start: (l.period_start as string) ?? null,
+      period_end: (l.period_end as string) ?? null,
+      invoice_date: String(l.invoice_date),
+      here: Number(l.here) || 0,
+    });
+    const stats = chapterUtilityStats(
+      utilities.map((u) => ({
+        id: Number(u.id),
+        utility_code: (u.utility_code as string) ?? null,
+        type_name: (u.type_name as string) ?? null,
+        hard_type: (u.hard_type as HardTypeEnum) ?? null,
+        active: u.supply_active === null || Number(u.supply_active) !== 0,
+        on_chapter: Number(u.chapter_id) === chapterId,
+        chapter_label: (u.chapter_label as string) ?? null,
+        lines: (linesOf.get(Number(u.id)) ?? []).map(toLine),
+        consumptions: (consumptionsOf.get(Number(u.id)) ?? []).map((c) => ({
+          ...c,
+          id: Number(c.id),
+          is_estimated: Number(c.is_estimated) === 1,
+        })) as ConsumptionRecord[],
+      })),
+      period,
+      today,
+      paidHere.filter((l) => l.utility_id == null).map(toLine),
+    );
+    const yearList = new Set(years.map((y) => Number(y.year)));
+    yearList.add(currentYear());
+    return { ...stats, years: [...yearList].sort((a, b) => b - a) };
+  }
+
+  // Scheda fattura: capitoli che con questa fattura superano l'assestato
+  // dell'esercizio, con le regole di CHAPTER_ITEMS: con quote, capitolo
+  // dell'impegno e annualità della quota (omessa = la più vicina alla
+  // competenza della fattura); senza, righe per capitolo dell'utenza e
+  // competenza della riga. La fattura stessa (già salvata) non si conta due volte.
+  async budgetCheck(dto: BudgetCheckDto): Promise<BudgetWarning[]> {
+    const ids = (values: (number | null | undefined)[]) => [
+      ...new Set(values.filter((v): v is number => !!v)),
+    ];
     const groups = new Map<string, { chapter: number; year: number; amount: number }>();
-    for (const line of dto.lines) {
-      const c = line.commitment_id_fk ? byCommitment.get(line.commitment_id_fk) : undefined;
-      const chapter = c ? c.chapter_id : line.utility_id_fk ? byUtility.get(line.utility_id_fk)?.chapter_id : null;
-      if (chapter === null || chapter === undefined) continue;
-      const year = c ? Number(c.fiscal_year) : invoiceYear;
+    const add = (chapter: unknown, year: number, amount: unknown) => {
+      if (chapter === null || chapter === undefined) return;
       const key = `${chapter}-${year}`;
       const g = groups.get(key) ?? { chapter: Number(chapter), year, amount: 0 };
-      g.amount += Number(line.amount) || 0;
+      g.amount += Number(amount) || 0;
       groups.set(key, g);
+    };
+
+    const shares = dto.commitment_shares ?? [];
+    if (shares.length) {
+      const commitmentIds = ids(shares.map((s) => s.commitment_id_fk));
+      const commitments = commitmentIds.length
+        ? await q.commitmentChapters(this.m, commitmentIds)
+        : [];
+      const byCommitment = new Map(commitments.map((c) => [Number(c.id), c] as const));
+      const competence = this.invoiceCompetence(dto);
+      for (const share of shares) {
+        const c = byCommitment.get(share.commitment_id_fk);
+        if (!c) continue;
+        const year = share.fiscal_year ?? annualityFor(idList(c.years), competence) ?? competence;
+        add(c.chapter_id, year, share.amount);
+      }
+    } else {
+      const utilityIds = ids(dto.lines.map((l) => l.utility_id_fk));
+      const utilities = utilityIds.length ? await q.utilityChapters(this.m, utilityIds) : [];
+      const byUtility = new Map(utilities.map((u) => [Number(u.id), u] as const));
+      for (const line of dto.lines) {
+        const chapter = line.utility_id_fk ? byUtility.get(line.utility_id_fk)?.chapter_id : null;
+        add(
+          chapter,
+          lineFiscalYear(line.period_start ?? null, line.period_end ?? null, dto.invoice_date),
+          line.amount,
+        );
+      }
     }
 
     const warnings: BudgetWarning[] = [];
     for (const g of groups.values()) {
-      const [b] = await this.q(
-        `SELECT b.chapter_code, b.article, s.adjusted_budget
-         FROM budget_chapters b
-         LEFT JOIN budget_chapter_spending s ON s.budget_chapter_id_fk = b.id AND s.year = ? AND s.deleted = 0
-         WHERE b.id = ? AND b.deleted = 0`,
-        [g.year, g.chapter],
-      );
+      const b = await q.chapterBudget(this.m, g.chapter, g.year);
       if (!b || b.adjusted_budget == null) continue;
-      const [{ total }] = await this.q(
-        `SELECT COALESCE(SUM(il.amount), 0) AS total ${CHAPTER_LINES}
-         WHERE ${LINE_CHAPTER} = ? AND ${LINE_YEAR} = ? AND i.id <> ?`,
-        [g.chapter, g.year, dto.invoice_id ?? 0],
-      );
-      const invoiced = Math.round((Number(total) + g.amount) * 100) / 100;
+      const total = await chapterYearInvoiced(this.m, g.chapter, g.year, dto.invoice_id ?? 0);
+      const invoiced = Math.round((total + g.amount) * 100) / 100;
       const adjusted = Number(b.adjusted_budget);
       if (invoiced > adjusted) {
         warnings.push({
@@ -209,77 +278,41 @@ export class SpendingService {
     return warnings;
   }
 
+  // Competenza della fattura: periodo dal primo inizio all'ultima fine delle
+  // righe (stessa regola del ricalcolo delle quote).
+  private invoiceCompetence(dto: BudgetCheckDto): number {
+    return invoiceCompetenceYear(
+      dto.lines.map((l) => ({
+        period_start: l.period_start ?? null,
+        period_end: l.period_end ?? null,
+      })),
+      dto.invoice_date,
+    );
+  }
+
   // Elenco capitoli: riepilogo di un esercizio per tutti i capitoli.
   chaptersYear(year: number): Promise<ChapterYearSummary[]> {
-    return chaptersYearSummary(this.q, year);
+    return chaptersYearSummary(this.m, year);
   }
 
   async forUtility(utilityId: number): Promise<YearSpending[]> {
-    return toYears(
-      await this.dataSource.query(
-        `SELECT ${YEAR} AS year, SUM(il.amount) AS total, COUNT(DISTINCT i.id) AS invoices
-         ${LINES}
-         WHERE il.utility_id_fk = ?
-         GROUP BY year ORDER BY year DESC`,
-        [utilityId],
-      ),
-    );
+    return toYears(await q.utilityYears(this.m, utilityId));
   }
 
   // Un'utenza collegata a più immobili conta intera su ciascuno:
   // shared_utilities dice alla UI quante sono, per la nota.
   async forAsset(assetId: number): Promise<{ years: YearSpending[]; shared_utilities: number }> {
-    const years = toYears(
-      await this.dataSource.query(
-        `SELECT ${YEAR} AS year, SUM(il.amount) AS total, COUNT(DISTINCT i.id) AS invoices
-         ${LINES}
-         JOIN utility_assets ua ON ua.utility_id = il.utility_id_fk AND ua.asset_id = ?
-         GROUP BY year ORDER BY year DESC`,
-        [assetId],
-      ),
-    );
-    const [{ shared }] = await this.dataSource.query(
-      `SELECT COUNT(*) AS shared FROM utility_assets ua
-       WHERE ua.asset_id = ?
-         AND EXISTS (SELECT 1 FROM utility_assets o WHERE o.utility_id = ua.utility_id AND o.asset_id <> ua.asset_id)`,
-      [assetId],
-    );
-    return { years, shared_utilities: Number(shared) };
+    const years = toYears(await q.assetYears(this.m, assetId));
+    return { years, shared_utilities: await q.sharedUtilities(this.m, assetId) };
   }
 
   // Per capitolo: utenze in carico al Comune (attive e non volturate) del
-  // contratto, impegni per esercizio, speso
-  // dalle fatture del contratto (capitolo dell'impegno, altrimenti
-  // dell'utenza della riga).
+  // contratto, impegni per esercizio, speso dalle fatture del contratto
+  // (voci di CHAPTER_ITEMS: quote, altrimenti righe con il capitolo dell'utenza).
   async chaptersSummary(contractId: number): Promise<ChapterSummary[]> {
-    const byUtility: Record<string, unknown>[] = await this.dataSource.query(
-      `SELECT b.id AS budget_chapter_id, b.chapter_code, b.article, b.description, COUNT(*) AS utilities
-       FROM contract_utilities cu
-       JOIN utilities u ON u.id = cu.utility_id AND u.deleted = 0 AND ${inChargeSql('u')}
-       LEFT JOIN budget_chapters b ON b.id = u.budget_chapter_code_fk
-       WHERE cu.contract_id = ?
-       GROUP BY b.id, b.chapter_code, b.article, b.description
-       ORDER BY b.chapter_code, b.article`,
-      [contractId],
-    );
-    const commitments: Record<string, unknown>[] = await this.dataSource.query(
-      `SELECT bcm.id, bcm.budget_chapter_id_fk AS budget_chapter_id, bcm.fiscal_year, bcm.amount,
-              b.chapter_code, b.article, b.description
-       FROM budget_commitments bcm JOIN budget_chapters b ON b.id = bcm.budget_chapter_id_fk
-       WHERE bcm.contract_id_fk = ? AND bcm.deleted = 0
-       ORDER BY bcm.fiscal_year DESC`,
-      [contractId],
-    );
-    const spent: Record<string, unknown>[] = await this.dataSource.query(
-      `SELECT b.id AS budget_chapter_id, b.chapter_code, b.article, b.description,
-              ${YEAR} AS year, SUM(il.amount) AS total
-       ${LINES}
-       LEFT JOIN utilities u ON u.id = il.utility_id_fk
-       LEFT JOIN budget_chapters b ON b.id = COALESCE(bcm.budget_chapter_id_fk, u.budget_chapter_code_fk)
-       WHERE i.contratto_id_fk = ?
-       GROUP BY b.id, b.chapter_code, b.article, b.description, year ORDER BY year DESC`,
-      [contractId],
-    );
+    const byUtility = await q.contractUtilityChapters(this.m, contractId);
+    const commitments = await q.contractCommitments(this.m, contractId);
+    const spent = await contractSpent(this.m, contractId);
 
     const key = (v: unknown) => (v === null || v === undefined ? 'null' : String(Number(v)));
     const rows = new Map<string, ChapterSummary>();

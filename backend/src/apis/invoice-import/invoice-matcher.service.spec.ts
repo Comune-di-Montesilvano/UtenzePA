@@ -1,17 +1,48 @@
 import { ImportIssueType } from './enum/import-issue-type.enum';
 import { InvoiceMatcher } from './invoice-matcher.service';
+import * as q from './invoice-matcher.queries';
 import type { ExtractedInvoice, ExtractedLine } from './pattern/pattern-rules';
 
 type Handler = (params: unknown[]) => unknown[];
 
-// Risponde in base al marcatore /* m_… */ della query.
+jest.mock('./invoice-matcher.queries');
+const mq = jest.mocked(q);
+
+// Letture del matcher simulate per nome (m_…), con i parametri nell'ordine di sempre;
+// `query` registra le chiamate. Le query vere sono provate in invoice-matcher.int-spec.ts.
 function fakeDb(handlers: Record<string, Handler>) {
-  return {
-    query: jest.fn(async (sql: string, params: unknown[]) => {
-      const marker = /\/\* (m_\w+) \*\//.exec(sql)?.[1] ?? '';
-      return handlers[marker]?.(params) ?? [];
-    }),
-  };
+  const query = jest.fn(
+    async (marker: string, params: unknown[]) => handlers[marker]?.(params) ?? [],
+  );
+  const first = async (marker: string, params: unknown[]) =>
+    ((await query(marker, params)) as never[])[0] ?? null;
+  mq.utilityByCode.mockImplementation((_m, normalized, code, supplierId) =>
+    first('m_utility', [normalized, code, supplierId, normalized]),
+  );
+  mq.utilitiesOfContractRef.mockImplementation(
+    (_m, supplierId, ref) => query('m_contract_ref', [supplierId, ref, ref]) as never,
+  );
+  mq.contractOfUtility.mockImplementation((_m, utilityId, supplierId, day) =>
+    first('m_contract', [utilityId, supplierId, day, day]),
+  );
+  mq.headerContracts.mockImplementation(
+    (_m, supplierId, cig, ref) => query('m_header_contract', [supplierId, cig, ref, ref]) as never,
+  );
+  mq.hasCommitment.mockImplementation(
+    async (_m, contractId, year) =>
+      (await query('m_contract_commitment', [contractId, year])).length > 0,
+  );
+  mq.supplierNames.mockImplementation((_m, supplierId) => first('m_supplier', [supplierId]));
+  mq.invoiceByNumber.mockImplementation((_m, supplierId, number, date) =>
+    first('m_invoice', [supplierId, number, date]),
+  );
+  mq.invoicesOfDay.mockImplementation(
+    (_m, supplierId, date) => query('m_invoice_candidates', [supplierId, date]) as never,
+  );
+  mq.invoicesBySdi.mockImplementation(
+    (_m, supplierId, sdi) => query('m_invoice_by_sdi', [supplierId, sdi]) as never,
+  );
+  return { query };
 }
 
 const line = (over: Partial<ExtractedLine> = {}): ExtractedLine => ({
@@ -58,7 +89,7 @@ const baseHandlers = (): Record<string, Handler> => ({
     utilityId === 813
       ? [{ id: 6, cig_contract: 'ZZ00000000' }]
       : [{ id: 5, cig_contract: 'AB12345678' }],
-  m_commitment: () => [{ id: 70 }],
+  m_contract_commitment: () => [{ id: 70 }],
   m_supplier: () => [{ company_name: 'ENERGIA PROVA SPA', last_name: null, first_name: null }],
   m_invoice: () => [],
 });
@@ -73,7 +104,6 @@ describe('InvoiceMatcher', () => {
       expect.objectContaining({
         utility_id_fk: 812,
         contract_id: 5,
-        commitment_id_fk: 70,
         supply_code: 'IT001E00000001',
       }),
     );
@@ -139,18 +169,20 @@ describe('InvoiceMatcher', () => {
     expect(result.issues.map((i) => i.type)).toEqual([ImportIssueType.MIXED_CONTRACTS]);
   });
 
-  it('impegno mancante con contratto e capitolo noti: segnalazione', async () => {
-    const result = await matcher({ ...baseHandlers(), m_commitment: () => [] }).match(
+  it('contratto senza impegni nell’esercizio: una segnalazione per fattura, non per riga', async () => {
+    const result = await matcher({ ...baseHandlers(), m_contract_commitment: () => [] }).match(
       invoice(),
       46,
     );
-    expect(result.lines[0].commitment_id_fk).toBeNull();
     expect(result.issues).toEqual([
       expect.objectContaining({
         type: ImportIssueType.MISSING_COMMITMENT,
-        detail: expect.stringContaining('2026'),
+        lineIndex: null,
+        detail: expect.stringContaining('esercizio 2026'),
       }),
     ]);
+    expect(result.issues[0].detail).toContain('tab Impegni');
+    expect(result.issues[0].detail).not.toContain('della riga');
   });
 
   it('ragione sociale con forma societaria scritta diversamente: nessuna segnalazione', async () => {
@@ -179,6 +211,32 @@ describe('InvoiceMatcher', () => {
     expect(result.existingInvoiceId).toBe(321);
   });
 
+  it('fattura creata dalla contabilità viene trovata da fornitore + numero + data e arricchita', async () => {
+    const result = await matcher({
+      ...baseHandlers(),
+      m_invoice_candidates: () => [
+        { id: 401, invoice_id: 'EP7-26' },
+        { id: 402, invoice_id: 'EP 8/26' },
+      ],
+    }).match(invoice(), 46);
+    expect(result.existingInvoiceId).toBe(401);
+  });
+
+  it('fattura della contabilità con data diversa: trovata da IdentificativoSdI + numero', async () => {
+    const result = await matcher({
+      ...baseHandlers(),
+      m_invoice_by_sdi: (params) =>
+        params[1] === '99000000001'
+          ? [
+              { id: 501, invoice_id: 'EP 6/26' },
+              { id: 502, invoice_id: 'EP7-26' },
+            ]
+          : [],
+    }).match(invoice(), 46, '99000000001');
+    // Lotto SDI: più fatture con lo stesso identificativo, vale il numero.
+    expect(result.existingInvoiceId).toBe(502);
+  });
+
   it('utenza dal riferimento contratto se mappa una sola utenza', async () => {
     const result = await matcher({
       ...baseHandlers(),
@@ -200,13 +258,12 @@ describe('InvoiceMatcher: righe senza utenza', () => {
     const db = fakeDb({
       ...baseHandlers(),
       m_header_contract: () => [{ id: 10, cig_contract: '7334657E6B' }],
-      m_contract_commitment: () => [{ id: 71 }],
     });
     const result = await new InvoiceMatcher(db as never).match(canone(), 46);
     expect(result.contratto_id_fk).toBe(10);
-    expect(result.lines.map((l) => [l.utility_id_fk, l.contract_id, l.commitment_id_fk])).toEqual([
-      [null, 10, 71],
-      [null, 10, 71],
+    expect(result.lines.map((l) => [l.utility_id_fk, l.contract_id])).toEqual([
+      [null, 10],
+      [null, 10],
     ]);
     expect(result.issues).toEqual([]);
     const headerCalls = db.query.mock.calls.filter(([sql]) => sql.includes('m_header_contract'));
@@ -214,18 +271,36 @@ describe('InvoiceMatcher: righe senza utenza', () => {
     expect(headerCalls[0][1]).toEqual([46, '7334657E6B', null, null]);
   });
 
-  it('nessun impegno o più impegni del contratto: segnalazione, riga senza impegno', async () => {
-    for (const rows of [[], [{ id: 71 }, { id: 72 }]]) {
+  it('righe senza utenza: segnalazione solo se il contratto non ha impegni nell’esercizio', async () => {
+    for (const [rows, issues] of [
+      [[], 1],
+      [[{ id: 71 }], 0],
+    ] as const) {
       const result = await matcher({
         ...baseHandlers(),
         m_header_contract: () => [{ id: 10, cig_contract: '7334657E6B' }],
-        m_contract_commitment: () => rows,
+        m_contract_commitment: () => [...rows],
       }).match(canone(), 46);
-      expect(result.lines[0].commitment_id_fk).toBeNull();
-      expect(result.issues).toEqual([
-        expect.objectContaining({ type: ImportIssueType.MISSING_COMMITMENT }),
-      ]);
+      expect(
+        result.issues.filter((i) => i.type === ImportIssueType.MISSING_COMMITMENT),
+      ).toHaveLength(issues);
     }
+  });
+
+  it('esercizio dell’impegno = competenza della fattura (periodo complessivo delle righe)', async () => {
+    const db = fakeDb(baseHandlers());
+    await new InvoiceMatcher(db as never).match(
+      invoice({
+        lines: [
+          line({ periodStart: '2025-12-15', periodEnd: '2025-12-31' }),
+          line({ periodStart: '2026-01-01', periodEnd: '2026-01-15' }),
+        ],
+      }),
+      46,
+    );
+    const calls = db.query.mock.calls.filter(([sql]) => sql.includes('m_contract_commitment'));
+    expect(calls).toHaveLength(1);
+    expect(calls[0][1]).toEqual([5, 2025]);
   });
 
   it('CIG di più contratti o di nessuno: fattura senza contratto', async () => {
@@ -248,15 +323,13 @@ describe('InvoiceMatcher: righe senza utenza', () => {
 
 describe('InvoiceMatcher: codice cliente del fornitore', () => {
   it('il codice cliente vale solo per le utenze con un contratto dello stesso fornitore', async () => {
-    const query = jest.fn(async () => []);
-    await new InvoiceMatcher({ query } as never).match(
+    // Il vincolo sul contratto del fornitore è provato in invoice-matcher.int-spec.ts.
+    const db = fakeDb({});
+    await new InvoiceMatcher(db as never).match(
       invoice({ lines: [line({ utility: '1234567' })] }),
       46,
     );
-    const call = query.mock.calls.find((c: unknown[]) =>
-      String(c[0]).includes('m_utility'),
-    ) as unknown[];
-    expect(String(call[0])).toMatch(/utility_code = \? AND EXISTS[\s\S]*c\.supplier_id_fk = \?/);
+    const call = db.query.mock.calls.find((c) => c[0] === 'm_utility') as unknown[];
     expect(call[1]).toEqual(['1234567', '1234567', 46, '1234567']);
   });
 });

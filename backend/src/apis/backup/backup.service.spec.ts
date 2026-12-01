@@ -2,10 +2,49 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as mysql2Promise from 'mysql2/promise';
-import { BackupService } from './backup.service';
+import { BackupService, sqlBatches } from './backup.service';
 import { maintenance } from '@common/maintenance/maintenance';
 
 jest.mock('mysql2/promise');
+
+describe('sqlBatches', () => {
+  const create =
+    'DROP TABLE IF EXISTS `x`;\nCREATE TABLE `x` (\n  `id` int NOT NULL,\n  `t` text\n) ENGINE=InnoDB;\n\n';
+  const inserts = Array.from(
+    { length: 50 },
+    (_, i) => `INSERT INTO \`x\` (\`id\`, \`t\`) VALUES (${i}, 'riga; con\\npunto e virgola');\n`,
+  ).join('');
+  const dump = `SET FOREIGN_KEY_CHECKS=0;\n\n${create}${inserts}\nSET FOREIGN_KEY_CHECKS=1;\n`;
+
+  it('un dump piccolo resta un blocco solo, identico', () => {
+    expect([...sqlBatches(dump)]).toEqual([dump]);
+  });
+
+  it('divide in più blocchi senza perdere testo e senza spezzare le istruzioni', () => {
+    const batches = [...sqlBatches(dump, 200)];
+    expect(batches.length).toBeGreaterThan(5);
+    expect(batches.join('')).toBe(dump);
+    for (const batch of batches) {
+      expect(batch.trimEnd().endsWith(';')).toBe(true);
+      expect(batch.trimStart()).toMatch(/^(SET|DROP|CREATE|INSERT) /);
+    }
+  });
+
+  it('non taglia dentro una CREATE TABLE su più righe', () => {
+    const batches = [...sqlBatches(dump, 10)];
+    expect(batches.filter((b) => b.includes('CREATE TABLE'))).toEqual([
+      'CREATE TABLE `x` (\n  `id` int NOT NULL,\n  `t` text\n) ENGINE=InnoDB;\n',
+    ]);
+  });
+
+  it('accetta i fine riga CRLF e scarta una coda di soli spazi', () => {
+    const crlf = 'INSERT INTO x VALUES (1);\r\nINSERT INTO x VALUES (2);\r\n\r\n';
+    expect([...sqlBatches(crlf, 5)]).toEqual([
+      'INSERT INTO x VALUES (1);\r\n',
+      'INSERT INTO x VALUES (2);\r\n',
+    ]);
+  });
+});
 
 describe('BackupService', () => {
   let service: BackupService;
@@ -40,13 +79,22 @@ describe('BackupService', () => {
   it('createBackup si connette al DB con la config corretta e produce un file .sql', async () => {
     mockConn.query
       .mockResolvedValueOnce([[{ Tables_in_mydatabase: 'users' }], []])
-      .mockResolvedValueOnce([[{ Table: 'users', 'Create Table': 'CREATE TABLE `users` (`id` INT)' }], []])
+      .mockResolvedValueOnce([
+        [{ Table: 'users', 'Create Table': 'CREATE TABLE `users` (`id` INT)' }],
+        [],
+      ])
       .mockResolvedValueOnce([[], []]);
 
     const result = await service.createBackup();
 
     expect(mysql2Promise.createConnection).toHaveBeenCalledWith(
-      expect.objectContaining({ host: 'localhost', port: 3306, user: 'root', password: 'secret', database: 'mydatabase' }),
+      expect.objectContaining({
+        host: 'localhost',
+        port: 3306,
+        user: 'root',
+        password: 'secret',
+        database: 'mydatabase',
+      }),
     );
     expect(result.filename).toMatch(/^utenzepa_\d{8}_\d{6}_[A-Za-z0-9._-]+\.sql$/);
     expect(fs.existsSync(path.join(backupDir, result.filename))).toBe(true);
@@ -57,10 +105,18 @@ describe('BackupService', () => {
     mockConn.query
       .mockResolvedValueOnce([[{ Tables_in_mydatabase: 'invoice_patterns' }], []])
       .mockResolvedValueOnce([
-        [{ Table: 'invoice_patterns', 'Create Table': 'CREATE TABLE `invoice_patterns` (`id` INT, `rules` JSON)' }],
+        [
+          {
+            Table: 'invoice_patterns',
+            'Create Table': 'CREATE TABLE `invoice_patterns` (`id` INT, `rules` JSON)',
+          },
+        ],
         [],
       ])
-      .mockResolvedValueOnce([[{ id: 1, rules: { line: { meter: { kind: 'textAfter', word: "l'ultima" } } } }], []]);
+      .mockResolvedValueOnce([
+        [{ id: 1, rules: { line: { meter: { kind: 'textAfter', word: "l'ultima" } } } }],
+        [],
+      ]);
 
     const result = await service.createBackup();
 
@@ -73,8 +129,7 @@ describe('BackupService', () => {
 
   it('createBackup include APP_VERSION nel nome file quando presente', async () => {
     process.env.APP_VERSION = 'v1.2.3';
-    mockConn.query
-      .mockResolvedValueOnce([[], []]);
+    mockConn.query.mockResolvedValueOnce([[], []]);
 
     const result = await service.createBackup();
 
@@ -83,7 +138,9 @@ describe('BackupService', () => {
   });
 
   it('createBackup non lascia file parziali se la connessione fallisce', async () => {
-    (mysql2Promise.createConnection as jest.Mock).mockRejectedValue(new Error('connection refused'));
+    (mysql2Promise.createConnection as jest.Mock).mockRejectedValue(
+      new Error('connection refused'),
+    );
 
     await expect(service.createBackup()).rejects.toThrow('connection refused');
     expect(fs.readdirSync(backupDir)).toEqual([]);
@@ -130,6 +187,31 @@ describe('BackupService', () => {
     expect(mockConn.end).toHaveBeenCalled();
   });
 
+  it('restoreFromFile esegue il dump senza autocommit e fa COMMIT alla fine', async () => {
+    const sqlFile = path.join(backupDir, 'restore-input.sql');
+    fs.writeFileSync(sqlFile, 'INSERT INTO x VALUES (1);');
+    mockConn.query.mockResolvedValue([[], []]);
+
+    await service.restoreFromFile(sqlFile);
+
+    expect(mockConn.query.mock.calls.map((c) => c[0])).toEqual([
+      'SET autocommit=0',
+      'INSERT INTO x VALUES (1);',
+      'COMMIT',
+    ]);
+  });
+
+  it('restoreFromFile senza COMMIT se il dump fallisce', async () => {
+    const sqlFile = path.join(backupDir, 'restore-input.sql');
+    fs.writeFileSync(sqlFile, 'INVALID SQL;');
+    mockConn.query
+      .mockResolvedValueOnce([[], []])
+      .mockRejectedValueOnce(new Error('ERROR 1064: syntax error'));
+
+    await expect(service.restoreFromFile(sqlFile)).rejects.toThrow('ERROR 1064');
+    expect(mockConn.query).not.toHaveBeenCalledWith('COMMIT');
+  });
+
   it('restoreFromFile rimuove i blocchi delle tabelle escluse (excludeTables)', async () => {
     const sqlFile = path.join(backupDir, 'restore-input.sql');
     fs.writeFileSync(
@@ -142,12 +224,12 @@ describe('BackupService', () => {
         'DROP TABLE IF EXISTS `system_users`;',
         'CREATE TABLE `system_users` (`id` INT);',
         '',
-        "INSERT INTO `system_users` (`id`) VALUES (1);",
+        'INSERT INTO `system_users` (`id`) VALUES (1);',
         '',
         'DROP TABLE IF EXISTS `assets`;',
         'CREATE TABLE `assets` (`id` INT, `created_by_user_id` INT REFERENCES `system_users` (`id`));',
         '',
-        "INSERT INTO `assets` (`id`) VALUES (1);",
+        'INSERT INTO `assets` (`id`) VALUES (1);',
         '',
         'SET FOREIGN_KEY_CHECKS=1;',
       ].join('\n'),
@@ -156,14 +238,14 @@ describe('BackupService', () => {
 
     await service.restoreFromFile(sqlFile, ['system_users']);
 
-    const executedSql = mockConn.query.mock.calls[0][0] as string;
+    const executedSql = mockConn.query.mock.calls[1][0] as string;
     expect(executedSql).not.toContain('DROP TABLE IF EXISTS `system_users`;');
     expect(executedSql).not.toContain('INSERT INTO `system_users`');
     // La FK verso system_users nella CREATE TABLE di `assets` deve restare —
     // e' solo una colonna, non il blocco della tabella esclusa.
     expect(executedSql).toContain('REFERENCES `system_users`');
     expect(executedSql).toContain('DROP TABLE IF EXISTS `assets`;');
-    expect(executedSql).toContain("INSERT INTO `assets`");
+    expect(executedSql).toContain('INSERT INTO `assets`');
     expect(executedSql.trimEnd()).toMatch(/SET FOREIGN_KEY_CHECKS=1;$/);
   });
 
@@ -195,7 +277,10 @@ describe('BackupService', () => {
 
     mockConn.query
       .mockResolvedValueOnce([[{ Tables_in_mydatabase: 'users' }], []])
-      .mockResolvedValueOnce([[{ Table: 'users', 'Create Table': 'CREATE TABLE `users` (`id` INT)' }], []])
+      .mockResolvedValueOnce([
+        [{ Table: 'users', 'Create Table': 'CREATE TABLE `users` (`id` INT)' }],
+        [],
+      ])
       .mockResolvedValueOnce([[], []]);
 
     const result = await service.createBackup(true);
@@ -216,11 +301,17 @@ describe('BackupService', () => {
     process.env.PHOTOS_DIR = targetPhotosDir;
 
     fs.mkdirSync(path.join(sourcePhotosDir, 'photos', 'asset', '2'), { recursive: true });
-    fs.writeFileSync(path.join(sourcePhotosDir, 'photos', 'asset', '2', 'bar.jpg'), 'restored-bytes');
+    fs.writeFileSync(
+      path.join(sourcePhotosDir, 'photos', 'asset', '2', 'bar.jpg'),
+      'restored-bytes',
+    );
     fs.writeFileSync(path.join(sourcePhotosDir, 'dump.sql'), 'INSERT INTO x VALUES (1);');
 
     const archivePath = path.join(backupDir, 'utenzepa_20260101_000000.tar.gz');
-    await tar.create({ gzip: true, file: archivePath, cwd: sourcePhotosDir }, ['dump.sql', 'photos']);
+    await tar.create({ gzip: true, file: archivePath, cwd: sourcePhotosDir }, [
+      'dump.sql',
+      'photos',
+    ]);
     mockConn.query.mockResolvedValue([[], []]);
 
     await service.restoreFromFile(archivePath);
@@ -247,7 +338,10 @@ describe('BackupService', () => {
 
     mockConn.query
       .mockResolvedValueOnce([[{ Tables_in_mydatabase: 'users' }], []])
-      .mockResolvedValueOnce([[{ Table: 'users', 'Create Table': 'CREATE TABLE `users` (`id` INT)' }], []])
+      .mockResolvedValueOnce([
+        [{ Table: 'users', 'Create Table': 'CREATE TABLE `users` (`id` INT)' }],
+        [],
+      ])
       .mockResolvedValueOnce([[], []]);
 
     const result = await service.createBackup(false, true);
@@ -292,7 +386,7 @@ describe('BackupService', () => {
     fs.rmSync(target, { recursive: true, force: true });
   });
 
-  it('applyRetention cancella solo i backup più vecchi della retention', async () => {
+  it('applyRetention cancella i backup che nessuno scaglione tiene', async () => {
     const pad = (n: number) => n.toString().padStart(2, '0');
     const buildName = (date: Date) => {
       const y = date.getFullYear();
@@ -311,7 +405,7 @@ describe('BackupService', () => {
     fs.writeFileSync(oldFile, 'old');
     fs.writeFileSync(recentFile, 'recent');
 
-    const result = await service.applyRetention(30);
+    const result = await service.applyRetention({ daily: 1, weekly: 0, monthly: 0, yearly: 0 });
 
     expect(result.deleted).toEqual([oldName]);
     expect(fs.existsSync(oldFile)).toBe(false);
@@ -379,7 +473,68 @@ describe('BackupService', () => {
       expect(fs.existsSync(sqlFile)).toBe(false);
     });
 
-    it("startRestore: un errore toglie la manutenzione e resta nello stato", async () => {
+    it('startRestore riuscito: capitoli delle utenze e fabbisogno ricalcolati sui dati ripristinati', async () => {
+      const sqlFile = path.join(backupDir, 'u3.sql');
+      fs.writeFileSync(sqlFile, 'INSERT INTO x VALUES (1);');
+      mockConn.query.mockResolvedValue([[], []]);
+      const derivation = { requestAllSafe: jest.fn(async () => undefined) };
+      const forecast = { requestRefresh: jest.fn() };
+      const withHooks = new BackupService(derivation as never, undefined, forecast as never);
+      await withHooks.startRestore(() => sqlFile, []);
+      expect(derivation.requestAllSafe).toHaveBeenCalledTimes(1);
+      expect(forecast.requestRefresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('restoreFromFile su un backup precedente elimina le tabelle nuove assenti dal dump e rilancia le migration', async () => {
+      const sqlFile = path.join(backupDir, 'older-version.sql');
+      fs.writeFileSync(
+        sqlFile,
+        [
+          'SET FOREIGN_KEY_CHECKS=0;',
+          'DROP TABLE IF EXISTS `migrations`;',
+          'CREATE TABLE `migrations` (`id` INT);',
+          'DROP TABLE IF EXISTS `system_users`;',
+          'CREATE TABLE `system_users` (`id` INT);',
+          'DROP TABLE IF EXISTS `assets`;',
+          'CREATE TABLE `assets` (`id` INT);',
+          'SET FOREIGN_KEY_CHECKS=1;',
+        ].join('\n'),
+      );
+      mockConn.query.mockImplementation(async (sql: string) => {
+        if (sql === 'SHOW TABLES') {
+          return [
+            [
+              { Tables_in_mydatabase: 'migrations' },
+              { Tables_in_mydatabase: 'system_users' },
+              { Tables_in_mydatabase: 'app_settings' },
+              { Tables_in_mydatabase: 'assets' },
+              { Tables_in_mydatabase: 'forecast_settings' },
+              { Tables_in_mydatabase: 'chapter_forecasts' },
+            ],
+            [],
+          ];
+        }
+        return [[], []];
+      });
+      const dataSource = {
+        isInitialized: true,
+        runMigrations: jest.fn(async () => [{ name: 'ChapterForecast1797100000000' }]),
+      };
+      const withDs = new BackupService(undefined, dataSource as never);
+
+      await withDs.restoreFromFile(sqlFile, ['system_users', 'app_settings']);
+
+      const queries = mockConn.query.mock.calls.map((c) => c[0] as string);
+      expect(queries).toContain('DROP TABLE IF EXISTS `forecast_settings`');
+      expect(queries).toContain('DROP TABLE IF EXISTS `chapter_forecasts`');
+      // Né le tabelle del dump né quelle in excludeTables devono essere toccate dalla pulizia extra.
+      expect(queries).not.toContain('DROP TABLE IF EXISTS `system_users`');
+      expect(queries).not.toContain('DROP TABLE IF EXISTS `app_settings`');
+      expect(queries).not.toContain('DROP TABLE IF EXISTS `assets`');
+      expect(dataSource.runMigrations).toHaveBeenCalledTimes(1);
+    });
+
+    it('startRestore: un errore toglie la manutenzione e resta nello stato', async () => {
       const sqlFile = path.join(backupDir, 'u2.sql');
       fs.writeFileSync(sqlFile, 'INVALID;');
       mockConn.query.mockRejectedValue(new Error('ERROR 1064'));

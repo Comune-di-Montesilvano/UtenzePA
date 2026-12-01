@@ -11,6 +11,7 @@ import { SearchContractDto } from '@apis/contracts/dto/search-contract.dto';
 import { BaseService, toFindOptionsRelations } from '@apis/shared/base.service';
 import { AuditAction } from '@apis/audit-log/entity/audit-log.entity';
 import { replacedContractPatch } from './replace-contract';
+import { draftError, NOT_DRAFT_SQL } from './contract-draft';
 import { todayIso } from '@apis/utilizer-grant/real-estate-contract.calc';
 
 // Assente = ordinario.
@@ -20,7 +21,13 @@ const isCigRequired = (kind: ContractKind | null | undefined): boolean =>
 @Injectable()
 export class ContractsService extends BaseService<Contract, CreateContractDto, UpdateContractDto> {
   protected readonly entityName = 'contract';
-  protected readonly relations = ['supplier', 'consipAgreement', 'utilities', 'created_by', 'updated_by'];
+  protected readonly relations = [
+    'supplier',
+    'consipAgreement',
+    'utilities',
+    'created_by',
+    'updated_by',
+  ];
 
   constructor(
     @InjectRepository(Contract)
@@ -49,23 +56,40 @@ export class ContractsService extends BaseService<Contract, CreateContractDto, U
       }
       if (filters.supply_expiry_date_range) {
         const range = filters.supply_expiry_date_range;
-        if (range[0]) qb.andWhere(`${alias}.supply_expiry_date >= :expiry_start`, { expiry_start: DateHelper.dateOnly(range[0]) });
-        if (range[1]) qb.andWhere(`${alias}.supply_expiry_date <= :expiry_end`, { expiry_end: DateHelper.dateOnly(range[1]) });
+        if (range[0])
+          qb.andWhere(`${alias}.supply_expiry_date >= :expiry_start`, {
+            expiry_start: DateHelper.dateOnly(range[0]),
+          });
+        if (range[1])
+          qb.andWhere(`${alias}.supply_expiry_date <= :expiry_end`, {
+            expiry_end: DateHelper.dateOnly(range[1]),
+          });
       }
       if (filters.supplier_id_fk) {
-        qb.andWhere(`${alias}.supplier_id_fk = :supplier_id_fk`, { supplier_id_fk: filters.supplier_id_fk });
+        qb.andWhere(`${alias}.supplier_id_fk = :supplier_id_fk`, {
+          supplier_id_fk: filters.supplier_id_fk,
+        });
       }
       if (filters.missing_cig) {
-        qb.andWhere(`TRIM(IFNULL(${alias}.cig_contract, '')) = '' AND ${alias}.contract_kind = '${ContractKind.STANDARD}'`);
+        qb.andWhere(
+          `TRIM(IFNULL(${alias}.cig_contract, '')) = '' AND ${alias}.contract_kind = '${ContractKind.STANDARD}' AND ${NOT_DRAFT_SQL(alias)}`,
+        );
       }
       if (filters.closed !== undefined) {
         qb.andWhere(`${alias}.closed = :closed`, { closed: filters.closed });
       }
+      if (filters.draft !== undefined) {
+        qb.andWhere(`${alias}.draft = :draft`, { draft: filters.draft });
+      }
       if (filters.consip_order) {
-        qb.andWhere(`${alias}.consip_order LIKE :consip_order`, { consip_order: `%${filters.consip_order}%` });
+        qb.andWhere(`${alias}.consip_order LIKE :consip_order`, {
+          consip_order: `%${filters.consip_order}%`,
+        });
       }
       if (filters.cig_contract) {
-        qb.andWhere(`${alias}.cig_contract LIKE :cig_contract`, { cig_contract: `%${filters.cig_contract}%` });
+        qb.andWhere(`${alias}.cig_contract LIKE :cig_contract`, {
+          cig_contract: `%${filters.cig_contract}%`,
+        });
       }
     }
 
@@ -75,7 +99,10 @@ export class ContractsService extends BaseService<Contract, CreateContractDto, U
   // CIG univoco tra contratti non cancellati (trim, case-insensitive).
   // Check applicativo, non indice DB (soft delete). La SQL fa solo da
   // prefiltro, l'uguaglianza esatta è in JS.
-  private async assertCigAvailable(cig: string | null | undefined, excludeId: number | null): Promise<void> {
+  private async assertCigAvailable(
+    cig: string | null | undefined,
+    excludeId: number | null,
+  ): Promise<void> {
     const normalized = (cig ?? '').trim().toLowerCase();
     if (!normalized) return;
     const qb = this.repo
@@ -105,14 +132,26 @@ export class ContractsService extends BaseService<Contract, CreateContractDto, U
   }
 
   async create(dto: CreateContractDto, userId?: number): Promise<Contract> {
-    const { utility_ids, replaces_contract_id, ...rest } = dto;
-    this.assertCigPresent(rest.cig_contract, rest.contract_kind, rest.closed);
+    const { utility_ids, replaces_contract_id: replacesId, ...rest } = dto;
+    const draftProblem = draftError(rest);
+    if (draftProblem) throw new BadRequestException(draftProblem);
+    // Una bozza non chiude il contratto che sostituirà: il rinnovo si
+    // completa a mano quando l'ordine è emesso.
+    const replaces_contract_id = rest.draft ? undefined : replacesId;
+    if (!rest.draft) this.assertCigPresent(rest.cig_contract, rest.contract_kind, rest.closed);
     if (isCigRequired(rest.contract_kind)) await this.assertCigAvailable(rest.cig_contract, null);
     // Rinnovo: il contratto sostituito si chiude nella stessa transazione.
     const previous = replaces_contract_id
       ? await this.repo.findOne({ where: { id: replaces_contract_id, deleted: false } as never })
       : null;
-    if (replaces_contract_id && !previous) throw new BadRequestException('Contratto precedente non trovato.');
+    if (replaces_contract_id && !previous)
+      throw new BadRequestException('Contratto precedente non trovato.');
+    // Una bozza non si chiude: non può essere il contratto sostituito da un rinnovo.
+    if (previous?.draft) {
+      throw new BadRequestException(
+        'Il contratto precedente è una bozza: non si rinnova, togli la spunta Bozza e inserisci il CIG.',
+      );
+    }
     const previousSnapshot: Record<string, unknown> | null = previous ? { ...previous } : null;
     let previousPatch: Record<string, unknown> | null = null;
 
@@ -138,7 +177,11 @@ export class ContractsService extends BaseService<Contract, CreateContractDto, U
       }
 
       if (previous) {
-        previousPatch = replacedContractPatch(previous.supply_expiry_date, rest.supply_start_date, todayIso());
+        previousPatch = replacedContractPatch(
+          previous.supply_expiry_date,
+          rest.supply_start_date,
+          todayIso(),
+        );
         Object.assign(previous, previousPatch);
         if (userId !== undefined) previous.updated_by_user_id = userId;
         await manager.save(Contract, previous);
@@ -158,7 +201,12 @@ export class ContractsService extends BaseService<Contract, CreateContractDto, U
           previous as unknown as Record<string, unknown>,
           previousPatch,
         );
-        await this.recordAudit(AuditAction.UPDATE, previous.id, userId ?? saved.updated_by_user_id, changes);
+        await this.recordAudit(
+          AuditAction.UPDATE,
+          previous.id,
+          userId ?? saved.updated_by_user_id,
+          changes,
+        );
       } catch (error) {
         console.error(`[ContractsService] Errore audit del contratto sostituito`, error);
       }
@@ -171,11 +219,24 @@ export class ContractsService extends BaseService<Contract, CreateContractDto, U
 
     const before = await this.repo.findOne({ where: { id } as never });
     if (!before) throw new BadRequestException('elemento non trovato');
-    this.assertCigPresent(
-      rest.cig_contract !== undefined ? rest.cig_contract : before.cig_contract,
-      rest.contract_kind !== undefined ? rest.contract_kind : before.contract_kind,
-      rest.closed !== undefined ? rest.closed : before.closed,
-    );
+    // Regole valutate sullo stato risultante: dto sopra il salvato.
+    const next = {
+      draft: rest.draft !== undefined ? rest.draft : before.draft,
+      closed: rest.closed !== undefined ? rest.closed : before.closed,
+      supply_start_date:
+        rest.supply_start_date !== undefined ? rest.supply_start_date : before.supply_start_date,
+      supply_expiry_date:
+        rest.supply_expiry_date !== undefined ? rest.supply_expiry_date : before.supply_expiry_date,
+    };
+    const draftProblem = draftError(next, before);
+    if (draftProblem) throw new BadRequestException(draftProblem);
+    if (!next.draft) {
+      this.assertCigPresent(
+        rest.cig_contract !== undefined ? rest.cig_contract : before.cig_contract,
+        rest.contract_kind !== undefined ? rest.contract_kind : before.contract_kind,
+        next.closed,
+      );
+    }
     if (rest.cig_contract !== undefined) await this.assertCigAvailable(rest.cig_contract, id);
     const beforeSnapshot: Record<string, unknown> = { ...before };
 

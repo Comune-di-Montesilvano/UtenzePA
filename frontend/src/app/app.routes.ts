@@ -7,11 +7,13 @@ import {UtilityTypesComponent} from "./pages/utility-types/utility-types.compone
 import {AssetNatureComponent} from './pages/asset-nature/asset-nature.component';
 import {AssetFunctionComponent} from './pages/asset-function/asset-function.component';
 import {BudgetChaptersComponent} from "./pages/budget-chapters/budget-chapters.component";
+import {CommitmentsComponent} from "./pages/commitments/commitments.component";
 import {AssetsComponent} from "./pages/assets/assets.component";
 import {UtilizerGrantComponent} from "./pages/utilizer-grant/utilizer-grant.component";
 import {PlantsComponent} from './pages/plants/plants.component';
 import {ComplexesComponent} from './pages/complexes/complexes.component';
 import {ActTypesComponent} from './pages/act-types/act-types.component';
+import {SpendingDestinationsComponent} from './pages/spending-destinations/spending-destinations.component';
 import {ActsComponent} from './pages/acts/acts.component';
 import {UtilitiesComponent} from "./pages/utilities/utilities.component";
 import {InvoicesComponent} from "./pages/invoices/invoices.component";
@@ -30,6 +32,7 @@ import {GuidaComponent} from "./pages/guida/guida.component";
 import {ManutenzioneComponent} from "./pages/manutenzione/manutenzione.component";
 import {InvoiceImportPageComponent} from "./pages/invoice-import/invoice-import-page.component";
 import {PatternEditorComponent} from "./pages/invoice-import/pattern-editor.component";
+import {AccountingImportPageComponent} from "./pages/accounting-import/accounting-import-page.component";
 
 export const routes: Routes = [
   {
@@ -43,13 +46,18 @@ export const routes: Routes = [
       {path: 'backup-import', component: BackupImportComponent},
       {path: 'invoice-import', component: InvoiceImportPageComponent},
       {path: 'invoice-import/editor/:messageId', component: PatternEditorComponent},
+      {path: 'accounting-import', component: AccountingImportPageComponent},
       {path: 'branding', component: BrandingSettingsComponent},
       {path: 'utility-types', component: UtilityTypesComponent},
       {path: 'act-types', component: ActTypesComponent},
+      {path: 'spending-destinations', component: SpendingDestinationsComponent},
       {path: 'third-parties', component: ThirdPartiesComponent},
       {path: 'asset-nature', component: AssetNatureComponent},
       {path: 'asset-function', component: AssetFunctionComponent},
       {path: 'budget-chapter', component: BudgetChaptersComponent},
+      {path: 'commitments', component: CommitmentsComponent},
+      // Caricata a parte: il bundle iniziale è vicino al limite.
+      {path: 'forecast', loadComponent: () => import('./pages/forecast/forecast-page.component').then(m => m.ForecastPageComponent)},
       {path: 'building', component: AssetsComponent},
       {path: 'complexes', component: ComplexesComponent},
       {path: 'acts', component: ActsComponent},

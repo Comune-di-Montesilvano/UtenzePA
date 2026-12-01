@@ -5,6 +5,24 @@ import {environment} from '../../../environments/environment';
 import {AuthService} from '../../services/auth.service';
 
 // Anomalie dei dati (GET /anomalies): dashboard e segnalazioni degli elenchi.
+// Perché il capitolo dell'utenza non si ricava dalla destinazione di spesa.
+export type DerivationReason = 'no_destination' | 'ambiguous' | 'no_chapter';
+
+export const DERIVATION_REASON_LABEL: Record<DerivationReason, string> = {
+  no_destination: 'nessun immobile o impianto con destinazione',
+  ambiguous: 'immobili o impianti con destinazioni diverse',
+  no_chapter: 'nessun capitolo per destinazione e natura',
+};
+
+export interface CommitmentAnomaly {
+  id: number;
+  label: string;
+  chapter: string;
+  fiscal_year: number;
+  amount: number | null;
+  remaining: number | null;
+}
+
 export interface AnomalyList<T> {
   count: number;
   items: T[];
@@ -40,6 +58,8 @@ export interface Anomalies {
   active_utilities_without_cig_contract: AnomalyList<UtilityAnomaly>;
   utilities_with_overlapping_contracts: AnomalyList<UtilityAnomaly>;
   duplicate_cigs: AnomalyList<{cig: string; contracts: number[]}>;
+  // Ordini in bozza con inizio previsto già passato.
+  contracts_draft_overdue: AnomalyList<{id: number; cig_contract: string | null; supply_start_date: string}>;
   real_estate_contracts_without_assets: AnomalyList<{id: number; counterparty: string | null; subject: string | null}>;
   plants_without_position: AnomalyList<{id: number; code: string; name: string; type: string}>;
   active_utilities_without_position: AnomalyList<UtilityAnomaly>;
@@ -75,6 +95,31 @@ export interface Anomalies {
   invoice_patterns_unknown: AnomalyList<{supplier_id: number; supplier: string; structure_key: string; count: number; structures: number; message_id: number}>;
   invoice_import_issues: AnomalyList<{id: number; message_id: number; invoice_id: number | null; number: string | null; type: string; detail: string; utility_id: number | null}>;
   utilities_with_meter_mismatch: AnomalyList<{id: number; utility_id: string; detail: string}>;
+  commitments_overspent: AnomalyList<CommitmentAnomaly>;
+  commitments_without_contract: AnomalyList<CommitmentAnomaly>;
+  commitments_without_amount: AnomalyList<CommitmentAnomaly>;
+  // Fatture divise a mano con quote che non sommano al totale.
+  invoices_shares_mismatch: AnomalyList<{id: number; number: string; total: number; shares: number}>;
+  // Import della contabilità: liquidazioni senza fattura, impegni importati senza contratto.
+  accounting_liquidations_unmatched: AnomalyList<{id: string; number: string; date: string | null; amount: number; supplier_vat: string | null; commitment: string}>;
+  accounting_commitments_without_contract: AnomalyList<{id: number; label: string}>;
+  // Utenze con righe degli ultimi 365 giorni pagate su capitoli diversi dal loro.
+  utilities_paid_on_other_chapters: AnomalyList<{id: number; utility_id: string; chapters: string; amount: number}>;
+  // Utenze in carico il cui capitolo non si ricava dalla destinazione di spesa.
+  utilities_destination_missing: AnomalyList<{id: number; utility_id: string; reason: DerivationReason}>;
+  // Scaricamento automatico installato ma nessun caricamento riuscito da più di 2 giorni.
+  accounting_import_stale: AnomalyList<{id: number; label: string}>;
+  // Capitoli con impegni che non basteranno nell'esercizio in corso (fabbisogno per tipo, dalla cache):
+  // come coprire = impegnare il proprio «da impegnare», spostare da capitoli dello stesso tipo, variazione.
+  chapters_commitments_short: AnomalyList<ChapterAnomaly & {
+    missing: number;
+    action: 'commit' | 'move' | 'variation';
+    commitment_ids: number[];
+  }>;
+  // Capitoli dove l'ammanco previsto supera il «da impegnare»: serve la variazione di bilancio.
+  chapters_variation_needed: AnomalyList<ChapterAnomaly & {missing: number; available: number}>;
+  // Fatture con contratto che il ricalcolo lascia senza impegno (nessun impegno nell'esercizio o da scegliere a mano).
+  invoices_without_commitment: AnomalyList<{id: number; number: string; date: string; contract_id: number; amount: number; reason: 'NO_COMMITMENTS' | 'AMBIGUOUS'}>;
 }
 
 // Non estende AbstractService: header Authorization messo a mano (nessun

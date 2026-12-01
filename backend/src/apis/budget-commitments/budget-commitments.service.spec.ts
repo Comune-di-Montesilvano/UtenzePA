@@ -1,104 +1,507 @@
 import { BadRequestException } from '@nestjs/common';
 import { BudgetCommitmentsService } from './budget-commitments.service';
+import { commitmentLabel } from './commitment-label';
+import * as q from './budget-commitments.queries';
+
+// Letture e scritture simulate per nome, instradate su `query` con un tag c_… e
+// i parametri di un tempo. Le query vere sono provate in budget-commitments.int-spec.ts.
+jest.mock('./budget-commitments.queries');
+const mq = jest.mocked(q);
+type Query = (tag: string, params?: unknown[]) => Promise<unknown>;
+function route(query: Query) {
+  mq.commitmentRows.mockImplementation(
+    (_m, f) => query('/* c_rows */', [f]) as Promise<Record<string, unknown>[]>,
+  );
+  mq.commitmentInvoices.mockImplementation(
+    (_m, id) => query('/* c_invoices */', [id]) as Promise<Record<string, unknown>[]>,
+  );
+  mq.manualInvoiceCount.mockImplementation(async (_m, id) => {
+    const [row] = (await query('/* c_manual */', [id])) as { n: number }[];
+    return Number(row?.n ?? 0);
+  });
+  mq.replaceYears.mockImplementation(async (_m, id, years) => {
+    await query('/* c_years_delete */', [id]);
+    await query('/* c_years_insert */', [years.map((y) => [id, y.fiscal_year, y.amount])]);
+  });
+  mq.manualOrphans.mockImplementation(
+    (_m, id, years) =>
+      query('/* c_manual_orphans */', [id, years]) as Promise<{ fiscal_year: number; n: string }[]>,
+  );
+  mq.moveManualShares.mockImplementation(async (_m, id, from, to) => {
+    await query('/* c_manual_move */', [to, id, from]);
+  });
+}
+
+describe('commitmentLabel', () => {
+  it('anno/num/sub, trattino lungo senza numero', () => {
+    expect(commitmentLabel(2026, 514, 1)).toBe('2026/514/1');
+    expect(commitmentLabel(null, null, null)).toBe('—');
+  });
+});
 
 describe('BudgetCommitmentsService', () => {
   let service: BudgetCommitmentsService;
-  let repo: { find: jest.Mock; findOne: jest.Mock; create: jest.Mock; save: jest.Mock };
-  let contractRepo: { findOne: jest.Mock };
+  let repo: {
+    find: jest.Mock;
+    findOne: jest.Mock;
+    create: jest.Mock;
+    save: jest.Mock;
+    query: jest.Mock;
+    manager: { transaction: jest.Mock };
+  };
+  let contractRepo: { find: jest.Mock };
   let chapterRepo: { findOne: jest.Mock };
-  let lineRepo: { count: jest.Mock };
+  let reconcile: { reconcileSafe: jest.Mock };
+  let manualLines = 0;
+  let rows: Record<string, unknown>[] = [];
+  let manualOrphans: { fiscal_year: number; n: number }[] = [];
 
   beforeEach(() => {
+    manualLines = 0;
+    rows = [];
+    manualOrphans = [];
     repo = {
       find: jest.fn().mockResolvedValue([]),
       findOne: jest.fn(),
       create: jest.fn((d) => d),
       save: jest.fn(async (d) => ({ id: 50, ...d })),
+      query: jest.fn(async (sql: string) => {
+        if (sql.includes('/* c_manual */')) return [{ n: manualLines }];
+        if (sql.includes('/* c_rows */')) return rows;
+        if (sql.includes('/* c_manual_orphans */')) return manualOrphans;
+        return [];
+      }),
+      manager: { transaction: jest.fn() },
     };
-    contractRepo = { findOne: jest.fn().mockResolvedValue({ id: 1, deleted: false }) };
+    // Transazione: stesse query del repository.
+    repo.manager.transaction.mockImplementation(async (cb: (m: { query: jest.Mock }) => unknown) =>
+      cb({ query: repo.query }),
+    );
+    route(repo.query);
+    contractRepo = { find: jest.fn(async () => [{ id: 1 }, { id: 2 }]) };
     chapterRepo = { findOne: jest.fn().mockResolvedValue({ id: 7, deleted: false }) };
-    lineRepo = { count: jest.fn().mockResolvedValue(0) };
+    reconcile = { reconcileSafe: jest.fn().mockResolvedValue(undefined) };
     service = new BudgetCommitmentsService(
       repo as never,
       contractRepo as never,
       chapterRepo as never,
-      lineRepo as never,
+      reconcile as never,
     );
   });
 
-  it('elenca gli impegni del contratto dall’esercizio più recente, importo numerico', async () => {
-    repo.find.mockResolvedValue([
-      { id: 1, fiscal_year: 2025, amount: '100.00', budget_chapter_id_fk: 7 },
-      { id: 2, fiscal_year: 2026, amount: null, budget_chapter_id_fk: 7 },
-    ]);
-    const rows = await service.findByContract(1);
-    expect(rows.map((r) => r.fiscal_year)).toEqual([2026, 2025]);
-    expect(rows[1].amount).toBe(100);
-    expect(rows[0].amount).toBeNull();
-  });
+  const dto = { budget_chapter_id_fk: 7, years: [{ fiscal_year: 2026, amount: null }] };
 
-  it('crea un impegno sul contratto', async () => {
-    await service.createForContract(1, { budget_chapter_id_fk: 7, fiscal_year: 2026 }, 3);
+  it('crea un impegno con i contratti e ricalcola il loro consumo', async () => {
+    await service.create(
+      { ...dto, commitment_year: 2026, commitment_num: 514, contract_ids: [1, 2] },
+      3,
+    );
     expect(repo.save).toHaveBeenCalledWith(
       expect.objectContaining({
-        contract_id_fk: 1,
-        budget_chapter_id_fk: 7,
-        fiscal_year: 2026,
+        commitment_year: 2026,
+        commitment_num: 514,
+        commitment_sub: 1,
+        contracts: [{ id: 1 }, { id: 2 }],
         created_by_user_id: 3,
       }),
     );
+    expect(reconcile.reconcileSafe).toHaveBeenCalledWith([1, 2]);
   });
 
-  it('rifiuta un doppione contratto + capitolo + esercizio', async () => {
-    repo.find.mockResolvedValue([{ id: 9, budget_chapter_id_fk: 7, fiscal_year: 2026 }]);
+  it('rifiuta un numero impegno già presente', async () => {
+    repo.find.mockResolvedValue([{ id: 9 }]);
     await expect(
-      service.createForContract(1, { budget_chapter_id_fk: 7, fiscal_year: 2026 }, 3),
-    ).rejects.toThrow('Impegno già presente per questo capitolo ed esercizio');
+      service.create({ ...dto, commitment_year: 2026, commitment_num: 514, commitment_sub: 1 }, 3),
+    ).rejects.toThrow('Impegno 2026/514/1 già presente');
   });
 
-  it('rifiuta contratto o capitolo inesistenti', async () => {
-    contractRepo.findOne.mockResolvedValue(null);
-    await expect(
-      service.createForContract(1, { budget_chapter_id_fk: 7, fiscal_year: 2026 }, 3),
-    ).rejects.toThrow(BadRequestException);
-    contractRepo.findOne.mockResolvedValue({ id: 1 });
-    chapterRepo.findOne.mockResolvedValue(null);
-    await expect(
-      service.createForContract(1, { budget_chapter_id_fk: 7, fiscal_year: 2026 }, 3),
-    ).rejects.toThrow('Capitolo non trovato');
-  });
-
-  it('modifica: il doppione si controlla escludendo se stesso', async () => {
-    repo.findOne.mockResolvedValue({
-      id: 9,
-      contract_id_fk: 1,
-      budget_chapter_id_fk: 7,
-      fiscal_year: 2025,
-      deleted: false,
-    });
-    repo.find.mockResolvedValue([{ id: 9, budget_chapter_id_fk: 7, fiscal_year: 2025 }]);
-    await expect(service.update(9, { notes: 'x' }, 3)).resolves.toBeDefined();
-    repo.find.mockResolvedValue([
-      { id: 9, budget_chapter_id_fk: 7, fiscal_year: 2025 },
-      { id: 10, budget_chapter_id_fk: 7, fiscal_year: 2026 },
-    ]);
-    await expect(service.update(9, { fiscal_year: 2026 }, 3)).rejects.toThrow(
-      'Impegno già presente',
+  it('anno e numero impegno vanno insieme', async () => {
+    await expect(service.create({ ...dto, commitment_year: 2026 }, 3)).rejects.toThrow(
+      BadRequestException,
     );
   });
 
-  it('non elimina un impegno usato da righe fattura (Review Focus 5)', async () => {
-    repo.findOne.mockResolvedValue({ id: 9, deleted: false });
-    lineRepo.count.mockResolvedValue(3);
-    await expect(service.remove(9, 3)).rejects.toThrow('Impegno usato da 3 righe fattura');
+  it('rifiuta contratti inesistenti', async () => {
+    contractRepo.find.mockResolvedValue([{ id: 1 }]);
+    await expect(service.create({ ...dto, contract_ids: [1, 2] }, 3)).rejects.toThrow(
+      'Contratto non trovato',
+    );
+  });
+
+  it('modifica dei contratti: ricalcola vecchi e nuovi', async () => {
+    repo.findOne.mockResolvedValue({ id: 9, ...dto, deleted: false, contracts: [{ id: 5 }] });
+    contractRepo.find.mockResolvedValue([{ id: 1 }]);
+    await service.update(9, { contract_ids: [1] }, 3);
+    expect(reconcile.reconcileSafe).toHaveBeenCalledWith([5, 1]);
+  });
+
+  it('non elimina un impegno scelto a mano su fatture (quote MANUAL)', async () => {
+    repo.findOne.mockResolvedValue({ id: 9, ...dto, deleted: false, contracts: [{ id: 1 }] });
+    manualLines = 2;
+    await expect(service.remove(9, 3)).rejects.toThrow('Impegno scelto a mano su 2 fatture');
     expect(repo.save).not.toHaveBeenCalled();
   });
 
-  it('elimina (soft) un impegno non usato', async () => {
-    repo.findOne.mockResolvedValue({ id: 9, deleted: false });
+  it('elimina un impegno con sole quote automatiche e le riassegna', async () => {
+    repo.findOne.mockResolvedValue({ id: 9, ...dto, deleted: false, contracts: [{ id: 1 }] });
     await service.remove(9, 3);
-    expect(repo.save).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 9, deleted: true, updated_by_user_id: 3 }),
+    expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ deleted: true }));
+    expect(reconcile.reconcileSafe).toHaveBeenCalledWith([1]);
+  });
+
+  it('contratto o capitolo cancellati già collegati non bloccano il salvataggio', async () => {
+    repo.findOne.mockResolvedValue({ id: 9, ...dto, contracts: [{ id: 1 }, { id: 2 }] });
+    contractRepo.find.mockResolvedValue([
+      { id: 1, deleted: false },
+      { id: 2, deleted: true },
+    ]);
+    chapterRepo.findOne.mockResolvedValue(null);
+    await expect(
+      service.update(
+        9,
+        {
+          years: [{ fiscal_year: 2026, amount: 50 }],
+          budget_chapter_id_fk: 7,
+          contract_ids: [1, 2],
+        },
+        3,
+      ),
+    ).resolves.toBeDefined();
+  });
+
+  it('collegare un contratto cancellato non ancora collegato è rifiutato', async () => {
+    repo.findOne.mockResolvedValue({ id: 9, ...dto, contracts: [{ id: 1 }] });
+    contractRepo.find.mockResolvedValue([
+      { id: 1, deleted: false },
+      { id: 2, deleted: true },
+    ]);
+    await expect(service.update(9, { contract_ids: [1, 2] }, 3)).rejects.toThrow(
+      'Contratto non trovato',
     );
+  });
+
+  it('ripristino: numero ancora libero, contratti ricalcolati', async () => {
+    repo.findOne.mockImplementation(async () => ({
+      id: 9,
+      ...dto,
+      commitment_year: 2026,
+      commitment_num: 514,
+      commitment_sub: 1,
+      deleted: true,
+      contracts: [{ id: 1 }],
+    }));
+    await service.update(9, { deleted: false, updated_by_user_id: 3 }, 3);
+    expect(repo.save).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 9, deleted: false, updated_by_user_id: 3 }),
+    );
+    expect(reconcile.reconcileSafe).toHaveBeenCalledWith([1]);
+    repo.find.mockResolvedValue([{ id: 12 }]);
+    await expect(service.update(9, { deleted: false }, 3)).rejects.toThrow(
+      'Impegno 2026/514/1 già presente',
+    );
+  });
+
+  it('elenco: speso, rimanenza ed etichetta calcolati', async () => {
+    rows = [
+      {
+        id: 1,
+        commitment_year: 2026,
+        commitment_num: 514,
+        commitment_sub: 1,
+        spent: '30.00',
+        contract_ids: '1,2',
+        source: 'ACCOUNTING',
+        years: JSON.stringify([
+          { fiscal_year: 2027, amount: 40, spent: 0 },
+          { fiscal_year: 2026, amount: 60, spent: 30 },
+        ]),
+      },
+      {
+        id: 2,
+        commitment_year: null,
+        commitment_num: null,
+        commitment_sub: null,
+        spent: '20.00',
+        contract_ids: null,
+        years: [{ fiscal_year: 2026, amount: null, spent: 20 }],
+      },
+    ];
+    const list = await service.listRows({});
+    expect(list[0]).toEqual(
+      expect.objectContaining({
+        label: '2026/514/1',
+        amount: 100,
+        spent: 30,
+        remaining: 70,
+        contract_ids: [1, 2],
+        source: 'ACCOUNTING',
+      }),
+    );
+    expect(list[0].years).toEqual([
+      { fiscal_year: 2026, amount: 60, spent: 30, remaining: 30 },
+      { fiscal_year: 2027, amount: 40, spent: 0, remaining: 40 },
+    ]);
+    expect(list[1]).toEqual(
+      expect.objectContaining({ label: '—', remaining: null, contract_ids: [], source: 'MANUAL' }),
+    );
+  });
+
+  it('quote a mano che bloccano l’eliminazione: contate sull’impegno', async () => {
+    repo.findOne.mockResolvedValue({ id: 9, ...dto, deleted: false, contracts: [{ id: 1 }] });
+    await service.remove(9, 3).catch(() => undefined);
+    const [, params] = repo.query.mock.calls.find(([s]) => String(s).includes('/* c_manual */'))!;
+    expect(params).toEqual([9]);
+  });
+
+  it('fatture dell’impegno: quote in ordine di consumo con progressivo', async () => {
+    repo.query.mockImplementation(async (sql: string) =>
+      sql.includes('/* c_invoices */')
+        ? [
+            {
+              share_id: 5,
+              invoice_id: 10,
+              invoice_number: 'F-1',
+              invoice_date: '2026-01-31',
+              amount: '60.00',
+              fiscal_year: 2026,
+              source: 'AUTO',
+            },
+            {
+              share_id: 6,
+              invoice_id: 11,
+              invoice_number: 'NC-1',
+              invoice_date: new Date(2026, 1, 28),
+              amount: '-10.50',
+              fiscal_year: '2026',
+              source: 'MANUAL',
+            },
+          ]
+        : [],
+    );
+    expect(await service.invoices(9)).toEqual([
+      {
+        share_id: 5,
+        invoice_id: 10,
+        invoice_number: 'F-1',
+        invoice_date: '2026-01-31',
+        amount: 60,
+        fiscal_year: 2026,
+        source: 'AUTO',
+        progressive: 60,
+      },
+      {
+        share_id: 6,
+        invoice_id: 11,
+        invoice_number: 'NC-1',
+        invoice_date: '2026-02-28',
+        amount: -10.5,
+        fiscal_year: 2026,
+        source: 'MANUAL',
+        progressive: 49.5,
+      },
+    ]);
+    const [, params] = repo.query.mock.calls.find(([s]) => String(s).includes('/* c_invoices */'))!;
+    expect(params).toEqual([9]);
+  });
+
+  it('un esercizio ripetuto nelle annualità è rifiutato', async () => {
+    await expect(
+      service.create(
+        { budget_chapter_id_fk: 7, years: [{ fiscal_year: 2026 }, { fiscal_year: 2026 }] },
+        3,
+      ),
+    ).rejects.toThrow('Esercizio ripetuto');
+  });
+
+  it('modifica delle annualità: sostituite in blocco, con audit', async () => {
+    repo.findOne.mockResolvedValue({
+      id: 9,
+      budget_chapter_id_fk: 7,
+      contracts: [{ id: 1 }],
+      years: [{ fiscal_year: 2026, amount: '100.00' }],
+    });
+    await service.update(
+      9,
+      {
+        years: [
+          { fiscal_year: 2027, amount: 30 },
+          { fiscal_year: 2026, amount: 100 },
+        ],
+      },
+      3,
+    );
+    const insert = repo.query.mock.calls.find(([s]) => String(s).includes('/* c_years_insert */'))!;
+    expect(insert[1]).toEqual([
+      [
+        [9, 2026, 100],
+        [9, 2027, 30],
+      ],
+    ]);
+    expect(repo.query.mock.calls.some(([s]) => String(s).includes('/* c_years_delete */'))).toBe(
+      true,
+    );
+  });
+
+  it('annualità invariate: nessuna scrittura', async () => {
+    repo.findOne.mockResolvedValue({
+      id: 9,
+      budget_chapter_id_fk: 7,
+      contracts: [{ id: 1 }],
+      years: [{ fiscal_year: 2026, amount: '100.00' }],
+    });
+    await service.update(9, { years: [{ fiscal_year: 2026, amount: 100 }] }, 3);
+    expect(repo.query.mock.calls.some(([s]) => String(s).includes('/* c_years_'))).toBe(false);
+  });
+  it('annualità tolta: le quote a mano passano alla più vicina, con audit; le altre non si toccano', async () => {
+    repo.findOne.mockResolvedValue({
+      id: 9,
+      budget_chapter_id_fk: 7,
+      contracts: [{ id: 1 }],
+      years: [
+        { fiscal_year: 2025, amount: '50.00' },
+        { fiscal_year: 2026, amount: '100.00' },
+      ],
+    });
+    manualOrphans = [{ fiscal_year: 2025, n: 2 }];
+    const audit = jest.spyOn(service as never, 'recordAudit').mockResolvedValue(undefined as never);
+    await service.update(
+      9,
+      {
+        years: [
+          { fiscal_year: 2026, amount: 100 },
+          { fiscal_year: 2028, amount: 10 },
+        ],
+      },
+      3,
+    );
+    const orphans = repo.query.mock.calls.find(([s]) =>
+      String(s).includes('/* c_manual_orphans */'),
+    )!;
+    expect(orphans[1]).toEqual([9, [2026, 2028]]);
+    const move = repo.query.mock.calls.find(([s]) => String(s).includes('/* c_manual_move */'))!;
+    expect(move[1]).toEqual([2026, 9, 2025]);
+    expect(repo.manager.transaction).toHaveBeenCalledTimes(1);
+    expect(audit).toHaveBeenCalledWith(
+      expect.anything(),
+      9,
+      3,
+      expect.arrayContaining([
+        { fieldName: 'shares_moved', oldValue: '2025 (2 quote)', newValue: '2026' },
+      ]),
+    );
+    expect(reconcile.reconcileSafe).toHaveBeenCalledWith([1]);
+  });
+
+  it('annualità tolta senza quote a mano: nessuno spostamento', async () => {
+    repo.findOne.mockResolvedValue({
+      id: 9,
+      budget_chapter_id_fk: 7,
+      contracts: [{ id: 1 }],
+      years: [{ fiscal_year: 2025, amount: '50.00' }],
+    });
+    await service.update(9, { years: [{ fiscal_year: 2026, amount: 50 }] }, 3);
+    expect(repo.query.mock.calls.some(([s]) => String(s).includes('/* c_manual_move */'))).toBe(
+      false,
+    );
+  });
+});
+
+describe('BudgetCommitmentsService: import della contabilità attivo', () => {
+  const LOCKED = "Con l'import della contabilità attivo questo dato arriva dalla contabilità.";
+  const imported = () => ({
+    id: 9,
+    source: 'ACCOUNTING',
+    commitment_year: 2026,
+    commitment_num: 514,
+    commitment_sub: 1,
+    budget_chapter_id_fk: 7,
+    supplier_id_fk: 3,
+    notes: null,
+    deleted: false,
+    contracts: [{ id: 1 }],
+    years: [{ fiscal_year: 2026, amount: '18500.00' }],
+  });
+  let repo: {
+    findOne: jest.Mock;
+    find: jest.Mock;
+    save: jest.Mock;
+    create: jest.Mock;
+    query: jest.Mock;
+    manager: { transaction: jest.Mock };
+  };
+  let service: BudgetCommitmentsService;
+
+  beforeEach(() => {
+    repo = {
+      findOne: jest.fn(async () => imported()),
+      find: jest.fn().mockResolvedValue([]),
+      save: jest.fn(async (d) => d),
+      create: jest.fn((d) => d),
+      query: jest.fn(async (sql: string) => (sql.includes('/* c_manual */') ? [{ n: 0 }] : [])),
+      manager: {
+        transaction: jest.fn(async (cb: (m: unknown) => unknown) =>
+          cb({ query: jest.fn(async () => []) }),
+        ),
+      },
+    };
+    route(repo.query);
+    service = new BudgetCommitmentsService(
+      repo as never,
+      { find: jest.fn(async () => [{ id: 1 }, { id: 2 }]) } as never,
+      { findOne: jest.fn().mockResolvedValue({ id: 8, deleted: false }) } as never,
+      { reconcileSafe: jest.fn() } as never,
+      { isActive: jest.fn(async () => true) } as never,
+    );
+  });
+
+  it('create = 400', async () => {
+    await expect(
+      service.create(
+        { budget_chapter_id_fk: 7, years: [{ fiscal_year: 2026, amount: 1 }] } as never,
+        3,
+      ),
+    ).rejects.toThrow(LOCKED);
+  });
+
+  it('capitolo, numero o fornitore diversi = 400', async () => {
+    await expect(service.update(9, { budget_chapter_id_fk: 8 } as never, 3)).rejects.toThrow(
+      LOCKED,
+    );
+    await expect(service.update(9, { commitment_num: 515 } as never, 3)).rejects.toThrow(LOCKED);
+    await expect(service.update(9, { supplier_id_fk: 4 } as never, 3)).rejects.toThrow(LOCKED);
+  });
+
+  it('importi delle annualità diversi = 400', async () => {
+    await expect(
+      service.update(9, { years: [{ fiscal_year: 2026, amount: 18000 }] } as never, 3),
+    ).rejects.toThrow(LOCKED);
+  });
+
+  it('form rimandato uguale con contratti e note cambiati = ammesso', async () => {
+    await expect(
+      service.update(
+        9,
+        {
+          commitment_year: 2026,
+          commitment_num: 514,
+          commitment_sub: 1,
+          budget_chapter_id_fk: 7,
+          supplier_id_fk: 3,
+          years: [{ fiscal_year: 2026, amount: 18500 }],
+          contract_ids: [1, 2],
+          notes: 'nota',
+        } as never,
+        3,
+      ),
+    ).resolves.not.toThrow();
+  });
+
+  it('delete = 400', async () => {
+    await expect(service.remove(9, 3)).rejects.toThrow(LOCKED);
+  });
+
+  it('impegno a mano modificabile', async () => {
+    repo.findOne.mockResolvedValue({ ...imported(), source: 'MANUAL' });
+    await expect(service.update(9, { budget_chapter_id_fk: 8 } as never, 3)).resolves.not.toThrow();
   });
 });

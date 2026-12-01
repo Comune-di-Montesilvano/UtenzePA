@@ -14,6 +14,7 @@ const SAMPLE: Branding = {
   logo_mime: null,
   favicon: null,
   favicon_mime: null,
+  cadastral_sections: true,
 };
 
 describe('BrandingService', () => {
@@ -46,7 +47,7 @@ describe('BrandingService', () => {
 
   it('update() chiama PATCH /settings/branding con header Authorization', () => {
     const auth = TestBed.inject(AuthService);
-    spyOn(auth, 'getToken').and.returnValue('test-token');
+    vi.spyOn(auth, 'getToken').mockReturnValue('test-token');
 
     service.update({ entity_name: 'Nuovo nome' }).subscribe();
 

@@ -1,4 +1,4 @@
-interface IColumnDef {
+export interface IColumnDef {
   field: string;
   header: string;
   minWidth?: string;

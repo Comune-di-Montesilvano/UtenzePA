@@ -47,7 +47,10 @@ services:
       - SENTRY_ENVIRONMENT=${SENTRY_ENVIRONMENT:-development}
       # Backup DB — schedulazione cron, retention, dimensioni massime
       - BACKUP_CRON_SCHEDULE=${BACKUP_CRON_SCHEDULE:-0 0 * * *}
-      - BACKUP_RETENTION_DAYS=${BACKUP_RETENTION_DAYS:-30}
+      - BACKUP_KEEP_DAILY=${BACKUP_KEEP_DAILY:-7}
+      - BACKUP_KEEP_WEEKLY=${BACKUP_KEEP_WEEKLY:-4}
+      - BACKUP_KEEP_MONTHLY=${BACKUP_KEEP_MONTHLY:-12}
+      - BACKUP_KEEP_YEARLY=${BACKUP_KEEP_YEARLY:-0}
       - BACKUP_MAX_SIZE_MB=${BACKUP_MAX_SIZE_MB:-20480}
       # Import fatture dalla PEC dello SDI (IMAP in sola lettura) — host vuoto = non configurato
       - PEC_IMAP_HOST=${PEC_IMAP_HOST:-}
@@ -58,6 +61,7 @@ services:
       - INVOICE_IMPORT_CRON=${INVOICE_IMPORT_CRON:-*/15 * * * *}
       # In dev spento: il DB locale non deve leggere la casella di produzione per sbaglio
       - INVOICE_IMPORT_DISABLED=${INVOICE_IMPORT_DISABLED:-true}
+      - ACCOUNTING_IMPORT_DISABLED=${ACCOUNTING_IMPORT_DISABLED:-false}
       # HOME di default nell'immagine punta a /root (build-time, utente root) —
       # con user:"1000:1000" a runtime pnpm risolve lo store in $HOME/.local/share/pnpm,
       # cioè dentro /root, non scrivibile da uid 1000 (permessi 700 di default):
@@ -72,8 +76,26 @@ services:
       - ./backend/photos:/usr/src/app/photos
       - ./backend/attachments:/usr/src/app/attachments
       - api_node_modules:/usr/src/app/node_modules
+    # In dev il frontend gira con `ng serve` (niente nginx davanti): il browser chiama l'API
+    # direttamente su questa porta. Lo stesso blocco serve a un deploy che deve ancora
+    # esporre l'API sull'host (API_URL assoluto).
     ports:
+      - '${DOCKER_API_PORT:-3000}:3000'
       - '9229:9229'
+
+  # Container Tinn costruito dal sorgente (solo con COMPOSE_PROFILES=tinn). Per
+  # provarlo senza SFTP: TINN_LOCAL_ZIP=/backup/<file>.zip e TINN_LOCAL_ZIP_DIR
+  # sulla cartella che contiene lo zip (montata in sola lettura); le variabili
+  # SFTP si possono lasciare con valori fittizi.
+  tinn:
+    image: utenzepa/tinn:dev
+    build:
+      context: ./tinn
+      target: production
+    environment:
+      - TINN_LOCAL_ZIP=${TINN_LOCAL_ZIP:-}
+    volumes:
+      - ${TINN_LOCAL_ZIP_DIR:-./tinn/testdata}:/backup:ro
 
   frontend:
     image: utenzepa/frontend:dev
@@ -87,6 +109,11 @@ services:
       # in environment.ts (porta 3000) non segue DOCKER_API_PORT se cambiato
       # per conflitti locali con altri progetti.
       - API_URL=http://localhost:${DOCKER_API_PORT:-3000}/api/v1
+      # Store di pnpm nel volume dei node_modules, non nella cartella montata
+      # da Windows: lì SQLite non apre l'indice dello store («unable to open
+      # database file») e `pnpm exec` all'avvio va in crash-loop.
+      - npm_config_store_dir=/app/node_modules/.pnpm-store
+      - pnpm_config_store_dir=/app/node_modules/.pnpm-store
     ports: !override
       - '${DOCKER_FRONTEND_PORT:-4300}:4300'
     volumes:

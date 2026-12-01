@@ -58,14 +58,6 @@ const eur = (n: number | null | undefined): string =>
             </button>
           }
         </div>
-        <div class="f-commitment">
-          <app-filterable-select label="Impegno" placeholder="Esercizio o capitolo..." [options]="commitmentOptions"
-            [ngModel]="l.commitment_id_fk" [ngModelOptions]="{standalone: true}" (ngModelChange)="set(l, 'commitment_id_fk', $event)" [disabled]="readOnly"
-            [createLabel]="readOnly || !contractId ? null : 'Nuovo impegno'" (create)="newCommitment(l)"></app-filterable-select>
-          @if (!readOnly && !contractId) {
-            <span class="line-hint">Impegni disponibili scegliendo il contratto.</span>
-          }
-        </div>
         <mat-form-field class="f-date">
           <mat-label>Dal</mat-label>
           <input matInput [matDatepicker]="dp1" [ngModel]="l.start" [ngModelOptions]="{standalone: true}" (ngModelChange)="setDate(l, 'start', $event)" [disabled]="readOnly" placeholder="GG/MM/AAAA">
@@ -121,25 +113,20 @@ const eur = (n: number | null | undefined): string =>
     .f-utility { width: 300px; display: flex; align-items: flex-start; gap: 4px; }
     .f-utility > app-filterable-select { flex: 1 1 auto; min-width: 0; }
     .open-utility { margin-top: 4px; }
-    .f-commitment { width: 240px; }
     .f-date { width: 150px; }
     .f-num { width: 120px; }
     .f-code { width: 160px; }
     .f-desc { flex: 1 1 220px; }
-    .line-hint { display: block; font-size: 0.75rem; color: var(--sheet-muted); margin-top: -12px; }
   `],
 })
 export class InvoiceLinesTabComponent implements OnChanges {
   @Input() lines: InvoiceLine[] = [];
   @Input() total: number | null | undefined = null;
   @Input() utilityOptions: TOption[] = [];
-  @Input() commitmentOptions: TOption[] = [];
   @Input() readOnly = false;
-  // Contratto della fattura: serve a creare un impegno dalla riga.
-  @Input() contractId: number | null = null;
   @Output() linesChange = new EventEmitter<InvoiceLine[]>();
   // Elemento creato da una riga: il padre ricarica quelle opzioni.
-  @Output() optionsStale = new EventEmitter<'utilities' | 'commitments'>();
+  @Output() optionsStale = new EventEmitter<'utilities'>();
 
   private navigator = inject(EntityNavigatorService);
 
@@ -194,18 +181,9 @@ export class InvoiceLinesTabComponent implements OnChanges {
     });
   }
 
-  newCommitment(l: EditableLine): void {
-    if (!this.contractId) return;
-    this.navigator.createCommitment(this.contractId).subscribe(c => {
-      if (!c) return;
-      this.optionsStale.emit('commitments');
-      this.set(l, 'commitment_id_fk', c.id);
-    });
-  }
-
   add(): void {
     this.rows = [...this.rows, {
-      amount: 0, utility_id_fk: null, commitment_id_fk: null, period_start: null, period_end: null,
+      amount: 0, utility_id_fk: null, period_start: null, period_end: null,
       consumption: null, supply_code: null, description: null, start: null, end: null,
     }];
     this.emit();

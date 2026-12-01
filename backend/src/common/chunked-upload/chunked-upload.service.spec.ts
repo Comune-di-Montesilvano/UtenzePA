@@ -16,7 +16,7 @@ describe('ChunkedUploadService', () => {
     fs.rmSync(destDir, { recursive: true, force: true });
   });
 
-  it('assembla i chunk nell\'ordine corretto quando tutti sono presenti', () => {
+  it("assembla i chunk nell'ordine corretto quando tutti sono presenti", () => {
     const uploadId = 'test-upload-1';
     service.saveChunk(uploadId, 0, 3, Buffer.from('AAA'), destDir);
     service.saveChunk(uploadId, 1, 3, Buffer.from('BBB'), destDir);
@@ -75,6 +75,20 @@ describe('ChunkedUploadService', () => {
     expect(() => service.saveChunk('../../etc/passwd', 0, 1, Buffer.from('x'), destDir)).toThrow(
       'uploadId non valido',
     );
+  });
+
+  it('isComplete e cleanup rifiutano uploadId con path traversal', () => {
+    expect(() => service.isComplete('../../etc/passwd', 1, destDir)).toThrow('uploadId non valido');
+    expect(() => service.cleanup('../../etc/passwd', 1, destDir)).toThrow('uploadId non valido');
+  });
+
+  it('assemble rifiuta un nome finale che esce dalla cartella', () => {
+    service.saveChunk('up-1', 0, 1, Buffer.from('x'), destDir);
+    const names = ['up-1-../../evil', '../evil', 'sub/evil', 'sub\\evil', '..', '.', ''];
+    for (const name of names) {
+      expect(() => service.assemble('up-1', 1, destDir, name)).toThrow('nome file non valido');
+    }
+    expect(fs.existsSync(path.join(destDir, 'up-1.chunk0'))).toBe(true);
   });
 
   it('rifiuta un upload che supera maxSizeBytes e pulisce i chunk già salvati', () => {

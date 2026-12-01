@@ -1,8 +1,18 @@
 import {IConsipAgreement} from './consip-agreement.interface';
-import {Exclude, plainToInstance, Transform, Type} from 'class-transformer';
+import {Exclude, plainToInstance, Type} from 'class-transformer';
 import {AbstractEntity} from '../../../core/entities/abstract.entity';
 import {ThirdParty} from '../../third-parties/entity/third-party.entity';
 import {DateOnly} from '../../../core/helpers/date.helper';
+
+export interface AgreementContract {
+  id: number;
+  cig_contract: string | null;
+  consip_order: string | null;
+  supply_start_date: string | null;
+  supply_expiry_date: string | null;
+  closed: boolean;
+  draft?: boolean;
+}
 
 export class ConsipAgreement extends AbstractEntity implements IConsipAgreement {
   name!: string;
@@ -14,7 +24,7 @@ export class ConsipAgreement extends AbstractEntity implements IConsipAgreement 
   expiration_date!: Date;
 
   @DateOnly()
-  expiration_date_range?: String[];
+  expiration_date_range?: string[];
 
   safeguard!: boolean;
 
@@ -23,6 +33,15 @@ export class ConsipAgreement extends AbstractEntity implements IConsipAgreement 
 
   @Exclude({toPlainOnly: true})
   supplier?: ThirdParty;
+
+  // Solo da GET /consip-agreement/:id: contratti di fornitura della convenzione.
+  @Exclude({toPlainOnly: true})
+  contracts?: AgreementContract[];
+
+  // Solo da GET /consip-agreement/:id: tipo prevalente delle utenze degli
+  // ordini (tab aperto dal pulsante «Fabbisogno»), null = nessuna utenza.
+  @Exclude({toPlainOnly: true})
+  forecast_type?: string | null;
 
   // Campi inviati in creazione/modifica (senza autore): elenco e navigatore.
   static toPayload(e: ConsipAgreement): Partial<ConsipAgreement> {

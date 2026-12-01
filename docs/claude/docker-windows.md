@@ -19,8 +19,8 @@ Dettaglio delle regole riassunte in `CLAUDE.md` (sezione "Docker e Windows").
 
 ## Install pnpm e node_modules
 
-- Versioni: usare sempre Docker per comandi che richiedono versioni specifiche (Node ≥24, pnpm pinnato). `docker exec` sul container `api` garantisce le versioni giuste.
-- Container dev non attivi (es. altro progetto sulla macchina), `pnpm install` una tantum in un worktree: `MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd):/app" -w //app node:24 sh -c "corepack enable && pnpm install ..."` (in Git Bash servono `MSYS_NO_PATHCONV=1` e `-w //app` con doppio slash, altrimenti il path viene riscritto e il mount fallisce). Sicuro, ma un reinstall completo con bind-mount è lento (~11 minuti osservati, I/O-bound: `docker stats` mostra CPU bassa e centinaia di MB di block I/O, non è bloccato).
+- Versioni: usare sempre Docker per comandi che richiedono versioni specifiche (Node 26, pnpm pinnato). `docker exec` sul container `api` garantisce le versioni giuste.
+- Container dev non attivi (es. altro progetto sulla macchina), `pnpm install` una tantum in un worktree: `MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd):/app" -w //app node:26 sh -c "npm install -g corepack@0.36.0 && corepack enable && pnpm install ..."` (in Git Bash servono `MSYS_NO_PATHCONV=1` e `-w //app` con doppio slash, altrimenti il path viene riscritto e il mount fallisce). Sicuro, ma un reinstall completo con bind-mount è lento (~11 minuti osservati, I/O-bound: `docker stats` mostra CPU bassa e centinaia di MB di block I/O, non è bloccato).
 - **`node_modules` sempre su volume Docker named**, mai bind-mount su Windows (10+ minuti invece di ~50s). Pattern: `-v <nome>-node-modules:/app/node_modules` e solo il sorgente bind-mountato.
 - `npm install` con bind-mount diretto su Docker Desktop Windows può corrompere `node_modules` in silenzio (`package.json` mancanti nei pacchetti, symlink `.bin` non creati, npm riporta successo). Workaround: `docker run -d -v "$(pwd -W)":/usr/src/app -v <nome>-node-modules:/usr/src/app/node_modules -w /usr/src/app node:24-alpine tail -f /dev/null`, poi install dentro il container. In Git Bash: `MSYS_NO_PATHCONV=1` + `$(pwd -W)`.
 - Reinstall completo in container **effimero** (`docker run --rm`, store non persistito) lento per due motivi: 1) bind-mount di `node_modules` (sopra); 2) **ogni** comando pnpm (anche `pnpm exec jest`) ricontrolla l'hash dell'intero `package.json` contro il lockfile e rilancia un relink completo se cambia qualsiasi campo, anche solo `"jest"`. Workaround verificato: container persistente (`docker run -d ... tail -f /dev/null` + `docker exec`) con volume named per `node_modules`; il primo install serve comunque (~5-7 minuti a store freddo), le iterazioni dopo sono rapide.
@@ -30,6 +30,13 @@ Dettaglio delle regole riassunte in `CLAUDE.md` (sezione "Docker e Windows").
 - `docker-compose.yml` ha `name: utenzepa` fisso: un solo stack dev condiviso tra tutti i worktree. Passando a un altro worktree i container restano montati sulla cartella di prima finché non si rilancia `docker compose up -d` dal nuovo worktree (dopo aver copiato `.env`).
 - `git worktree remove` con container ancora attivi sul bind-mount fallisce con "Permission denied" sulla cartella, ma rimuove comunque la registrazione git: non bloccante, cleanup fisico rimandabile.
 - Lavoro lungo in un worktree può lasciare `main` del worktree principale divergente da `origin/main` con contenuto identico ma hash diversi (`git pull`: "Merge with strategy ort failed"). Se `git diff origin/main main --stat` è vuoto, `git reset --hard origin/main` è sicuro.
+
+## Compose di produzione irrigidito (v1.58.0)
+
+- Ogni servizio di `docker-compose.yml` gira con filesystem in sola lettura, senza capability e con `no-new-privileges`: un errore `Read-only file system` nei log = un percorso scritto fuori da volumi e `tmpfs` dichiarati (aggiungere il `tmpfs`, mai togliere `read_only`).
+- Frontend: `nginx-unprivileged` (uid 101) in ascolto su 8080 nel container; `config.js` e `resolver.conf` in `/tmp/runtime-config/` (`20-runtime-config.sh`). Il proxy `/api/` non bufferizza (backup e allegati di GB passano in streaming).
+- Provare un'immagine come in produzione: `MSYS_NO_PATHCONV=1 docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true -p 4399:8080 <immagine>`; per il proxy `--network utenzepa_utenzepa-network` (risolve `api` dello stack dev).
+- tinn: log di Firebird linkato su `/tmp/firebird.log`; stage `production` ultimo nel Dockerfile.
 
 ## Shell e altri strumenti
 

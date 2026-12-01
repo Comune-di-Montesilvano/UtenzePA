@@ -1,6 +1,38 @@
 import { maintenance } from '@common/maintenance/maintenance';
 import { SdiStatus } from '@apis/invoices/enum/sdi-status.enum';
 import { InvoiceImportService } from './invoice-import.service';
+import * as q from './invoice-import.queries';
+
+jest.mock('./invoice-import.queries');
+const mq = jest.mocked(q);
+
+// Letture simulate sulla `query` del test: il marcatore sostituisce l'SQL di un tempo
+// (le query vere sono provate in invoice-import.queries.int-spec.ts).
+const ids = (rows: unknown) => (rows as { id: number }[]).map((r) => Number(r.id));
+function wireQueries(query: jest.Mock) {
+  mq.statusCounts.mockImplementation(() => query('GROUP BY status'));
+  mq.recentErrors.mockImplementation(() => query("status = 'ERROR'"));
+  mq.backfillIds.mockImplementation(async () => ids(await query('structure_key IS NULL')));
+  mq.unblockedIds.mockImplementation(async () => ids(await query('METER_MISMATCH')));
+  mq.rescopable.mockImplementation(() => query("m.status = 'OUT_OF_SCOPE'"));
+  mq.pendingRelinks.mockImplementation(() => query("m.status = 'PENDING'"));
+  mq.supplierInScope.mockImplementation(async (_m, vat) => {
+    const [row] = (await query('FROM third_parties', [vat])) as { id: number }[];
+    return row ? Number(row.id) : null;
+  });
+}
+
+// Segnalazioni dell'import scritte dal servizio (repository InvoiceImportIssue).
+const issuesRepo = { delete: jest.fn(), insert: jest.fn() };
+const dataSourceOf = (query: jest.Mock, manager: unknown = {}) => {
+  wireQueries(query);
+  return {
+    query,
+    manager,
+    getRepository: () => issuesRepo,
+    transaction: (cb: (m: unknown) => unknown) => cb(manager),
+  };
+};
 import { SdiMessageStatus } from './enum/sdi-message-status.enum';
 import { ImportIssueType } from './enum/import-issue-type.enum';
 import type { PecMailbox } from './pec-imap.client';
@@ -91,13 +123,14 @@ describe('InvoiceImportService.runOnce', () => {
       state as never,
       messages as never,
       invoices as never,
-      { query, transaction: (cb: (m: unknown) => unknown) => cb({}) } as never,
+      dataSourceOf(query) as never,
       () => mailbox as unknown as PecMailbox,
       fakeRepo() as never,
       {} as never,
       {} as never,
       noLinker as never,
       noRecalc as never,
+      { reconcileAll: jest.fn() } as never,
     );
 
   beforeEach(() => {
@@ -315,6 +348,7 @@ describe('InvoiceImportService con i pattern', () => {
   let applier: { apply: jest.Mock; importUserId: jest.Mock; block: jest.Mock };
   let linker: { link: jest.Mock; unlink: jest.Mock };
   let recalc: { recalcUtility: jest.Mock };
+  const reconcile = { reconcileAll: jest.fn() };
   const savedEnv = { ...process.env };
   const manager = {};
 
@@ -323,13 +357,14 @@ describe('InvoiceImportService con i pattern', () => {
       state as never,
       messages as never,
       invoices as never,
-      { query, transaction: (cb: (m: unknown) => unknown) => cb(manager) } as never,
+      dataSourceOf(query, manager) as never,
       () => mailbox as unknown as PecMailbox,
       patterns as never,
       matcher as never,
       applier as never,
       linker as never,
       recalc as never,
+      reconcile as never,
     );
 
   beforeEach(() => {
@@ -433,8 +468,10 @@ describe('InvoiceImportService con i pattern', () => {
 
   it('pattern che riconosce la fattura: estratta e scritta, struttura registrata', async () => {
     patterns.rows.push(pricePattern());
+    reconcile.reconcileAll.mockClear();
     const result = await service().runOnce();
     expect(result.extracted).toBe(1);
+    expect(reconcile.reconcileAll).toHaveBeenCalledTimes(1);
     expect(applier.apply).toHaveBeenCalledWith(
       expect.objectContaining({ file_name: 'IT01234567897_a1B2c.xml.p7m' }),
       expect.objectContaining({ number: 'FPR 1/26' }),
@@ -497,10 +534,9 @@ describe('InvoiceImportService con i pattern', () => {
   it('a ogni giro si rielaborano le fatture ferme per matricola diversa', async () => {
     mailbox = fakeMailbox([]);
     await service().runOnce();
-    const sql = query.mock.calls.map(([s]) => String(s)).find((s) => s.includes('METER_MISMATCH'));
-    // Ora la matricola si aggiorna dalla fattura: si rielaborano tutte, senza altre condizioni.
-    expect(sql).toMatch(/EXISTS \(SELECT 1 FROM invoice_import_issues/);
-    expect(sql).not.toMatch(/NOT EXISTS/);
+    // Ora la matricola si aggiorna dalla fattura: si rielaborano tutte, senza altre
+    // condizioni (query provata in invoice-import.queries.int-spec.ts).
+    expect(mq.unblockedIds).toHaveBeenCalled();
   });
 
   it('fornitore aggiunto dopo: le fatture fuori perimetro tornano in attesa e si importano', async () => {
@@ -560,10 +596,12 @@ describe('InvoiceImportService con i pattern', () => {
     await service().runOnce();
     expect(applier.apply).not.toHaveBeenCalled();
     expect(messages.rows[0].status).toBe(SdiMessageStatus.PENDING);
-    expect(query).toHaveBeenCalledWith(
-      expect.stringContaining('INSERT INTO invoice_import_issues'),
-      [messages.rows[0].id, 'BATCH_NOT_SUPPORTED', expect.any(String)],
-    );
+    expect(issuesRepo.delete).toHaveBeenCalledWith({ sdi_message_id_fk: messages.rows[0].id });
+    expect(issuesRepo.insert).toHaveBeenCalledWith({
+      sdi_message_id_fk: messages.rows[0].id,
+      type: 'BATCH_NOT_SUPPORTED',
+      detail: expect.any(String),
+    });
   });
 
   describe('reprocess', () => {
@@ -594,7 +632,9 @@ describe('InvoiceImportService con i pattern', () => {
     });
 
     it('estrae i messaggi ancora sulla PEC, salta spariti e fatture modificate a mano', async () => {
+      reconcile.reconcileAll.mockClear();
       expect(await service().reprocess([1, 2, 3])).toEqual({ extracted: 1, skipped: 2, queued: 0 });
+      expect(reconcile.reconcileAll).toHaveBeenCalledTimes(1);
       expect(applier.apply).toHaveBeenCalledTimes(1);
       expect(mailbox.open).toHaveBeenCalledTimes(1);
     });
@@ -660,13 +700,14 @@ describe('InvoiceImportService.getStatus', () => {
       fakeRepo([{ id: 1, enabled: true }]) as never,
       fakeRepo() as never,
       fakeRepo() as never,
-      { query } as never,
+      dataSourceOf(query) as never,
       () => ({}) as PecMailbox,
       fakeRepo() as never,
       {} as never,
       {} as never,
       noLinker as never,
       noRecalc as never,
+      {} as never,
     );
     const status = await service.getStatus();
     expect(status.counts).toEqual({ LINKED: 3 });
@@ -694,6 +735,7 @@ describe('InvoiceImportService.getDocument', () => {
       {} as never,
       noLinker as never,
       noRecalc as never,
+      {} as never,
     );
 
   beforeEach(() => {

@@ -3,12 +3,64 @@ name: utenzepa
 # PRODUZIONE (registry/Portainer): immagini da GHCR, solo volumi named,
 # nessun bind mount, nessuna porta di debug esposta. Per lo sviluppo vedi
 # docker-compose.override.yml (attivato da COMPOSE_FILE in .env).
+#
+# Ogni servizio: filesystem in sola lettura (scritture solo su volumi e tmpfs dichiarati),
+# nessuna capability, no-new-privileges. Solo il frontend pubblica una porta: nginx serve
+# l'app e inoltra /api/ all'API sulla rete interna (stessa origin, niente CORS).
+# I tmpfs non hanno uid=/gid= (podman li rifiuta): i permessi li sistemano gli entrypoint.
 
 services:
 
+  # Verifica delle firme cosign delle 3 immagini di ${IMAGE_TAG} prima di avviarle
+  # (VERIFY_IMAGES=true): firmate da release.yml di questo repo su un tag v* o sul rebuild
+  # di main. Se fallisce, api, frontend e tinn restano creati ma non avviati e il deploy
+  # va in errore: rimettere il tag precedente. Spenta (default), esce subito con successo.
+  # Serve HTTPS verso ghcr.io e i servizi Sigstore (tuf-repo-cdn.sigstore.dev,
+  # rekor.sigstore.dev). Le ripartenze dei container gia' creati (riavvio host, restart
+  # policy) non passano di qui. Verifica completa con provenance e SBOM:
+  # scripts/verify-images.sh <tag>.
+  verify-images:
+    # Variante -dev (con shell busybox) per l'interruttore VERIFY_IMAGES; fissata per digest.
+    image: ghcr.io/sigstore/cosign/cosign:v3.1.4-dev@sha256:8af1a2cf9fba903fdfc6bdafdc25f7b13ef34ad722095543ea787fb96f7240c1
+    restart: "no"
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    # Cache TUF di cosign.
+    tmpfs:
+      - /home/nonroot:mode=1777
+    environment:
+      VERIFY_IMAGES: ${VERIFY_IMAGES:-false}
+      IMAGE_TAG: ${IMAGE_TAG:-latest}
+    entrypoint: ["/busybox/sh", "-ec"]
+    command:
+      - |
+        if [ "$$VERIFY_IMAGES" != "true" ]; then
+          echo "Verifica firme disattivata (VERIFY_IMAGES=$$VERIFY_IMAGES)"
+          exit 0
+        fi
+        R=ghcr.io/comune-di-montesilvano/utenzepa
+        cosign verify \
+          --certificate-identity-regexp '^https://github\.com/Comune-di-Montesilvano/UtenzePA/\.github/workflows/release\.yml@refs/(tags/v.*|heads/main)$$' \
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+          "$$R-backend:$$IMAGE_TAG" "$$R-frontend:$$IMAGE_TAG" "$$R-tinn:$$IMAGE_TAG" >/dev/null
+        echo "Firme verificate: $$IMAGE_TAG"
+
   mysql:
-    image: mysql:8
+    # Tag + digest: Dependabot (ecosistema docker-compose) aggiorna il digest; la major resta
+    # manuale. La CI (job migrations) usa la stessa immagine letta da qui.
+    image: mysql:8@sha256:a81d043930e51745522bd5c430961cf8286f0a23f0a9a2a6e0108f7ea71b0902
     restart: unless-stopped
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    # L'entrypoint ufficiale parte root, sistema i permessi e scende all'utente mysql.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID]
+    # mode=0755: socket e pid non scrivibili da altri utenti (warning MY-011810 con il 1777
+    # di default); l'entrypoint assegna la cartella a mysql prima di scendere di utente.
+    tmpfs:
+      - /var/run/mysqld:mode=0755
+      - /tmp
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD obbligatorio - genera con openssl rand -hex 24}
       MYSQL_DATABASE: ${MYSQL_DB:-mydatabase}
@@ -25,6 +77,12 @@ services:
   api:
     image: ghcr.io/comune-di-montesilvano/utenzepa-backend:${IMAGE_TAG:-latest}
     restart: unless-stopped
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    # Backup e ripristino lavorano nella cartella dei backup (volume), qui solo temporanei piccoli.
+    tmpfs:
+      - /tmp
     environment:
       - NODE_ENV=production
       - PORT=3000
@@ -61,7 +119,10 @@ services:
       - SENTRY_ENVIRONMENT=${SENTRY_ENVIRONMENT:-}
       # Backup DB — schedulazione cron, retention, dimensioni massime
       - BACKUP_CRON_SCHEDULE=${BACKUP_CRON_SCHEDULE:-0 0 * * *}
-      - BACKUP_RETENTION_DAYS=${BACKUP_RETENTION_DAYS:-30}
+      - BACKUP_KEEP_DAILY=${BACKUP_KEEP_DAILY:-7}
+      - BACKUP_KEEP_WEEKLY=${BACKUP_KEEP_WEEKLY:-4}
+      - BACKUP_KEEP_MONTHLY=${BACKUP_KEEP_MONTHLY:-12}
+      - BACKUP_KEEP_YEARLY=${BACKUP_KEEP_YEARLY:-0}
       - BACKUP_MAX_SIZE_MB=${BACKUP_MAX_SIZE_MB:-20480}
       # Import fatture dalla PEC dello SDI (IMAP in sola lettura) — host vuoto = non configurato
       - PEC_IMAP_HOST=${PEC_IMAP_HOST:-}
@@ -71,15 +132,22 @@ services:
       - PEC_IMAP_PASSWORD=${PEC_IMAP_PASSWORD:-}
       - INVOICE_IMPORT_CRON=${INVOICE_IMPORT_CRON:-*/15 * * * *}
       - INVOICE_IMPORT_DISABLED=${INVOICE_IMPORT_DISABLED:-false}
+      - ACCOUNTING_IMPORT_DISABLED=${ACCOUNTING_IMPORT_DISABLED:-false}
+      # Casella condivisa con il container tinn (profilo "tinn"), controllata ogni 5 minuti
+      - ACCOUNTING_INBOX_DIR=/usr/src/app/accounting-inbox
+      - ACCOUNTING_INBOX_CRON=${ACCOUNTING_INBOX_CRON:-*/5 * * * *}
       # Allegati — dimensione massima per file (MB)
       - ATTACHMENT_MAX_SIZE_MB=${ATTACHMENT_MAX_SIZE_MB:-50}
     volumes:
       - backups_data:/usr/src/app/backups
       - photos_data:/usr/src/app/photos
       - attachments_data:/usr/src/app/attachments
-    ports:
-      - '${DOCKER_API_PORT:-3000}:3000'
+      - accounting_inbox:/usr/src/app/accounting-inbox
+    # Nessuna porta sull'host: l'API si raggiunge dal frontend (/api/). Per un deploy che
+    # deve ancora esporla (API_URL assoluto) vedi docker-compose.override.yml.
     depends_on:
+      verify-images:
+        condition: service_completed_successfully
       mysql:
         condition: service_healthy
     networks:
@@ -88,25 +156,69 @@ services:
   frontend:
     image: ghcr.io/comune-di-montesilvano/utenzepa-frontend:${IMAGE_TAG:-latest}
     restart: unless-stopped
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    # config.js, resolver, cache e pid di nginx.
+    tmpfs:
+      - /tmp
     environment:
-      # URL pubblico del backend raggiungibile dal browser (non dalla rete
-      # Docker interna). Vuoto: il frontend usa il valore statico compilato.
+      # Vuoto (consigliato): stessa origin, /api/v1 inoltrato da nginx all'API.
+      # Valorizzato solo se il browser deve chiamare l'API su un altro indirizzo.
       - API_URL=${API_URL:-}
       # Error tracking (Sentry/GlitchTip) — vuoto = disabilitato
       - SENTRY_DSN=${SENTRY_DSN:-}
       - SENTRY_ENVIRONMENT=${SENTRY_ENVIRONMENT:-}
     ports:
-      - '${DOCKER_FRONTEND_PORT:-4300}:80'
+      - '${DOCKER_FRONTEND_PORT:-4300}:8080'
     depends_on:
-      - api
+      verify-images:
+        condition: service_completed_successfully
+      api:
+        condition: service_started
     networks:
       - utenzepa-network
+
+  # Scaricamento automatico della contabilità Tinn (facoltativo). Esiste solo con
+  # COMPOSE_PROFILES=tinn nel .env: senza, docker compose non lo crea né lo scarica
+  # e le variabili TINN_* non servono. Parla con l'API solo tramite il volume
+  # accounting_inbox (nessuna porta esposta); in rete esce solo verso l'SFTP.
+  tinn:
+    image: ghcr.io/comune-di-montesilvano/utenzepa-tinn:${IMAGE_TAG:-latest}
+    profiles: ["tinn"]
+    restart: unless-stopped
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    # L'entrypoint parte root per sistemare i volumi e scende a uid 1000 con setpriv.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID]
+    # Lock e temporanei di Firebird, log di Firebird (link da /opt/firebird/firebird.log).
+    tmpfs:
+      - /tmp
+    environment:
+      - TZ=Europe/Rome
+      - TINN_SFTP_HOST=${TINN_SFTP_HOST:-}
+      - TINN_SFTP_PORT=${TINN_SFTP_PORT:-22}
+      - TINN_SFTP_USER=${TINN_SFTP_USER:-}
+      - TINN_SFTP_PASSWORD=${TINN_SFTP_PASSWORD:-}
+      - TINN_SFTP_PATH=${TINN_SFTP_PATH:-}
+      - TINN_SFTP_HOST_KEY=${TINN_SFTP_HOST_KEY:-}
+      - TINN_DB_FILE=${TINN_DB_FILE:-}
+      - TINN_CRON=${TINN_CRON:-0 4 * * *}
+    volumes:
+      - accounting_inbox:/inbox
+      - tinn_work:/work
+    depends_on:
+      verify-images:
+        condition: service_completed_successfully
 
 volumes:
   mysql_data:
   backups_data:
   photos_data:
   attachments_data:
+  accounting_inbox:
+  tinn_work:
 
 networks:
   utenzepa-network:

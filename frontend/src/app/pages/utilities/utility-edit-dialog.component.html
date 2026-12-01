@@ -75,12 +75,18 @@
               placeholder="Cerca per codice, descrizione o PDC..."
               [options]="budgetChapterOptions"
               formControlName="budget_chapter_code_fk"
-              [createLabel]="canEdit ? 'Nuovo capitolo' : null"
+              [createLabel]="canEdit && !accountingActive ? 'Nuovo capitolo' : null"
               (create)="newChapter()"
               [errorMessage]="null">
             </app-filterable-select>
             @if (freeOfCharge && !form.controls.budget_chapter_code_fk.value) {
               <span class="sheet-hint">Contratto a titolo gratuito: capitolo non necessario</span>
+            }
+            @if (chapterInfo) {
+              <span class="sheet-hint" style="display: block">{{ chapterOrigin }}</span>
+              @for (line of paidElsewhere; track line) {
+                <span class="sheet-hint" style="display: block; color: var(--tone-warn-fg)">{{ line }}</span>
+              }
             }
           </div>
         </div>
@@ -440,7 +446,8 @@
             <app-tab-label icon="receipt_long" label="Fatture" [count]="invoiceCount"></app-tab-label>
           </ng-template>
           <app-utility-invoices-tab [utilityId]="data.item.id" [canEdit]="canEdit" [contractId]="currentContractId()"
-                                    [contractIds]="contractIds" (countChange)="invoiceCount = $event"></app-utility-invoices-tab>
+                                    [contractIds]="contractIds" [utilityChapter]="data.item.budgetChapter"
+                                    (countChange)="invoiceCount = $event"></app-utility-invoices-tab>
         </mat-tab>
       }
 

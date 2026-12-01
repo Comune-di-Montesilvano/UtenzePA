@@ -13,7 +13,7 @@ import {isEditorRole} from '../../core/components/entity-sheet/sheet-utils';
 import {InvoicePatternsService} from '../invoice-import/invoice-patterns.service';
 import {EntityNavigatorService} from '../../core/services/entity-navigator.service';
 import {sinceDays} from '../../core/components/entity-sheet/sheet-utils';
-import {Anomalies, AnomaliesService} from '../../core/services/anomalies.service';
+import {Anomalies, AnomaliesService, DERIVATION_REASON_LABEL} from '../../core/services/anomalies.service';
 import {importIssueLabel} from '../invoice-import/import-issues';
 
 const formatDate = (iso: string | null): string => {
@@ -241,6 +241,22 @@ const formatDate = (iso: string | null): string => {
             </mat-expansion-panel>
             }
 
+            @if (data.contracts_draft_overdue.count > 0) {
+            <mat-expansion-panel>
+              <mat-expansion-panel-header>
+                <mat-panel-title>
+                  <span class="anomaly-count">{{ data.contracts_draft_overdue.count }}</span>
+                  Ordini in bozza scaduti (da emettere o eliminare)
+                </mat-panel-title>
+              </mat-expansion-panel-header>
+              <ul class="anomaly-list">
+                @for (c of data.contracts_draft_overdue.items; track c.id) {
+                  <li (click)="openContract(c.id)">#{{ c.id }} · {{ c.cig_contract || 'senza CIG' }} · previsto dal {{ dateIt(c.supply_start_date) }}</li>
+                }
+              </ul>
+            </mat-expansion-panel>
+            }
+
             @if (data.duplicate_cigs.count > 0) {
             <mat-expansion-panel>
               <mat-expansion-panel-header>
@@ -455,6 +471,36 @@ const formatDate = (iso: string | null): string => {
               </ul>
             </mat-expansion-panel>
             }
+            @if (data.utilities_paid_on_other_chapters.count > 0) {
+            <mat-expansion-panel>
+              <mat-expansion-panel-header>
+                <mat-panel-title>
+                  <span class="anomaly-count">{{ data.utilities_paid_on_other_chapters.count }}</span>
+                  Utenze pagate su altri capitoli (ultimi 12 mesi)
+                </mat-panel-title>
+              </mat-expansion-panel-header>
+              <ul class="anomaly-list">
+                @for (u of data.utilities_paid_on_other_chapters.items; track u.id) {
+                  <li (click)="openUtility(u.id)">{{ u.utility_id }} · {{ eur(u.amount) }} su {{ u.chapters }}</li>
+                }
+              </ul>
+            </mat-expansion-panel>
+            }
+            @if (data.utilities_destination_missing.count > 0) {
+            <mat-expansion-panel>
+              <mat-expansion-panel-header>
+                <mat-panel-title>
+                  <span class="anomaly-count">{{ data.utilities_destination_missing.count }}</span>
+                  Utenze senza capitolo dalla destinazione
+                </mat-panel-title>
+              </mat-expansion-panel-header>
+              <ul class="anomaly-list">
+                @for (u of data.utilities_destination_missing.items; track u.id) {
+                  <li (click)="openUtility(u.id)">{{ u.utility_id }} · {{ reasonLabel[u.reason] }}</li>
+                }
+              </ul>
+            </mat-expansion-panel>
+            }
             @if (data.chapters_over_budget.count > 0) {
             <mat-expansion-panel>
               <mat-expansion-panel-header>
@@ -481,6 +527,36 @@ const formatDate = (iso: string | null): string => {
               <ul class="anomaly-list">
                 @for (c of data.chapters_without_budget.items; track c.id) {
                   <li (click)="openChapter(c.id)">{{ c.chapter }} · {{ c.description }}</li>
+                }
+              </ul>
+            </mat-expansion-panel>
+            }
+            @if (data.chapters_commitments_short.count > 0) {
+            <mat-expansion-panel>
+              <mat-expansion-panel-header>
+                <mat-panel-title>
+                  <span class="anomaly-count">{{ data.chapters_commitments_short.count }}</span>
+                  Capitoli con impegni che non basteranno
+                </mat-panel-title>
+              </mat-expansion-panel-header>
+              <ul class="anomaly-list">
+                @for (c of data.chapters_commitments_short.items; track c.id) {
+                  <li (click)="openChapter(c.id)">{{ c.chapter }} · mancano {{ eur(c.missing) }} · {{ forecastAction[c.action] }}</li>
+                }
+              </ul>
+            </mat-expansion-panel>
+            }
+            @if (data.chapters_variation_needed.count > 0) {
+            <mat-expansion-panel>
+              <mat-expansion-panel-header>
+                <mat-panel-title>
+                  <span class="anomaly-count">{{ data.chapters_variation_needed.count }}</span>
+                  Capitoli da variare
+                </mat-panel-title>
+              </mat-expansion-panel-header>
+              <ul class="anomaly-list">
+                @for (c of data.chapters_variation_needed.items; track c.id) {
+                  <li (click)="openChapter(c.id)">{{ c.chapter }} · mancano {{ eur(c.missing) }} · da impegnare {{ eur(c.available) }}</li>
                 }
               </ul>
             </mat-expansion-panel>
@@ -558,6 +634,66 @@ const formatDate = (iso: string | null): string => {
               <ul class="anomaly-list">
                 @for (d of data.invoice_sdi_outcome_discarded.items; track d.invoice_id) {
                   <li (click)="openInvoice(d.invoice_id)">{{ d.number }}</li>
+                }
+              </ul>
+            </mat-expansion-panel>
+            }
+            @if (data.invoices_shares_mismatch.count > 0) {
+            <mat-expansion-panel>
+              <mat-expansion-panel-header>
+                <mat-panel-title>
+                  <span class="anomaly-count">{{ data.invoices_shares_mismatch.count }}</span>
+                  Fatture con quote d'impegno che non tornano col totale
+                </mat-panel-title>
+              </mat-expansion-panel-header>
+              <ul class="anomaly-list">
+                @for (d of data.invoices_shares_mismatch.items; track d.id) {
+                  <li (click)="openInvoice(d.id)">{{ d.number }} · quote {{ eur(d.shares) }} su {{ eur(d.total) }}</li>
+                }
+              </ul>
+            </mat-expansion-panel>
+            }
+            @if (data.accounting_import_stale.count > 0) {
+            <mat-expansion-panel>
+              <mat-expansion-panel-header>
+                <mat-panel-title>
+                  <span class="anomaly-count">{{ data.accounting_import_stale.count }}</span>
+                  Contabilità non aggiornata
+                </mat-panel-title>
+              </mat-expansion-panel-header>
+              <ul class="anomaly-list">
+                @for (s of data.accounting_import_stale.items; track s.id) {
+                  <li (click)="openAccountingImport()">{{ s.label }}</li>
+                }
+              </ul>
+            </mat-expansion-panel>
+            }
+            @if (data.accounting_liquidations_unmatched.count > 0) {
+            <mat-expansion-panel>
+              <mat-expansion-panel-header>
+                <mat-panel-title>
+                  <span class="anomaly-count">{{ data.accounting_liquidations_unmatched.count }}</span>
+                  Fatture pagate dalla ragioneria non trovate
+                </mat-panel-title>
+              </mat-expansion-panel-header>
+              <ul class="anomaly-list plain">
+                @for (d of data.accounting_liquidations_unmatched.items; track d.id) {
+                  <li>{{ d.number }}{{ d.date ? ' del ' + dateIt(d.date) : '' }} · {{ eur(d.amount) }} · impegno {{ d.commitment }}</li>
+                }
+              </ul>
+            </mat-expansion-panel>
+            }
+            @if (data.invoices_without_commitment.count > 0) {
+            <mat-expansion-panel>
+              <mat-expansion-panel-header>
+                <mat-panel-title>
+                  <span class="anomaly-count">{{ data.invoices_without_commitment.count }}</span>
+                  Fatture con contratto senza impegno
+                </mat-panel-title>
+              </mat-expansion-panel-header>
+              <ul class="anomaly-list">
+                @for (d of data.invoices_without_commitment.items; track d.id) {
+                  <li (click)="openInvoice(d.id)">{{ d.number }} · {{ eur(d.amount) }} · {{ d.reason === 'NO_COMMITMENTS' ? 'il contratto non ha impegni nell'esercizio' : 'impegni su più capitoli: da scegliere a mano' }}</li>
                 }
               </ul>
             </mat-expansion-panel>
@@ -735,9 +871,18 @@ export class AnomaliesCardComponent implements OnInit {
     return iso.split('-').reverse().join('/');
   }
 
+  readonly reasonLabel = DERIVATION_REASON_LABEL;
+
   eur(n: number): string {
     return n.toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
   }
+
+  // Come coprire l'ammanco del capitolo (piano del fabbisogno per tipo).
+  readonly forecastAction: Record<'commit' | 'move' | 'variation', string> = {
+    commit: 'da impegnare',
+    move: 'da spostare da altri capitoli',
+    variation: 'serve una variazione',
+  };
 
   openChapter(id: number): void {
     this.navigator.openBudgetChapter(id).subscribe(() => this.load());
@@ -770,6 +915,10 @@ export class AnomaliesCardComponent implements OnInit {
 
   openInvoiceImport(): void {
     this.router.navigate(['/invoice-import']);
+  }
+
+  openAccountingImport(): void {
+    this.router.navigate(['/accounting-import']);
   }
 
   openUtility(id: number): void {

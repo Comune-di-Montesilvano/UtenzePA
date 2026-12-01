@@ -6,6 +6,7 @@ import {ContractsService} from '../contracts/contract.service';
 import {BudgetChaptersService} from '../budget-chapters/budget-chapters.service';
 import {UtilityService} from '../utilities/utility.service';
 import {SDI_STATUS_LABELS, SDI_STATUS_NONE, SdiStatus} from './sdi-status';
+import {PAYMENT_STATUS_LABELS, PaymentStatus} from './payment-status';
 import {IMPORT_ISSUE_LABELS, INVOICE_ISSUE_SIGNAL_TYPES} from '../invoice-import/import-issues';
 
 const byLabel = (a: {label: string}, b: {label: string}) => (a.label ?? '').localeCompare(b.label ?? '');
@@ -29,6 +30,8 @@ export function invoiceFilters(): FilterDef[] {
         ...Object.values(SdiStatus).map(s => ({label: SDI_STATUS_LABELS[s], value: s})),
         {label: 'Senza messaggio SDI', value: SDI_STATUS_NONE},
       ]},
+    {key: 'payment_status', label: 'Pagamento', type: 'select', group: 'Documento',
+      options: Object.values(PaymentStatus).map(s => ({label: PAYMENT_STATUS_LABELS[s], value: s}))},
     {key: 'invoice_id', label: 'Numero fattura', type: 'text', group: 'Documento'},
     {key: 'protocol_number', label: 'Numero protocollo', type: 'text', group: 'Documento'},
     {key: 'notes_on_invoices', label: 'Note', type: 'text', group: 'Documento'},
@@ -36,7 +39,7 @@ export function invoiceFilters(): FilterDef[] {
       options: () => utilities.search({deleted: false}).pipe(map(list => list
         .map(u => ({label: u.utility_id, value: u.id, sublabel: u.utilityType?.name, searchText: `${u.utility_id} ${u.utility_code ?? ''}`}))
         .sort(byLabel)))},
-    {key: 'budget_chapter_ids', label: 'Capitoli (da impegni delle righe)', type: 'multi', group: 'Righe',
+    {key: 'budget_chapter_ids', label: 'Capitoli (dagli impegni della fattura)', type: 'multi', group: 'Righe',
       options: () => chapters.search({deleted: false}).pipe(map(list => list
         .map(b => ({label: `${b.chapter_code} - ${b.description}`, value: b.id}))
         .sort(byLabel)))},
@@ -52,6 +55,8 @@ export const INVOICE_SIGNALS: SignalDef[] = [
   {key: 'invoices_outside_supply_periods', label: 'Fuori dai periodi di attività', ids: items => items.map(i => i.invoice_id)},
   {key: 'invoice_lines_without_utility', label: 'Con righe senza utenza', ids: items => items.map(i => i.invoice_id)},
   {key: 'invoice_sdi_outcome_discarded', label: 'Esito scartato dallo SDI', ids: items => items.map(i => i.invoice_id)},
+  {key: 'invoices_shares_mismatch', label: "Quote d'impegno che non tornano col totale", ids: items => items.map(i => i.id)},
+  {key: 'invoices_without_commitment', label: 'Fatture con contratto senza impegno', ids: items => items.map(i => i.id)},
   // Differenze trovate dall'import fatture dalla PEC: una voce per tipo.
   ...INVOICE_ISSUE_SIGNAL_TYPES.map((type): SignalDef => ({
     key: 'invoice_import_issues',

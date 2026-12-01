@@ -27,15 +27,18 @@ import { InvoiceImportModule } from '@apis/invoice-import/invoice-import.module'
 import { UtilitySupplyModule } from '@apis/utility-supply/utility-supply.module';
 import { BudgetChapterSpendingModule } from '@apis/budget-chapter-spending/budget-chapter-spending.module';
 import { BudgetCommitmentsModule } from '@apis/budget-commitments/budget-commitments.module';
+import { AccountingImportModule } from '@apis/accounting-import/accounting-import.module';
 import { SpendingModule } from '@apis/spending/spending.module';
 import { PlantsModule } from '@apis/plants/plants.module';
 import { ComplexesModule } from '@apis/complexes/complexes.module';
 import { AttachmentsModule } from '@apis/attachments/attachments.module';
 import { ActTypesModule } from '@apis/act-types/act-types.module';
+import { SpendingDestinationsModule } from '@apis/spending-destinations/spending-destinations.module';
 import { ActsModule } from '@apis/acts/acts.module';
 import { AnomaliesModule } from '@apis/anomalies/anomalies.module';
 import { InvoicesModule } from '@apis/invoices/invoie.module';
 import { ConsipAgreementModule } from '@apis/consip-agreement/consip-agreement.module';
+import { ForecastModule } from '@apis/forecast/forecast.module';
 import { SettingsModule } from '@apis/settings/settings.module';
 import { ThirdPartiesModule } from '@apis/third-parties/third-parties.module';
 import { BackupModule } from '@apis/backup/backup.module';
@@ -71,15 +74,18 @@ import { AuditLogModule } from '@apis/audit-log/audit-log.module';
     UtilitySupplyModule,
     BudgetChapterSpendingModule,
     BudgetCommitmentsModule,
+    AccountingImportModule,
     SpendingModule,
     PlantsModule,
     ComplexesModule,
     AttachmentsModule,
     ActTypesModule,
+    SpendingDestinationsModule,
     ActsModule,
     AnomaliesModule,
     InvoicesModule,
     ConsipAgreementModule,
+    ForecastModule,
     SettingsModule,
     ThirdPartiesModule,
     BackupModule,

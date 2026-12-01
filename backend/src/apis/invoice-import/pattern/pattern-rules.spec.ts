@@ -10,6 +10,7 @@ import {
   PDF_PATH,
   pickPattern,
   isCreditNote,
+  isoDate,
   documentTypeOf,
   rulePaths,
   structureKey,
@@ -641,6 +642,54 @@ describe('extract: dati nel PDF allegato', () => {
     ]);
   });
 
+  it('rettifica TD01 col totale negativo: letture sì (sono dati del contatore), consumi no', () => {
+    const text = [
+      'Tipologia   Data   Letture',
+      'Stimata   31/05/2026   7.241',
+      'Rilevata   30/06/2026   7.220',
+    ].join('\n');
+    const r: PatternRules = {
+      ...rules({}),
+      readingTable: { layout: 'rows', label: 'Tipologia Data Letture' },
+    };
+    const negative = Buffer.from(
+      aca
+        .toString('utf8')
+        .replace('<ImportoTotaleDocumento>66.00<', '<ImportoTotaleDocumento>-63.44<'),
+    );
+    const result = extract(negative, r, text);
+    expect(result.lines[0].readings).toEqual([
+      { date: '2026-05-31', value: 7241, estimated: true },
+      { date: '2026-06-30', value: 7220, estimated: false },
+    ]);
+    expect(result.lines.every((l) => l.consumption === null)).toBe(true);
+    expect(missingPdfData(r, result, text)).toBeNull();
+    // Tabella attesa e non trovata: segnalata anche sulla rettifica.
+    expect(missingPdfData(r, extract(negative, r, 'altro'), 'altro')).toContain(
+      'letture del contatore',
+    );
+    // Nota di credito: nessuna lettura.
+    expect(extract(asCreditNote(aca), r, text).lines.every((l) => !l.readings.length)).toBe(true);
+  });
+
+  it('rettifica col totale negativo e contatore che riparte da zero: nessun consumo dalla tabella', () => {
+    const text = [
+      'Periodo',
+      'Tipo di',
+      'Consumo',
+      '31.08.2026 30.09.2026   Energia attiva   0   Rilevata   1.417   Rilevata   1.417 kWh   Effettivo',
+    ].join('\n');
+    const r: PatternRules = { ...rules({}), readingTable: { layout: 'rows', label: 'Consumo' } };
+    const negative = Buffer.from(
+      aca
+        .toString('utf8')
+        .replace('<ImportoTotaleDocumento>66.00<', '<ImportoTotaleDocumento>-1.00<'),
+    );
+    const line = extract(negative, r, text).lines[0];
+    expect(line.readings).toEqual([]);
+    expect(line.consumption).toBeNull();
+  });
+
   it('lettura iniziale 0: contatore che riparte da zero, la finale è il consumo (A2A)', () => {
     const text = [
       'Periodo',
@@ -709,6 +758,98 @@ describe('extract: dati nel PDF allegato', () => {
     expect(usesPdf(ACA_RULES)).toBe(false);
     expect(patternMatches(aca, r)).toBe(true);
     expect(rulePaths(r)).toEqual(rulePaths(rules({})));
+  });
+});
+
+describe('isoDate: mesi in lettere', () => {
+  const period = (text: string) => [isoDate(text), isoDate(text, true)];
+
+  it('intervallo di mesi con un anno solo (Wind)', () => {
+    expect(period('Corrispettivo canone. Periodo rif. Luglio-Agosto 2026 ')).toEqual([
+      '2026-07-01',
+      '2026-08-31',
+    ]);
+  });
+
+  it("mese singolo: dal primo all'ultimo giorno", () => {
+    expect(period('periodo giugno 2026')).toEqual(['2026-06-01', '2026-06-30']);
+    expect(period('FEBBRAIO 2028')).toEqual(['2028-02-01', '2028-02-29']);
+  });
+
+  it("a cavallo d'anno, con o senza il primo anno", () => {
+    expect(period('Dicembre 2025 - Gennaio 2026')).toEqual(['2025-12-01', '2026-01-31']);
+    expect(period('dicembre/gennaio 2026')).toEqual(['2025-12-01', '2026-01-31']);
+  });
+
+  it('abbreviazioni', () => {
+    expect(period('lug-ago 2026')).toEqual(['2026-07-01', '2026-08-31']);
+    expect(period('Set. 2026')).toEqual(['2026-09-01', '2026-09-30']);
+  });
+
+  it('mesi e date nello stesso testo: in ordine di comparsa', () => {
+    expect(period('emessa il 05/09/2026, periodo luglio 2026')).toEqual([
+      '2026-09-05',
+      '2026-07-31',
+    ]);
+  });
+
+  it('intervallo «dal X al Y» dopo il testo: inizio X, fine Y (stessa regola dei mesi)', () => {
+    const withDescription = (text: string) =>
+      Buffer.from(
+        pod
+          .toString('utf8')
+          .replace(
+            '<Descrizione>Spesa per la materia energia</Descrizione>',
+            `<Descrizione>${text}</Descrizione>`,
+          ),
+      );
+    const word = { kind: 'textAfter' as const, path: 'Descrizione', word: 'rif.|dal' };
+    const r: PatternRules = {
+      header: {},
+      line: { ...POD_RULES.line, periodStart: word, periodEnd: word },
+    };
+    const period = (text: string) => {
+      const line = extract(withDescription(text), r).lines[0];
+      return [line.periodStart, line.periodEnd];
+    };
+    expect(period('Canone ADSL Noleggio dal 01/09/2026 al 31/10/2026')).toEqual([
+      '2026-09-01',
+      '2026-10-31',
+    ]);
+    expect(period('Canone dal 01.09.2026 - 30.09.2026')).toEqual(['2026-09-01', '2026-09-30']);
+    expect(period('Canone internet. Periodo rif. Luglio-Agosto 2026')).toEqual([
+      '2026-07-01',
+      '2026-08-31',
+    ]);
+    // Una data sola: inizio e fine coincidono, come prima.
+    expect(period('Una tantum dal 15/09/2026')).toEqual(['2026-09-15', '2026-09-15']);
+  });
+
+  it('regola «Dopo il testo» sulla descrizione della riga (Wind)', () => {
+    const xml = Buffer.from(
+      pod
+        .toString('utf8')
+        .replace(
+          '<Descrizione>Spesa per la materia energia</Descrizione>',
+          '<Descrizione><![CDATA[QUO-09349 Corrispettivo canone connettività. Periodo rif. Luglio-Agosto 2026 ]]></Descrizione>',
+        ),
+    );
+    const r: PatternRules = {
+      header: {},
+      line: {
+        ...POD_RULES.line,
+        periodStart: { kind: 'textAfter', path: 'Descrizione', word: 'Periodo rif.' },
+        periodEnd: { kind: 'textAfter', path: 'Descrizione', word: 'Periodo rif.' },
+      },
+    };
+    const line = extract(xml, r).lines[0];
+    expect([line.periodStart, line.periodEnd]).toEqual(['2026-07-01', '2026-08-31']);
+  });
+
+  it('niente falsi positivi dentro le parole o senza anno', () => {
+    expect(isoDate('Marca 2026')).toBeNull();
+    expect(isoDate('Smart 2026')).toBeNull();
+    expect(isoDate('canone di luglio')).toBeNull();
   });
 });
 

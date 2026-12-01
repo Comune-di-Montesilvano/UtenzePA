@@ -11,6 +11,12 @@
     @if (sdiBadge) {
       <app-status-badge [info]="sdiBadge"></app-status-badge>
     }
+    @if (paymentBadge) {
+      <app-status-badge [info]="paymentBadge"></app-status-badge>
+    }
+    @if (data.item.source === 'ACCOUNTING') {
+      <app-status-badge [info]="accountingBadge"></app-status-badge>
+    }
   </ng-container>
 
   <form [formGroup]="form">
@@ -78,21 +84,81 @@
           [lines]="lines"
           [total]="form.controls.total_amount.value"
           [utilityOptions]="utilityOptions"
-          [commitmentOptions]="commitmentOptions"
           [readOnly]="!canEdit"
-          [contractId]="form.controls.contratto_id_fk.value"
           (optionsStale)="onOptionsStale($event)"
           (linesChange)="lines = $event; checkBudget()">
         </app-invoice-lines-tab>
-        @for (w of budgetWarnings; track w.budget_chapter_id + '-' + w.year) {
-          <div class="budget-warning tone-warn">
-            <mat-icon>warning</mat-icon>
-            Capitolo {{ w.chapter }}: con questa fattura il fatturato {{ w.year }} supera l'assestato ({{ eur(w.invoiced) }} su {{ eur(w.adjusted_budget) }}).
-          </div>
-        }
+        <ng-container [ngTemplateOutlet]="budgetWarningsTpl"></ng-container>
       </mat-tab>
+
+      <mat-tab aria-label="Impegni">
+        <ng-template mat-tab-label>
+          <app-tab-label icon="request_quote" label="Impegni" [count]="(editedShares ?? savedShares).length" [error]="sharesTouched && sharesInvalid() >= 0"></app-tab-label>
+        </ng-template>
+        <app-invoice-commitments-tab
+          [shares]="savedShares"
+          [edited]="editedShares"
+          [commitments]="commitments"
+          [commitmentOptions]="commitmentOptions"
+          [total]="sharesTotal"
+          [competence]="competence"
+          [readOnly]="!canEdit"
+          [contractId]="form.controls.contratto_id_fk.value"
+          [supplierId]="form.controls.supplier_id_fk.value"
+          [stale]="sharesStale"
+          [touched]="sharesTouched"
+          (optionsStale)="onOptionsStale($event)"
+          (editedChange)="onSharesChange($event)">
+        </app-invoice-commitments-tab>
+        <ng-container [ngTemplateOutlet]="budgetWarningsTpl"></ng-container>
+      </mat-tab>
+
+      @if (hasPayment) {
+        <mat-tab aria-label="Pagamento">
+          <ng-template mat-tab-label>
+            <app-tab-label icon="paid" label="Pagamento" [count]="payments.length"></app-tab-label>
+          </ng-template>
+          @if (paymentNote) {
+            <p>{{ paymentNote }}</p>
+          } @else {
+            <table class="sheet-table">
+              <thead>
+                <tr>
+                  <th>Liquidazione</th>
+                  <th>Impegno</th>
+                  <th>Importo</th>
+                  <th>Mandato</th>
+                  <th>Emesso il</th>
+                  <th>Pagato il</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of payments; track $index) {
+                  <tr>
+                    <td>{{ p.liquidation_number || '—' }}</td>
+                    <td>{{ p.commitment }}</td>
+                    <td>{{ eur(p.amount) }}</td>
+                    <td>{{ p.mandate_number || 'Nessun mandato' }}</td>
+                    <td>{{ dayIt(p.mandate_date) }}</td>
+                    <td>{{ dayIt(p.paid_date) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </mat-tab>
+      }
     </mat-tab-group>
   </form>
+
+  <ng-template #budgetWarningsTpl>
+    @for (w of budgetWarnings; track w.budget_chapter_id + '-' + w.year) {
+      <div class="budget-warning tone-warn">
+        <mat-icon>warning</mat-icon>
+        Capitolo {{ w.chapter }}: con questa fattura il fatturato {{ w.year }} supera l'assestato ({{ eur(w.invoiced) }} su {{ eur(w.adjusted_budget) }}).
+      </div>
+    }
+  </ng-template>
 
   <ng-container sheetActions>
     @if (hasSdiDocument) {

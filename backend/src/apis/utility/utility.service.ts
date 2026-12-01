@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
 import { Utility } from './entity/utility.entity';
@@ -15,15 +15,41 @@ import { Plant } from '@apis/plants/entity/plant.entity';
 import { ConsumptionRecalcService } from '@apis/utility-consumptions/consumption-recalc.service';
 import { EstimateSource } from '@apis/utility-consumptions/enum/estimate-source.enum';
 import { findMeterConflict } from './meter-number.helper';
-import { AreraCategory, ARERA_NONE, GasUseCategory, isAreraCategoryAllowed } from './arera-category';
+import {
+  AreraCategory,
+  ARERA_NONE,
+  GasUseCategory,
+  isAreraCategoryAllowed,
+} from './arera-category';
 import { HardTypeEnum } from '@apis/utility-types/enum/hard-type.enum';
-import { costInfo, costStatusSql, inChargeSql, SupplyPending, supplyPending, SupplyPendingType } from './cost-status';
-import { GrantUtilityDecisionValue, SupplyEventType } from '@apis/utility-supply/enum/supply-event-type.enum';
+import {
+  costInfo,
+  costStatusSql,
+  inChargeSql,
+  SupplyPending,
+  supplyPending,
+  SupplyPendingType,
+} from './cost-status';
+import {
+  GrantUtilityDecisionValue,
+  SupplyEventType,
+} from '@apis/utility-supply/enum/supply-event-type.enum';
 import { UtilitySupplyEvent } from '@apis/utility-supply/entity/utility-supply-event.entity';
 import { maintenanceInfo, maintenanceStatusSql } from './maintenance-status';
-import { SupplyReconcileService, romeDay, dbDay } from '@apis/utility-supply/supply-reconcile.service';
+import { SupplyReconcileService, romeDay } from '@apis/utility-supply/supply-reconcile.service';
+import { dbDay } from '@/helpers/date.helpers';
 import { GrantUtilityDecision } from '@apis/utility-supply/entity/grant-utility-decision.entity';
 import { SupplyEventsService } from '@apis/utility-supply/supply-events.service';
+import { CommitmentReconcileService } from '@apis/budget-commitments/commitment-reconcile.service';
+import { UtilityType } from '@apis/utility-types/entity/utility_type.entity';
+import {
+  CURRENT_CONTRACT_FILTER,
+  CURRENT_CONTRACT_ORDER,
+  currentContractPairs,
+} from './utility.sql';
+import { nextContract } from './next-contract';
+import { ChapterDerivationService } from '@apis/spending-destinations/chapter-derivation.service';
+import { ChapterSource } from '@apis/spending-destinations/chapter-source.enum';
 
 // Colonne scritte solo dalla riconciliazione dello storico (apis/utility-supply):
 // mai dal payload di create/update, anche se un chiamante interno le passasse,
@@ -66,6 +92,8 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     private readonly plantRepo: Repository<Plant>,
     private readonly supplyReconcile: SupplyReconcileService,
     private readonly supplyEvents: SupplyEventsService,
+    private readonly commitments: CommitmentReconcileService,
+    @Optional() private readonly chapterDerivation?: ChapterDerivationService,
   ) {
     super();
   }
@@ -143,12 +171,12 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
                 .select('cu.utility_id', 'utility_id')
                 .addSelect('c.id', 'contract_id')
                 .addSelect(
-                  'ROW_NUMBER() OVER (PARTITION BY cu.utility_id ORDER BY c.supply_start_date DESC, c.id DESC)',
+                  `ROW_NUMBER() OVER (PARTITION BY cu.utility_id ${CURRENT_CONTRACT_ORDER})`,
                   'rn',
                 )
                 .from('contract_utilities', 'cu')
                 .innerJoin('contracts', 'c', 'c.id = cu.contract_id AND c.deleted = 0')
-                .where('c.closed = 0 AND (c.supply_expiry_date IS NULL OR c.supply_expiry_date >= CURDATE())'),
+                .where(CURRENT_CONTRACT_FILTER),
             'ranked',
           )
           .where('ranked.rn = 1'),
@@ -179,20 +207,7 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
       return result;
     }
 
-    const pairs: { utility_id: number; contract_id: number }[] = await this.repo.manager.query(
-      `SELECT ranked.utility_id, ranked.contract_id FROM (
-         SELECT cu.utility_id, c.id AS contract_id,
-                ROW_NUMBER() OVER (
-                  PARTITION BY cu.utility_id
-                  ORDER BY c.supply_start_date DESC, c.id DESC
-                ) AS rn
-         FROM contract_utilities cu
-         INNER JOIN contracts c ON c.id = cu.contract_id AND c.deleted = 0
-         WHERE cu.utility_id IN (?)
-           AND c.closed = 0 AND (c.supply_expiry_date IS NULL OR c.supply_expiry_date >= CURDATE())
-       ) ranked WHERE ranked.rn = 1`,
-      [utilityIds],
-    );
+    const pairs = await currentContractPairs(this.repo.manager, utilityIds);
 
     if (!pairs.length) {
       return result;
@@ -227,9 +242,14 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     decisions?: Map<number, GrantUtilityDecisionValue | null>,
     pending?: SupplyPending | null,
   ): Utility {
+    const next = nextContract(utility.contratti ?? [], current, romeDay(new Date()));
     return {
       ...utility,
       supplier: current?.supplier ?? null,
+      // Fornitore che subentra (ordine già firmato che parte più avanti).
+      next_supplier: next?.supplier ?? null,
+      next_supply_start_date: next?.supply_start_date ?? null,
+      next_contract_draft: next?.draft ?? false,
       supplier_id_fk: current?.supplier_id_fk ?? null,
       cig_contract: current?.cig_contract ?? null,
       consip_order: current?.consip_order ?? null,
@@ -278,8 +298,16 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     qb.leftJoinAndSelect('utilizerGrants.parties', 'grantParties', 'grantParties.deleted = 0');
     qb.leftJoinAndSelect('Utility.budgetChapter', 'budgetChapter', 'budgetChapter.deleted = 0');
     qb.leftJoinAndSelect('Utility.contratti', 'contratti', 'contratti.deleted = 0');
-    qb.leftJoinAndSelect('contratti.supplier', 'contrattiSupplier', 'contrattiSupplier.deleted = 0');
-    qb.leftJoinAndSelect('contratti.consipAgreement', 'contrattiConsipAgreement', 'contrattiConsipAgreement.deleted = 0');
+    qb.leftJoinAndSelect(
+      'contratti.supplier',
+      'contrattiSupplier',
+      'contrattiSupplier.deleted = 0',
+    );
+    qb.leftJoinAndSelect(
+      'contratti.consipAgreement',
+      'contrattiConsipAgreement',
+      'contrattiConsipAgreement.deleted = 0',
+    );
 
     this.joinCurrentContract(qb);
 
@@ -449,7 +477,9 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
       if (filters.arera_category === ARERA_NONE) {
         qb.andWhere('Utility.arera_category IS NULL');
       } else {
-        qb.andWhere('Utility.arera_category = :arera_category', { arera_category: filters.arera_category });
+        qb.andWhere('Utility.arera_category = :arera_category', {
+          arera_category: filters.arera_category,
+        });
       }
     }
     if (filters?.gas_use_category) {
@@ -497,7 +527,12 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     const pending = await this.loadSupplyPending(utilities.map((u) => u.id));
 
     return utilities.map((utility) =>
-      this.withCurrentContractFields(utility, currentContracts.get(utility.id), undefined, pending.get(utility.id)),
+      this.withCurrentContractFields(
+        utility,
+        currentContracts.get(utility.id),
+        undefined,
+        pending.get(utility.id),
+      ),
     );
   }
 
@@ -557,8 +592,16 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     qb.leftJoinAndSelect('utilizerGrants.parties', 'grantParties', 'grantParties.deleted = 0');
     qb.leftJoinAndSelect('Utility.budgetChapter', 'budgetChapter', 'budgetChapter.deleted = 0');
     qb.leftJoinAndSelect('Utility.contratti', 'contratti', 'contratti.deleted = 0');
-    qb.leftJoinAndSelect('contratti.supplier', 'contrattiSupplier', 'contrattiSupplier.deleted = 0');
-    qb.leftJoinAndSelect('contratti.consipAgreement', 'contrattiConsipAgreement', 'contrattiConsipAgreement.deleted = 0');
+    qb.leftJoinAndSelect(
+      'contratti.supplier',
+      'contrattiSupplier',
+      'contrattiSupplier.deleted = 0',
+    );
+    qb.leftJoinAndSelect(
+      'contratti.consipAgreement',
+      'contrattiConsipAgreement',
+      'contrattiConsipAgreement.deleted = 0',
+    );
     qb.where('Utility.deleted = :deleted', { deleted: false });
     qb.andWhere('currentConsipAgreement.safeguard = :safeguard', { safeguard: 1 });
 
@@ -567,7 +610,12 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     const pending = await this.loadSupplyPending(utilities.map((u) => u.id));
 
     return utilities.map((utility) =>
-      this.withCurrentContractFields(utility, currentContracts.get(utility.id), undefined, pending.get(utility.id)),
+      this.withCurrentContractFields(
+        utility,
+        currentContracts.get(utility.id),
+        undefined,
+        pending.get(utility.id),
+      ),
     );
   }
 
@@ -585,8 +633,16 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     qb.leftJoinAndSelect('Utility.updated_by', 'updated_by');
     qb.leftJoinAndSelect('Utility.transferredTo', 'transferredTo');
     qb.leftJoinAndSelect('Utility.contratti', 'contratti', 'contratti.deleted = 0');
-    qb.leftJoinAndSelect('contratti.supplier', 'contrattiSupplier', 'contrattiSupplier.deleted = 0');
-    qb.leftJoinAndSelect('contratti.consipAgreement', 'contrattiConsipAgreement', 'contrattiConsipAgreement.deleted = 0');
+    qb.leftJoinAndSelect(
+      'contratti.supplier',
+      'contrattiSupplier',
+      'contrattiSupplier.deleted = 0',
+    );
+    qb.leftJoinAndSelect(
+      'contratti.consipAgreement',
+      'contrattiConsipAgreement',
+      'contrattiConsipAgreement.deleted = 0',
+    );
 
     this.joinCurrentContract(qb);
 
@@ -600,7 +656,12 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     const currentContracts = await this.loadCurrentContracts([utility.id]);
     const decisions = await this.loadDecisions(utility.id);
     const pending = await this.loadSupplyPending([utility.id]);
-    return this.withCurrentContractFields(utility, currentContracts.get(utility.id), decisions, pending.get(utility.id));
+    return this.withCurrentContractFields(
+      utility,
+      currentContracts.get(utility.id),
+      decisions,
+      pending.get(utility.id),
+    );
   }
 
   // Decisioni sui contratti: solo per la scheda (findAll evita l'N+1).
@@ -615,7 +676,9 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
 
   // Attivazioni e cessazioni richieste e non ancora avvenute, per utenza
   // (badge del tab «Fornitura»). Data = richiesta, altrimenti inserimento.
-  private async loadSupplyPending(utilityIds: number[]): Promise<Map<number, SupplyPending | null>> {
+  private async loadSupplyPending(
+    utilityIds: number[],
+  ): Promise<Map<number, SupplyPending | null>> {
     const result = new Map<number, SupplyPending | null>();
     if (!utilityIds.length) return result;
     const rows = await this.repo.manager.getRepository(UtilitySupplyEvent).find({
@@ -631,7 +694,10 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     const byUtility = new Map<number, { type: SupplyPendingType; since: string }[]>();
     for (const r of rows ?? []) {
       const since = dbDay(r.requested_on) ?? romeDay(r.create_date);
-      byUtility.set(r.utility_id_fk, [...(byUtility.get(r.utility_id_fk) ?? []), { type: r.type as SupplyPendingType, since }]);
+      byUtility.set(r.utility_id_fk, [
+        ...(byUtility.get(r.utility_id_fk) ?? []),
+        { type: r.type as SupplyPendingType, since },
+      ]);
     }
     const today = romeDay(new Date());
     for (const [id, requests] of byUtility) result.set(id, supplyPending(requests, today));
@@ -640,13 +706,21 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
 
   // Stima annua inserita a mano: MANUAL con data (valida 12 mesi, poi la
   // sovrascrive lo storico); 0 = "nessuna stima manuale", torna a storico.
-  private estimateFields(value: number): Pick<Utility, 'estimated_consumption_source' | 'estimated_consumption_set_at'> {
+  private estimateFields(
+    value: number,
+  ): Pick<Utility, 'estimated_consumption_source' | 'estimated_consumption_set_at'> {
     return value > 0
-      ? { estimated_consumption_source: EstimateSource.MANUAL, estimated_consumption_set_at: new Date() }
+      ? {
+          estimated_consumption_source: EstimateSource.MANUAL,
+          estimated_consumption_set_at: new Date(),
+        }
       : { estimated_consumption_source: EstimateSource.NONE, estimated_consumption_set_at: null };
   }
 
-  private async assertMeterAvailable(meterNumber: string | null | undefined, utilityId: number | null): Promise<void> {
+  private async assertMeterAvailable(
+    meterNumber: string | null | undefined,
+    utilityId: number | null,
+  ): Promise<void> {
     const conflict = await findMeterConflict(this.repo, meterNumber, utilityId);
     if (conflict) {
       throw new BadRequestException(
@@ -656,18 +730,20 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
   }
 
   // La tipologia ARERA deve appartenere al tipo dell'utenza (luce/acqua/gas;
-  // Internet nessuna); la categoria d'uso esiste solo per il gas. hard_type
-  // letto con una query diretta: il service non ha il repository dei tipi.
+  // Internet nessuna); la categoria d'uso esiste solo per il gas.
   private async assertAreraCategory(
     utilityTypeId: number | null | undefined,
     category: AreraCategory | null | undefined,
     gasUse: GasUseCategory | null | undefined = null,
   ): Promise<void> {
     if (!category && !gasUse) return;
-    const rows: { hard_type: HardTypeEnum }[] = utilityTypeId
-      ? await this.repo.manager.query('SELECT hard_type FROM utility_types WHERE id = ?', [utilityTypeId])
-      : [];
-    const hardType = rows[0]?.hard_type;
+    const type = utilityTypeId
+      ? await this.repo.manager.getRepository(UtilityType).findOne({
+          select: { hard_type: true },
+          where: { id: utilityTypeId },
+        })
+      : null;
+    const hardType = type?.hard_type;
     if (category && (!hardType || !isAreraCategoryAllowed(hardType, category))) {
       throw new BadRequestException('Tipologia ARERA non valida per il tipo di utenza.');
     }
@@ -676,12 +752,23 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     }
   }
 
+  // Destinazioni, collegamenti o capitoli cambiati: capitolo delle utenze ricalcolato.
   async create(dto: CreateUtilityDto, userId?: number): Promise<Utility> {
+    const result = await this.createWithoutDerivation(dto, userId);
+    await this.chapterDerivation?.requestAllSafe();
+    return result;
+  }
+
+  private async createWithoutDerivation(dto: CreateUtilityDto, userId?: number): Promise<Utility> {
     const { asset_ids, plant_ids, initial_supply, ...rest } = withoutSupplyFields(dto);
     // Matricola salvata già normalizzata nei bordi (import Access: tab/NBSP).
     if (typeof rest.meter_number === 'string') rest.meter_number = rest.meter_number.trim();
     await this.assertMeterAvailable(rest.meter_number, null);
-    await this.assertAreraCategory(rest.utility_type_id_fk, rest.arera_category, rest.gas_use_category);
+    await this.assertAreraCategory(
+      rest.utility_type_id_fk,
+      rest.arera_category,
+      rest.gas_use_category,
+    );
     const estimate = Number(rest.estimated_annual_consumption ?? 0);
     const assets = await this.resolveAssets(asset_ids ?? []);
     const plants = await this.resolvePlants(plant_ids ?? []);
@@ -737,12 +824,26 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
       });
       return reloaded ?? saved;
     } catch (error) {
-      this.logger.error(`Utenza ${saved.id} creata ma non riletta dopo la riconciliazione`, error as Error);
+      this.logger.error(
+        `Utenza ${saved.id} creata ma non riletta dopo la riconciliazione`,
+        error as Error,
+      );
       return saved;
     }
   }
 
+  // Destinazioni, collegamenti o capitoli cambiati: capitolo delle utenze ricalcolato.
   async update(id: number, dto: UpdateUtilityDto, userId?: number): Promise<Utility> {
+    const result = await this.updateWithoutDerivation(id, dto, userId);
+    await this.chapterDerivation?.requestAllSafe();
+    return result;
+  }
+
+  private async updateWithoutDerivation(
+    id: number,
+    dto: UpdateUtilityDto,
+    userId?: number,
+  ): Promise<Utility> {
     const { asset_ids, plant_ids, ...rest } = withoutSupplyFields(dto);
     // Matricola salvata già normalizzata nei bordi (import Access: tab/NBSP).
     if (typeof rest.meter_number === 'string') rest.meter_number = rest.meter_number.trim();
@@ -755,6 +856,10 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
       ...(linksChanged ? { relations: { assets: true, plants: true } } : {}),
     });
     if (!current) throw new BadRequestException('Utenza non trovata');
+    // Capitolo ricavato dalla destinazione: non si cambia a mano. Il valore
+    // inviato si ignora (la scheda aperta può averne uno superato da un
+    // ricalcolo fatto nel frattempo, es. destinazione cambiata dall'immobile).
+    if (current.chapter_source === ChapterSource.DERIVED) delete rest.budget_chapter_code_fk;
     // Valida se cambia la tipologia o il tipo: un cambio di tipo che lascia
     // la tipologia vecchia (non più ammessa) va rifiutato.
     if (
@@ -774,7 +879,10 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     }
 
     const normalizeMeter = (m?: string | null) => (m ?? '').trim().toLowerCase();
-    if (rest.meter_number !== undefined && normalizeMeter(rest.meter_number) !== normalizeMeter(current.meter_number)) {
+    if (
+      rest.meter_number !== undefined &&
+      normalizeMeter(rest.meter_number) !== normalizeMeter(current.meter_number)
+    ) {
       await this.assertMeterAvailable(rest.meter_number, id);
     }
 
@@ -793,11 +901,18 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
       estimateReset = value === 0;
     }
 
+    // Le righe automatiche prendono il capitolo dell'utenza: vanno riassegnate.
+    // Confronto prima di super.update, che aggiorna l'entity letta.
+    const chapterChanged =
+      rest.budget_chapter_code_fk !== undefined &&
+      (rest.budget_chapter_code_fk ?? null) !== (current.budget_chapter_code_fk ?? null);
     await super.update(id, payload as UpdateUtilityDto, userId);
 
     if (estimateReset) {
       await this.recalc.recalcUtility(id);
     }
+
+    if (chapterChanged) await this.commitments.reconcileUtilities([id]);
 
     if (linksChanged) {
       // repo.findOne diretto (non this.findOne, che proietta i campi del
@@ -823,7 +938,8 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
             .map((a) => a.id)
             .sort((x, y) => x - y)
             .join(',');
-        if (key(beforeAssets) !== key(assets)) await this.supplyReconcile.reconcileManySafe([id], userId);
+        if (key(beforeAssets) !== key(assets))
+          await this.supplyReconcile.reconcileManySafe([id], userId);
       }
     }
 
@@ -842,7 +958,9 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     if (oldIds.join(',') === newIds.join(',')) return;
     const newAssets = await this.assetRepo.find({ where: { id: In(newIds) } });
     const names = (list: Asset[], order: number[]) =>
-      order.map((assetId) => list.find((a) => a.id === assetId)?.asset_name ?? `#${assetId}`).join(', ');
+      order
+        .map((assetId) => list.find((a) => a.id === assetId)?.asset_name ?? `#${assetId}`)
+        .join(', ');
     await this.recordAudit(AuditAction.UPDATE, id, userId, [
       {
         fieldName: 'asset_ids',
@@ -913,7 +1031,13 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     return ids.map((assetId) => ({ id: assetId }) as Asset);
   }
 
+  // Destinazioni, collegamenti o capitoli cambiati: capitolo delle utenze ricalcolato.
   async remove(id: number, updatedByUserId: number): Promise<void> {
+    await this.removeWithoutDerivation(id, updatedByUserId);
+    await this.chapterDerivation?.requestAllSafe();
+  }
+
+  private async removeWithoutDerivation(id: number, updatedByUserId: number): Promise<void> {
     // Nota: usa repo.findOne diretto (non this.findOne, che ora restituisce
     // un oggetto "appiattito" con i campi del contratto corrente) per non
     // rischiare di persistere quei valori derivati sulle colonne dirette di

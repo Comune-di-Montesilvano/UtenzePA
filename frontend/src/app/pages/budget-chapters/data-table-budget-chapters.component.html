@@ -1,5 +1,5 @@
 <app-list-toolbar [count]="data.length"
-                  createLabel="Nuovo capitolo"
+                  [createLabel]="accountingActive ? null : 'Nuovo capitolo'"
                   [columns]="allColumns"
                   [selectedColumns]="selectedColumns"
                   [compareColumns]="compareColumns"
@@ -21,6 +21,7 @@
           <mat-icon>edit</mat-icon>
         </button>
       }
+      @if (!(accountingActive && item.source === accountingSource)) {
       <button mat-icon-button
               [class.mat-action-success]="item.deleted"
               [class.mat-action-danger]="!item.deleted"
@@ -30,6 +31,7 @@
               [attr.aria-label]="item.deleted ? 'Ripristina' : 'Elimina'">
         <mat-icon>{{ item.deleted ? 'restore' : 'delete' }}</mat-icon>
       </button>
+      }
     </td>
   </ng-container>
 
@@ -69,7 +71,7 @@
   </ng-container>
 
   <ng-container matColumnDef="available">
-    <th mat-header-cell *matHeaderCellDef>Disponibile {{ year }}</th>
+    <th mat-header-cell *matHeaderCellDef><span class="tip" matTooltip="Assestato meno impegnato: quanto si può ancora impegnare">Da impegnare {{ year }}</span></th>
     <td mat-cell *matCellDef="let item" style="text-align: right;">
       @if (yearByChapter.get(item.id)?.over_budget) {
         <span class="tone-danger" style="border-radius: 10px; padding: 1px 8px;">Oltre l'assestato</span>

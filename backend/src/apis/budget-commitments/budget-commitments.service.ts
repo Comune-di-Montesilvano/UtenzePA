@@ -1,16 +1,139 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import {
+  assertCanChange,
+  assertCanCreate,
+  changedFields,
+} from '@apis/accounting-import/accounting-lock';
+import { AccountingStateService } from '@apis/accounting-import/accounting-state.service';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { BaseService } from '@apis/shared/base.service';
 import { AuditAction } from '@apis/audit-log/entity/audit-log.entity';
 import { Contract } from '@apis/contracts/entity/contract.entity';
 import { BudgetChapter } from '@apis/budget-chapters/entity/budgetChapter.entity';
-import { InvoiceLine } from '@apis/invoices/entity/invoice-line.entity';
+import { CommitmentShareSource } from '@apis/invoices/entity/commitment-share-source.enum';
+import * as q from './budget-commitments.queries';
 import { BudgetCommitment } from './entity/budget-commitment.entity';
 import { CreateBudgetCommitmentDto } from './dto/create-budget-commitment.dto';
 import { UpdateBudgetCommitmentDto } from './dto/update-budget-commitment.dto';
+import { SearchBudgetCommitmentDto } from './dto/search-budget-commitment.dto';
+import { CommitmentReconcileService } from './commitment-reconcile.service';
+import { commitmentLabel } from './commitment-label';
+import { idList } from './id-list';
+import { annualityFor } from './annuality';
+import { dbDay } from '@/helpers/date.helpers';
 
 const toNumber = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+// Annualità per l'audit: «2026: 100.00; 2027: —».
+const yearsLabel = (years: { fiscal_year: number; amount: number | string | null }[]): string =>
+  [...years]
+    .sort((a, b) => a.fiscal_year - b.fiscal_year)
+    .map((y) => `${y.fiscal_year}: ${y.amount === null ? '—' : Number(y.amount).toFixed(2)}`)
+    .join('; ');
+
+const LOCKED_FIELDS = [
+  'commitment_year',
+  'commitment_num',
+  'commitment_sub',
+  'budget_chapter_id_fk',
+  'supplier_id_fk',
+];
+
+export interface CommitmentYearRow {
+  fiscal_year: number;
+  amount: number | null;
+  spent: number;
+  remaining: number | null;
+}
+
+export interface CommitmentRow {
+  id: number;
+  commitment_year: number | null;
+  commitment_num: number | null;
+  commitment_sub: number | null;
+  label: string;
+  budget_chapter_id_fk: number;
+  chapter_label: string;
+  chapter_description: string | null;
+  // Prima annualità; importo, speso e rimanenza = somme delle annualità
+  // (importo null se un'annualità non ce l'ha).
+  fiscal_year: number;
+  amount: number | null;
+  spent: number;
+  remaining: number | null;
+  years: CommitmentYearRow[];
+  supplier_id_fk: number | null;
+  supplier_name: string | null;
+  contract_ids: number[];
+  notes: string | null;
+  // MANUAL o ACCOUNTING (dalla contabilità: in sola lettura con l'import attivo).
+  source: string;
+  deleted: boolean;
+}
+
+// Quota dell'impegno su una fattura; progressive = speso cumulato in ordine
+// di consumo (data fattura, fattura).
+export interface CommitmentInvoice {
+  share_id: number;
+  invoice_id: number;
+  invoice_number: string;
+  invoice_date: string;
+  amount: number;
+  fiscal_year: number;
+  source: CommitmentShareSource;
+  progressive: number;
+}
+
+function toYears(v: unknown): CommitmentYearRow[] {
+  const list = (typeof v === 'string' ? JSON.parse(v) : (v ?? [])) as Record<string, unknown>[];
+  return list
+    .map((y) => {
+      const amount = toNumber(y.amount);
+      const spent = round2(Number(y.spent ?? 0));
+      return {
+        fiscal_year: Number(y.fiscal_year),
+        amount,
+        spent,
+        remaining: amount === null ? null : round2(amount - spent),
+      };
+    })
+    .sort((a, b) => a.fiscal_year - b.fiscal_year);
+}
+
+function toRow(r: Record<string, unknown>): CommitmentRow {
+  const years = toYears(r.years);
+  const amount =
+    years.length && years.every((y) => y.amount !== null)
+      ? round2(years.reduce((sum, y) => sum + y.amount!, 0))
+      : null;
+  const spent = round2(Number(r.spent ?? 0));
+  return {
+    id: Number(r.id),
+    commitment_year: toNumber(r.commitment_year),
+    commitment_num: toNumber(r.commitment_num),
+    commitment_sub: toNumber(r.commitment_sub),
+    label: commitmentLabel(
+      toNumber(r.commitment_year),
+      toNumber(r.commitment_num),
+      toNumber(r.commitment_sub),
+    ),
+    budget_chapter_id_fk: Number(r.budget_chapter_id_fk),
+    chapter_label: String(r.chapter_label ?? ''),
+    chapter_description: (r.chapter_description as string | null) ?? null,
+    fiscal_year: Number(r.fiscal_year),
+    amount,
+    spent,
+    remaining: amount === null ? null : round2(amount - spent),
+    years,
+    supplier_id_fk: toNumber(r.supplier_id_fk),
+    supplier_name: (r.supplier_name as string | null) || null,
+    contract_ids: idList(r.contract_ids),
+    notes: (r.notes as string | null) ?? null,
+    source: (r.source as string | undefined) ?? 'MANUAL',
+    deleted: Boolean(Number(r.deleted ?? 0)),
+  };
+}
 
 @Injectable()
 export class BudgetCommitmentsService extends BaseService<
@@ -19,7 +142,13 @@ export class BudgetCommitmentsService extends BaseService<
   UpdateBudgetCommitmentDto
 > {
   protected readonly entityName = 'budget_commitments';
-  protected readonly relations = ['budgetChapter', 'created_by', 'updated_by'];
+  protected readonly relations = [
+    'budgetChapter',
+    'contracts',
+    'supplier',
+    'created_by',
+    'updated_by',
+  ];
 
   constructor(
     @InjectRepository(BudgetCommitment)
@@ -28,34 +157,82 @@ export class BudgetCommitmentsService extends BaseService<
     private readonly contractRepo: Repository<Contract>,
     @InjectRepository(BudgetChapter)
     private readonly chapterRepo: Repository<BudgetChapter>,
-    @InjectRepository(InvoiceLine)
-    private readonly lineRepo: Repository<InvoiceLine>,
+    private readonly reconcile: CommitmentReconcileService,
+    @Optional() private readonly accounting?: AccountingStateService,
   ) {
     super();
   }
 
-  async findByContract(contractId: number): Promise<BudgetCommitment[]> {
-    const rows = await this.repo.find({
-      where: { contract_id_fk: contractId, deleted: false },
-      relations: { budgetChapter: true },
+  async listRows(search: SearchBudgetCommitmentDto): Promise<CommitmentRow[]> {
+    const rows = await q.commitmentRows(this.repo.manager, {
+      deleted: !!search.deleted,
+      fiscal_year: search.fiscal_year,
+      budget_chapter_id: search.budget_chapter_id,
+      supplier_id: search.supplier_id,
+      contract_id: search.contract_id,
+      consip_agreement_id: search.consip_agreement_id,
     });
-    return rows
-      .map((r) => ({ ...r, amount: toNumber(r.amount) }))
-      .sort(
-        (a, b) => b.fiscal_year - a.fiscal_year || a.budget_chapter_id_fk - b.budget_chapter_id_fk,
-      );
+    return rows.map(toRow);
+  }
+
+  async getRow(id: number): Promise<CommitmentRow> {
+    const rows = await q.commitmentRows(this.repo.manager, { id });
+    if (!rows.length) throw new BadRequestException('Impegno non trovato');
+    return toRow(rows[0]);
+  }
+
+  async invoices(id: number): Promise<CommitmentInvoice[]> {
+    const rows = await q.commitmentInvoices(this.repo.manager, id);
+    let progressive = 0;
+    return rows.map((r) => {
+      progressive = round2(progressive + Number(r.amount));
+      return {
+        share_id: Number(r.share_id),
+        invoice_id: Number(r.invoice_id),
+        invoice_number: String(r.invoice_number ?? ''),
+        invoice_date: dbDay(r.invoice_date) ?? '',
+        amount: Number(r.amount),
+        fiscal_year: Number(r.fiscal_year),
+        source: r.source as CommitmentShareSource,
+        progressive,
+      };
+    });
   }
 
   async createForContract(
     contractId: number,
     dto: CreateBudgetCommitmentDto,
     userId: number,
-  ): Promise<BudgetCommitment> {
-    const contract = await this.contractRepo.findOne({ where: { id: contractId, deleted: false } });
-    if (!contract) throw new BadRequestException('Contratto non trovato');
+  ): Promise<CommitmentRow> {
+    const saved = await this.create(
+      { ...dto, contract_ids: [...new Set([contractId, ...(dto.contract_ids ?? [])])] },
+      userId,
+    );
+    return this.getRow(saved.id);
+  }
+
+  async create(dto: CreateBudgetCommitmentDto, userId?: number): Promise<BudgetCommitment> {
+    await assertCanCreate(this.accounting);
+    const number = this.number(dto);
+    const years = this.years(dto.years);
     await this.ensureChapter(dto.budget_chapter_id_fk);
-    await this.ensureFree(contractId, dto.budget_chapter_id_fk, dto.fiscal_year);
-    return super.create({ ...dto, contract_id_fk: contractId } as never, userId);
+    await this.ensureFreeNumber(number);
+    const contracts = await this.contracts(dto.contract_ids ?? []);
+    const fields: Partial<CreateBudgetCommitmentDto> = { ...dto };
+    delete fields.contract_ids;
+    delete fields.years;
+    const item = this.repo.create({
+      ...fields,
+      ...number,
+      years,
+      contracts,
+      created_by_user_id: userId,
+      updated_by_user_id: userId,
+    } as never);
+    const saved = (await this.repo.save(item)) as unknown as BudgetCommitment;
+    await this.recordAudit(AuditAction.CREATE, saved.id, userId, []);
+    await this.reconcile.reconcileSafe(contracts.map((c) => c.id));
+    return saved;
   }
 
   async update(
@@ -63,26 +240,158 @@ export class BudgetCommitmentsService extends BaseService<
     dto: UpdateBudgetCommitmentDto,
     userId?: number,
   ): Promise<BudgetCommitment> {
-    const current = await this.repo.findOne({ where: { id, deleted: false } });
+    if (dto.deleted === false) return this.restore(id, userId);
+    delete dto.deleted;
+    delete dto.updated_by_user_id;
+    const current = await this.repo.findOne({
+      where: { id, deleted: false },
+      relations: { contracts: true, years: true },
+    });
     if (!current) throw new BadRequestException('Impegno non trovato');
-    const chapterId = dto.budget_chapter_id_fk ?? current.budget_chapter_id_fk;
-    const year = dto.fiscal_year ?? current.fiscal_year;
-    if (dto.budget_chapter_id_fk !== undefined) await this.ensureChapter(chapterId);
-    await this.ensureFree(current.contract_id_fk, chapterId, year, id);
-    return super.update(id, dto, userId);
+    const years = dto.years === undefined ? undefined : this.years(dto.years);
+    // Con l'import attivo numero, capitolo, fornitore e importi arrivano dalla contabilità.
+    await assertCanChange(
+      this.accounting,
+      current,
+      changedFields(current, dto, LOCKED_FIELDS).length > 0 ||
+        (years !== undefined && yearsLabel(years) !== yearsLabel(current.years ?? [])),
+    );
+    const merged = { ...current, ...dto };
+    const number = this.number(merged);
+    // Capitolo controllato solo se cambia: uno cancellato dopo resta valido.
+    if (
+      dto.budget_chapter_id_fk !== undefined &&
+      dto.budget_chapter_id_fk !== current.budget_chapter_id_fk
+    ) {
+      await this.ensureChapter(merged.budget_chapter_id_fk);
+    }
+    await this.ensureFreeNumber(number, id);
+    const before = (current.contracts ?? []).map((c) => c.id);
+    const { contract_ids, ...fields } = dto;
+    delete fields.years;
+    const changes: { fieldName: string; oldValue: unknown; newValue: unknown }[] = [];
+    const yearsBefore = yearsLabel(current.years ?? []);
+    // Le annualità si scrivono a parte: il salvataggio dei contratti non le tocca.
+    delete (current as Partial<BudgetCommitment>).years;
+    if (contract_ids !== undefined) {
+      const contracts = await this.contracts(contract_ids, before);
+      const after = contracts.map((c) => c.id);
+      if (before.join(',') !== [...after].sort((a, b) => a - b).join(',')) {
+        changes.push({
+          fieldName: 'contract_ids',
+          oldValue: before.join(', '),
+          newValue: after.join(', '),
+        });
+      }
+      current.contracts = contracts;
+      await this.repo.save(current);
+    }
+    if (years !== undefined && yearsLabel(years) !== yearsBefore) {
+      changes.push({ fieldName: 'years', oldValue: yearsBefore, newValue: yearsLabel(years) });
+      changes.push(...(await this.replaceYears(id, years)));
+    }
+    const result = await super.update(
+      id,
+      { ...fields, ...number } as UpdateBudgetCommitmentDto,
+      userId,
+    );
+    if (changes.length) await this.recordAudit(AuditAction.UPDATE, id, userId, changes);
+    await this.reconcile.reconcileSafe([...new Set([...before, ...(contract_ids ?? before)])]);
+    return result;
   }
 
-  // Un impegno usato da righe fattura non si elimina: sparirebbe il capitolo
-  // di quelle righe.
-  async remove(id: number, userId: number): Promise<void> {
-    const current = await this.repo.findOne({ where: { id, deleted: false } });
+  // Annualità sostituite in blocco; le quote a mano su un esercizio tolto
+  // passano all'annualità più vicina (annualityFor), quelle da contabilità no.
+  private async replaceYears(
+    id: number,
+    years: { fiscal_year: number; amount: number | null }[],
+  ): Promise<{ fieldName: string; oldValue: unknown; newValue: unknown }[]> {
+    const list = years.map((y) => y.fiscal_year);
+    return this.repo.manager.transaction(async (m) => {
+      await q.replaceYears(m, id, years);
+      const orphans = await q.manualOrphans(m, id, list);
+      const moved: { fieldName: string; oldValue: unknown; newValue: unknown }[] = [];
+      for (const o of orphans) {
+        const from = Number(o.fiscal_year);
+        const to = annualityFor(list, from)!;
+        await q.moveManualShares(m, id, from, to);
+        moved.push({
+          fieldName: 'shares_moved',
+          oldValue: `${from} (${Number(o.n)} quote)`,
+          newValue: `${to}`,
+        });
+      }
+      return moved;
+    });
+  }
+
+  // Il numero deve essere ancora libero: nel frattempo può essere stato riusato.
+  private async restore(id: number, userId?: number): Promise<BudgetCommitment> {
+    const current = await this.repo.findOne({ where: { id }, relations: { contracts: true } });
     if (!current) throw new BadRequestException('Impegno non trovato');
-    const used = await this.lineRepo.count({ where: { commitment_id_fk: id } });
-    if (used > 0) throw new BadRequestException(`Impegno usato da ${used} righe fattura`);
+    if (!current.deleted) return current;
+    await this.ensureFreeNumber(this.number(current), id);
+    current.deleted = false;
+    if (userId !== undefined) current.updated_by_user_id = userId;
+    const saved = await this.repo.save(current);
+    await this.recordAudit(AuditAction.UPDATE, id, userId, [
+      { fieldName: 'deleted', oldValue: true, newValue: false },
+    ]);
+    await this.reconcile.reconcileSafe((current.contracts ?? []).map((c) => c.id));
+    return saved;
+  }
+
+  // Le quote automatiche si riassegnano; quelle scelte a mano bloccano
+  // (sparirebbe la scelta dell'utente).
+  async remove(id: number, userId: number): Promise<void> {
+    const current = await this.repo.findOne({
+      where: { id, deleted: false },
+      relations: { contracts: true },
+    });
+    if (!current) throw new BadRequestException('Impegno non trovato');
+    await assertCanChange(this.accounting, current, true);
+    const n = await q.manualInvoiceCount(this.repo.manager, id);
+    if (n > 0) throw new BadRequestException(`Impegno scelto a mano su ${n} fatture`);
     current.deleted = true;
     current.updated_by_user_id = userId;
     await this.repo.save(current);
     await this.recordAudit(AuditAction.DELETE, id, userId, []);
+    await this.reconcile.reconcileSafe((current.contracts ?? []).map((c) => c.id));
+  }
+
+  // Esercizi distinti, in ordine; importo assente = null.
+  private years(
+    list: { fiscal_year: number; amount?: number | null }[] | undefined,
+  ): { fiscal_year: number; amount: number | null }[] {
+    if (!list?.length) throw new BadRequestException('Indicare almeno un esercizio');
+    const years = list
+      .map((y) => ({ fiscal_year: Number(y.fiscal_year), amount: y.amount ?? null }))
+      .sort((a, b) => a.fiscal_year - b.fiscal_year);
+    if (new Set(years.map((y) => y.fiscal_year)).size !== years.length) {
+      throw new BadRequestException('Esercizio ripetuto nell’impegno');
+    }
+    return years;
+  }
+
+  private number(dto: {
+    commitment_year?: number | null;
+    commitment_num?: number | null;
+    commitment_sub?: number | null;
+  }): {
+    commitment_year: number | null;
+    commitment_num: number | null;
+    commitment_sub: number | null;
+  } {
+    const year = dto.commitment_year ?? null;
+    const num = dto.commitment_num ?? null;
+    if ((year === null) !== (num === null)) {
+      throw new BadRequestException('Anno e numero dell’impegno vanno indicati insieme');
+    }
+    return {
+      commitment_year: year,
+      commitment_num: num,
+      commitment_sub: num === null ? null : (dto.commitment_sub ?? 1),
+    };
   }
 
   private async ensureChapter(chapterId: number): Promise<void> {
@@ -90,21 +399,41 @@ export class BudgetCommitmentsService extends BaseService<
     if (!chapter) throw new BadRequestException('Capitolo non trovato');
   }
 
-  // Unico per contratto + capitolo + esercizio tra le righe non cancellate
-  // (nel service, non UNIQUE: le cancellate restano nel DB).
-  private async ensureFree(
-    contractId: number,
-    chapterId: number,
-    year: number,
+  // Unico tra i non cancellati (nel service, non UNIQUE: le cancellate restano).
+  private async ensureFreeNumber(
+    n: {
+      commitment_year: number | null;
+      commitment_num: number | null;
+      commitment_sub: number | null;
+    },
     exceptId?: number,
   ): Promise<void> {
-    const rows = await this.repo.find({ where: { contract_id_fk: contractId, deleted: false } });
-    if (
-      rows.some(
-        (r) => r.budget_chapter_id_fk === chapterId && r.fiscal_year === year && r.id !== exceptId,
-      )
-    ) {
-      throw new BadRequestException('Impegno già presente per questo capitolo ed esercizio');
+    if (n.commitment_num === null || n.commitment_year === null) return;
+    const rows = await this.repo.find({
+      where: {
+        commitment_year: n.commitment_year,
+        commitment_num: n.commitment_num,
+        commitment_sub: n.commitment_sub ?? 1,
+        deleted: false,
+      },
+    });
+    if (rows.some((r) => r.id !== exceptId)) {
+      throw new BadRequestException(
+        `Impegno ${commitmentLabel(n.commitment_year, n.commitment_num, n.commitment_sub)} già presente`,
+      );
     }
+  }
+
+  // I contratti già collegati restano validi anche se cancellati nel frattempo
+  // (la scheda li rimanda tutti): solo i nuovi devono essere attivi.
+  private async contracts(ids: number[], linked: number[] = []): Promise<Contract[]> {
+    const unique = [...new Set(ids)];
+    if (!unique.length) return [];
+    const kept = new Set(linked);
+    const found = (await this.contractRepo.find({ where: { id: In(unique) } })).filter(
+      (c) => !c.deleted || kept.has(c.id),
+    );
+    if (found.length !== unique.length) throw new BadRequestException('Contratto non trovato');
+    return unique.map((id) => found.find((c) => c.id === id)!);
   }
 }

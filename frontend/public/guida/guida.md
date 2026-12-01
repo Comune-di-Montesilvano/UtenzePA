@@ -1,6 +1,6 @@
 # UtenzePA – Guida per gli operatori
 
-_Ultimo aggiornamento: 2026-10-21_
+_Ultimo aggiornamento: 2026-12-01_
 
 ## Cos'è e chi lo usa
 
@@ -49,12 +49,14 @@ Eliminare un elemento non lo cancella davvero: sparisce dagli elenchi ma resta r
 ### Registrare una fattura
 
 1. Apri **Fatture** (l'elenco parte dalle fatture più recenti) e crea una nuova fattura.
-2. Nel **Riepilogo** inserisci fornitore, contratto di fornitura, numero e data della fattura, numero di protocollo, totale documento IVA inclusa. Imponibile, morosità e note sono facoltativi. Per una **nota di credito** inserisci il totale, l'imponibile e gli importi delle righe con il segno meno: la fattura è segnata «Nota di credito» e riduce la spesa. L'imponibile può essere negativo solo se lo è anche il totale.
+2. Nel **Riepilogo** inserisci fornitore, contratto di fornitura, numero e data della fattura, numero di protocollo, totale documento IVA inclusa. Imponibile, morosità e note sono facoltativi. Per una **nota di credito** inserisci il totale, l'imponibile e gli importi delle righe con il segno meno: la fattura è segnata «Nota di credito» e riduce la spesa. Con l'import della contabilità acceso, invece, la spesa del capitolo segue la ragioneria: la nota di credito non pesa sul capitolo, perché la ragioneria liquida la fattura al netto (vedi [Stati di pagamento delle fatture](#stati-di-pagamento-delle-fatture)). L'imponibile può essere negativo solo se lo è anche il totale.
 3. Nel tab **Righe** premi **Aggiungi riga** per ogni utenza fatturata. Cerca l'utenza per POD/PDR o codice cliente, indica l'importo IVA inclusa e, se serve, consumo e descrizione. Con il pulsante accanto all'utenza ne apri la scheda; nella scheda dell'utenza il tab **Fatture** mostra quante fatture ha, una riga per fattura e periodo (le righe della stessa bolletta, es. energia, trasporto, oneri e imposte, sono sommate). Se l'utenza non ha fatture proprie, il tab mostra quelle dei suoi contratti di fornitura (es. un canone unico per tutte le utenze del contratto). Il consumo della riga resta sulla fattura: lo storico consumi dell'utenza si registra nel suo tab **Consumi**.
-4. Per ogni riga scegli l'**Impegno**: gli impegni disponibili sono quelli del contratto scelto. Se non ne scegli uno, vale il capitolo dell'utenza.
+4. Nel tab **Impegni** trovi su quali impegni pesa la fattura: l'impegno è della fattura, non delle righe. Di norma resta in **automatico**: al salvataggio la fattura intera (totale documento, altrimenti somma delle righe) va sul primo impegno del contratto, in ordine di numero, che ha ancora rimanenza sul capitolo e sull'esercizio di competenza della fattura (preso dal periodo delle righe, dal primo inizio all'ultima fine, altrimenti dalla data della fattura). Dopo il salvataggio il tab mostra l'impegno assegnato («Assegnata a 2026/514/1 · comp. 2026 · 1.234,56 €»): con un clic ne apri la scheda. «Nessun impegno del contratto per l'esercizio …» indica che il contratto non ha impegni utilizzabili: la fattura conta sul capitolo dell'utenza delle righe, se ha righe. Una fattura con contratto e senza righe con utenza (canoni) riceve l'impegno automatico solo se gli impegni del contratto per quell'esercizio sono tutti sullo stesso capitolo; altrimenti non entra nella spesa di nessun capitolo finché non la dividi a mano nel tab **Impegni**. Senza contratto in testata la fattura non pesa su nessun impegno.
+   Per scegliere un impegno preciso o dividere la fattura tra più impegni (es. un impegno esaurito a metà fattura, quote decise dalla ragioneria) premi **Dividi a mano**: per ogni quota indica impegno, annualità e importo. La prima quota parte dall'impegno automatico con il totale; **Aggiungi quota** propone la differenza ancora da ripartire; sotto la tabella compaiono somma delle quote, totale fattura e differenza (in rosso se non è zero). L'annualità proposta è quella dell'esercizio di competenza o, se l'impegno non lo ha, la più vicina. Le quote a mano non le tocca il ricalcolo: anche l'annualità scelta resta quella, pure se poi cambi la data o i periodi della fattura. Se la somma delle quote non torna col totale la fattura si salva comunque, ma compare la segnalazione «Quote d'impegno che non tornano col totale». Una fattura con contratto che resta senza impegno è segnalata come «Fatture con contratto senza impegno»: o il contratto non ha impegni nell'esercizio di competenza (inseriscilo nel contratto di fornitura) o ne ha su più capitoli (scegli l'impegno con **Dividi a mano**). **Torna automatico** (con conferma) elimina le quote a mano. Se cambi il contratto in testata e le quote a mano erano su impegni dell'altro contratto, le quote tornano automatiche (con un avviso).
+   Le righe non hanno un impegno: servono per utenze, consumi e spesa per utenza e immobile.
 5. Premi **Salva**.
 
-Una fattura non deve per forza indicare le utenze: per i canoni e i servizi di un contratto (es. Servizio Luce, connettività) basta il contratto di fornitura nel Riepilogo e righe senza utenza, ognuna con il suo impegno. Il tab **Fatture** della scheda del contratto di fornitura elenca tutte le fatture del contratto, quello della scheda del soggetto terzo tutte le fatture del fornitore (con il CIG del contratto): una riga per fattura con data, numero, periodo, totale e stato SDI, e sopra il totale per anno della fattura (escluse le rifiutate, barrate nell'elenco).
+Una fattura non deve per forza indicare le utenze: per i canoni e i servizi di un contratto (es. Servizio Luce, connettività) basta il contratto di fornitura nel Riepilogo, con righe senza utenza o anche senza righe: la fattura pesa sull'impegno del contratto per il suo totale se gli impegni del contratto per l'esercizio sono tutti sullo stesso capitolo, altrimenti va divisa a mano nel tab **Impegni**. Il tab **Fatture** della scheda del contratto di fornitura elenca tutte le fatture del contratto, quello della scheda del soggetto terzo tutte le fatture del fornitore (con il CIG del contratto): una riga per fattura con data, numero, periodo, totale e stato SDI, divise per anno della fattura con il totale dell'anno nell'intestazione (escluse le rifiutate, barrate nell'elenco). Il tab **Fatture** della scheda dell'utenza elenca le fatture con righe sull'utenza; se non ce ne sono, mostra solo le fatture dei canoni e servizi del suo contratto (righe senza utenza, oppure nessuna riga se il contratto non ha fatture divise per utenza), mai le fatture delle altre utenze dello stesso contratto.
 
 Se con la fattura il fatturato dell'anno supera l'assestato del capitolo, compare un avviso giallo (vedi «Il fatturato supera l'assestato del capitolo»). L'avviso non blocca il salvataggio.
 
@@ -65,13 +67,113 @@ Le fatture elettroniche arrivano dallo SDI sulla casella PEC del Comune. UtenzeP
 - Nella scheda di una fattura collegata compare il badge dello stato SDI (vedi [Stati SDI delle fatture](#stati-sdi-delle-fatture)); nell'elenco c'è la colonna **Stato SDI** e il filtro omonimo, con la voce «Senza messaggio SDI» per le fatture non collegate.
 - **Vedi XML** e **Vedi PDF** mostrano a video la fattura elettronica e il PDF allegato dal fornitore. I file non sono salvati in UtenzePA: vengono riletti al momento dalla PEC.
 
+### Sapere se una fattura è stata pagata
+
+Con l'import della contabilità acceso (vedi [Collegare la contabilità](#collegare-la-contabilità-solo-amministratori)) ogni fattura dall'anno di partenza ha uno stato di pagamento (vedi [Stati di pagamento delle fatture](#stati-di-pagamento-delle-fatture)).
+
+- Nell'elenco c'è la colonna **Pagamento** e, tra i filtri avanzati, il filtro omonimo: per esempio «Da liquidare» mostra le fatture che la ragioneria non ha ancora liquidato.
+- Nella scheda compare il badge dello stato e il tab **Pagamento** con le liquidazioni della fattura: numero, impegno, importo, mandato, data di emissione e data di pagamento.
+- Lo stato si aggiorna a ogni caricamento della contabilità (con il servizio Tinn ogni notte) e non si modifica a mano.
+
 ### Controllare la spesa di un capitolo
 
-1. Apri **Capitoli di spesa** e scegli il capitolo.
-2. Nel tab **Esercizi** trovi, anno per anno, stanziamento iniziale, assestato e spesa della ragioneria. Impegnato, fatturato, disponibile ed eventuale sforamento sono calcolati.
-3. I tab **Impegni**, **Fatture** e **Utenze** mostrano cosa pesa sul capitolo.
+1. Apri **Capitoli di spesa** e scegli il capitolo. Il riepilogo mostra l'esercizio in corso in una barra: **fatturato sugli impegni**, **rimanenza impegni** (impegnato non ancora fatturato), **da impegnare** (assestato meno impegnato). In rosso l'impegnato oltre l'assestato e il fatturato senza impegno; passa sopra la barra per i dettagli. Il badge in testa dice quanto resta da impegnare: a zero non vuol dire che non si possa più fatturare, conta la rimanenza degli impegni. Anche la scheda di un impegno ha la sua barra: fatturato, rimanenza e, in rosso, il fatturato oltre l'importo. Il pulsante accanto al capitolo apre la scheda del capitolo.
+2. Nel tab **Esercizi** trovi, anno per anno (passa sopra il titolo di una colonna per la definizione):
+   - **Stanz. iniziale** e **Assestato**: stanziamento del bilancio di previsione e dopo le variazioni;
+   - **Impegnato**: somma degli impegni del capitolo per l'esercizio;
+   - **Fatturato sugli impegni**: fatture arrivate e assegnate agli impegni del capitolo, pagate o ancora da liquidare;
+   - **Rimanenza impegni**: impegnato meno fatturato, cioè quanto si può ancora fatturare senza nuovi impegni;
+   - **Liquidato dalla ragioneria**: con l'import della contabilità arriva da Tinn e non comprende le fatture ancora da liquidare, per questo è di solito più basso del fatturato; senza import si inserisce a mano;
+   - **Da impegnare**: assestato meno impegnato.
+
+   Esempio: impegno di 16.000 €, fatture per 5.793 € di cui 2.819 € già pagate. Fatturato sugli impegni 5.793 €, rimanenza 10.207 €, liquidato 2.819 €; in Tinn il disponibile sull'impegno è 13.181 € perché conta solo il liquidato. L'eventuale sforamento è segnato in rosso.
+3. I tab **Impegni**, **Fatture** e **Utenze** mostrano cosa pesa sul capitolo. Nel tab **Impegni** ogni impegno ha importo, speso e rimanenza, e **Nuovo impegno** ne crea uno già sul capitolo. Nel tab **Fatture** la colonna **Da** dice se l'importo arriva da una quota d'impegno o, per le fatture senza impegno, dal capitolo dell'utenza della riga. Fatture (nel capitolo e nella scheda dell'impegno) divise per esercizio di competenza, utenze divise in **Attive** e **Cessate**: in ogni scheda è aperto solo l'anno in corso (o l'ultimo con fatture) e il gruppo delle attive; un clic sull'intestazione apre o chiude un gruppo.
+4. Il tab **Utenze** si apre sulle **Statistiche** del periodo scelto in **Periodo** (**Ultimi 12 mesi** o un anno; l'anno in corso fino a oggi): spesa delle utenze del capitolo e variazione sul periodo precedente di pari durata, media per utenza attiva e, per tipo, utenze attive e cessate, consumo, costo unitario (€/kWh, €/Smc, €/m³) e presunto annuo. Il riquadro **Pagato su questo capitolo** mostra quanto la ragioneria ha liquidato sul capitolo nel periodo (quote d'impegno delle fatture, divise in proporzione ai giorni): per le utenze del capitolo, per utenze assegnate ad altri capitoli e per righe senza utenza; sotto, la spesa delle utenze del capitolo pagata su altri capitoli o non ancora imputata. Il tab **Fatture** somma invece per esercizio: i due totali coincidono solo sull'anno intero. Per ogni utenza: spesa, spesa del periodo precedente, variazione, consumo, costo unitario, importo **Pagato qui** e **Mesi** (pagati qui e altrove). Il gruppo **Di altri capitoli, pagate qui** elenca le utenze assegnate a un altro capitolo (indicato sotto il codice) di cui la ragioneria ha pagato almeno una fattura su questo capitolo nel periodo, con le stesse statistiche. La spesa viene dalle righe di fattura dell'utenza (IVA inclusa, rifiutate escluse), divisa in proporzione ai giorni quando una bolletta è a cavallo del periodo; il costo unitario conta solo i giorni con consumo. Il triangolo segnala le utenze **fuori norma**: costo unitario oltre il doppio della mediana delle utenze dello stesso tipo nel capitolo (almeno 3), oppure spesa cambiata di oltre il 50%. Un consumo sotto il 10% della mediana dello stesso tipo (utenza attivata da poco, contatore quasi fermo) rende il costo unitario poco significativo: compare in grigio e non è mai fuori norma. La variazione si calcola solo se le bollette coprono almeno l'80% dei giorni di entrambi i periodi (altrimenti «—»: tipico degli anni con fatture senza righe per utenza). **Solo fuori norma** filtra l'elenco; un clic su una riga apre l'utenza. **Anagrafica** mostra la tabella delle utenze con colonne, modifica ed export.
+5. Nel tab **Dati** il campo **Note** raccoglie le informazioni utili sul capitolo (es. cosa paga, accordi con la ragioneria).
+6. Con l'import della contabilità acceso (vedi [Collegare la contabilità](#collegare-la-contabilità-solo-amministratori)) il capitolo e i suoi esercizi importati hanno il badge **Da contabilità** o l'icona della banca: codice, articolo, descrizione e importi arrivano dalla ragioneria e non si modificano, e non si aggiungono esercizi a mano. Le note restano modificabili.
 
 Le segnalazioni «Oltre l'assestato dell'anno» e «Senza assestato dell'anno» riguardano l'esercizio in corso.
+
+### Assegnare il capitolo alle utenze con le destinazioni di spesa
+
+Il capitolo di un'utenza si ricava da dove sta e da cosa fornisce: ogni immobile (o impianto) ha una **destinazione di spesa** (es. «Scuole materne», «Pubblica illuminazione»), ogni capitolo ha una destinazione e una **natura** (luce, gas, acqua, internet o tutte). L'utenza prende il capitolo con la destinazione del suo immobile e la natura del suo tipo; se il capitolo per quella natura non c'è, vale quello della destinazione con «Tutte le nature».
+
+1. Apri **Impostazioni → Destinazioni di spesa** e crea le destinazioni (solo amministratori). L'elenco conta immobili, impianti, capitoli e utenze di ciascuna; una destinazione in uso non si elimina.
+2. Nella scheda di ogni capitolo, tab **Dati**, scegli **Destinazione di spesa** e **Natura**. La stessa coppia destinazione + natura può stare su un solo capitolo.
+3. Nel tab **Da battezzare** trovi gli immobili senza destinazione con la proposta ricavata dai capitoli attuali delle loro utenze (a pari merito nessuna proposta): seleziona quelle giuste e premi **Assegna le proposte selezionate**. Per gli altri scegli la destinazione nella scheda dell'immobile (tab **Riepilogo**). Un impianto senza destinazione usa quella degli immobili a cui è collegato; se serve una destinazione diversa, impostala nella scheda dell'impianto.
+4. Il ricalcolo parte dopo ogni salvataggio di immobile, impianto, utenza, capitolo o tipo contatore, dopo l'import della contabilità e il ripristino di un backup, e ogni notte. Nella scheda dell'utenza il campo **Capitolo di Spesa** ricavato è in sola lettura e sotto dice da dove viene («Dalla destinazione «Scuole materne» (immobile …)»); per cambiarlo cambia la destinazione dell'immobile o dell'impianto, o la destinazione del capitolo. Quando non si può ricavare (nessuna destinazione, destinazioni diverse tra immobile e impianto, nessun capitolo per destinazione e natura) il capitolo resta quello scelto a mano, con il motivo («A mano: …»).
+5. Sotto il capitolo compaiono anche i capitoli su cui la ragioneria ha pagato fatture dell'utenza negli ultimi 12 mesi («Pagata anche su 12331/2: gen–mar 2026 (…)»): è solo un'informazione, il capitolo non cambia.
+
+Le segnalazioni delle utenze «Pagate su altri capitoli» (fatture degli ultimi 12 mesi pagate su un capitolo diverso dal suo) e «Senza destinazione» (capitolo non ricavabile, con il motivo; compare quando almeno un'utenza ha la destinazione) aiutano a sistemare destinazioni e capitoli.
+
+### Gestire gli impegni di spesa
+
+1. Apri **Impegni** (sotto Capitoli di spesa). L'elenco mostra numero (anno/numero/sub della ragioneria), capitolo, esercizi di competenza (es. «2026–2028» per un pluriennale), fornitore, numero di contratti, importo, speso e rimanenza. I filtri principali sono competenza, capitolo e fornitore; in **Filtri avanzati** ci sono convenzione e contratto.
+2. Premi **Nuovo impegno** e compila nel tab **Dati** anno, numero e sub dell'impegno (anno e numero vanno insieme; il sub vale 1 se lo lasci vuoto), il **Capitolo**, il **Fornitore**, l'**Esercizio di competenza** e l'**Importo**. Un preimpegno senza numero si può inserire lasciando vuoti anno e numero. Con l'import della contabilità acceso non si inseriscono impegni a mano e i preimpegni degli anni presenti nei file della ragioneria vengono tolti.
+   Per un impegno **pluriennale** premi **Aggiungi esercizio** e indica l'importo di ogni anno di competenza: è sempre lo stesso impegno (stesso numero, contratti e documenti), con una rimanenza per anno. Le fatture consumano l'importo dell'anno di competenza della fattura; la scheda mostra una barra per esercizio e, nel tab **Fatture**, la competenza di ogni fattura.
+3. Nel tab **Contratti** collega i contratti di fornitura che possono consumare l'impegno: un impegno può servire più contratti e lo stesso contratto può avere più impegni sullo stesso capitolo ed esercizio. Senza contratti l'impegno non viene consumato dalle fatture.
+4. Il tab **Fatture** elenca le quote di fattura che consumano l'impegno nell'ordine in cui lo consumano: fattura, data, competenza, importo della quota, **speso progressivo** e **Origine** (**Automatica**, **A mano** o **Ragioneria**). Il tab **Documenti** contiene la determina o gli altri file dell'impegno.
+
+Le fatture automatiche consumano gli impegni in ordine di numero, per intero: quando un impegno è esaurito la fattura successiva passa al seguente. Il ricalcolo non divide mai una fattura: per dividerla usa **Dividi a mano** nel tab **Impegni** della fattura. Le fatture degli esercizi chiusi (anni precedenti a quello in corso) già assegnate restano sull'impegno e sull'esercizio che hanno: il ricalcolo non le sposta più, ne aggiorna solo l'importo se cambia la fattura. Ogni salvataggio di fattura o di impegno, e il cambio di capitolo di un'utenza, ricalcola le assegnazioni dei contratti coinvolti; ogni notte il ricalcolo passa su tutti i contratti. Un impegno senza importo non si esaurisce mai: le fatture successive restano su di lui finché esiste, quindi inserisci l'importo appena lo conosci. Una quota a mano senza annualità pesa sull'annualità dell'esercizio di competenza della fattura o, se l'impegno non la ha, sulla più vicina. Si possono creare impegni anche dal tab **Impegni e capitoli** del contratto di fornitura, dal tab **Impegni** del capitolo e dal tab **Impegni** della fattura.
+
+Le segnalazioni dell'elenco sono «Sforati» (rimanenza negativa nell'esercizio in corso), «Senza contratto» e «Senza importo» (dall'esercizio in corso in poi) e, con l'import della contabilità, «Dalla contabilità senza contratto».
+
+Con l'import della contabilità acceso (vedi [Collegare la contabilità](#collegare-la-contabilità-solo-amministratori)) gli impegni arrivano dalla ragioneria con il badge **Da contabilità**: numero, capitolo, fornitore ed esercizi non si modificano, **Nuovo impegno** non compare e gli impegni importati non si eliminano. Contratti collegati, note e documenti restano modificabili. Nel tab **Impegni** di una fattura pagata compare «Ripartizione della ragioneria (liquidazioni)» al posto di **Dividi a mano**.
+
+### Gestire una convenzione CONSIP
+
+1. Apri **Convenzioni CONSIP** e scegli la convenzione. Nel tab **Dati** ci sono nome, CIG master, scadenza, fornitore aggiudicatario, salvaguardia e descrizione; il badge in alto dice se è in corso o scaduta.
+2. Il tab **Contratti** elenca i contratti di fornitura aderenti alla convenzione (numero d'ordine, CIG, periodo, stato). **Collega contratto** propone i contratti dello stesso fornitore senza convenzione; **Nuovo contratto** ne crea uno con fornitore e convenzione già compilati. Collegare e scollegare valgono subito, senza premere Salva.
+3. Il tab **Impegni** mostra gli impegni dei contratti della convenzione con impegnato, speso e rimanenza totali; un clic apre la scheda dell'impegno.
+4. Il tab **Documenti** contiene i file della convenzione (es. guida alla convenzione, listino).
+
+Dalla scheda del contratto di fornitura il pulsante accanto al campo **Convenzione CONSIP** apre la scheda della convenzione.
+
+Il fabbisogno non si calcola più per convenzione ma per tipo di utenza: il pulsante **Fabbisogno** in fondo alla scheda apre la pagina [Fabbisogno](#controllare-il-fabbisogno-per-tipo-di-utenza) sul tipo delle utenze degli ordini della convenzione (luce, gas…).
+
+### Controllare il fabbisogno per tipo di utenza
+
+La pagina **Fabbisogno** (menu, dopo **Impegni**) risponde a due domande, per ogni tipo di utenza: **quest'anno bastano i soldi** per pagare le fatture fino al 31 dicembre? **L'anno prossimo** basta lo stanziato, vanno spostate somme tra capitoli o va chiesto di più? Tutti la vedono; **Parametri** e **Ricalcola** sono per amministratori e operatori.
+
+In alto scegli il tipo: **Luce**, **Gas**, **Acqua**, **Connettività** e, se ci sono capitoli che pagano utenze di tipi diversi, **Misti**. Il punto rosso accanto al tipo dice che mancano soldi quest'anno o l'anno prossimo. Il calcolo si rifà da solo ogni notte e dopo i salvataggi che contano (fatture, impegni, capitoli delle utenze); **Ricalcolato** dice quando, il pulsante con la freccia lo rifà subito.
+
+Sotto il tipo ci sono due schede, **quest'anno** e **anno prossimo**. Ognuna ha la stessa forma:
+
+1. **La frase in testa**, verde se basta, rossa se manca. Quest'anno: quanto deve ancora arrivare in fattura fino al 31/12 contro i soldi **disponibili** (impegni rimasti + quanto si può ancora impegnare); se mancano, quanto e su quanti capitoli. Anno prossimo: quanto **serve**, quanto è **stanziato**, quanto manca e quanto avanza, quanto si copre con spostamenti e quanto va chiesto in più. Se hai scritto un costo unitario a mano, la frase lo ricorda insieme a quello calcolato dalle bollette.
+2. **Cosa fare**: i passi numerati, in ordine. Quest'anno: **impegnare** il non impegnato del capitolo; **spostare** da un capitolo dello stesso tipo che avanza (prima le somme non impegnate, poi riducendo un impegno in eccesso: il passo dice quale impegno ridurre e di quanto); **chiedere una variazione** per quello che resta; **assegnare un capitolo** alle utenze che non ce l'hanno. Anno prossimo: gli spostamenti tra stanziamenti e quanto **chiedere in più** per capitolo.
+3. **La tabella** per capitolo. Quest'anno: **Fatturato** (fatture dell'anno arrivate, canoni compresi), **Ancora da fatturare** (i giorni non ancora fatturati a carico del Comune, più il canone che resta), **Totale anno**, **Impegni rimasti**, **Da impegnare** (assestato meno impegnato), **Differenza** (in rosso se non basta) ed **Esito**. Anno prossimo: **Spesa** stimata di quest'anno, **Variazione** (quanto serve in più o in meno rispetto a quest'anno), **Aumento canone**, **Serve**, **Stanziato** (iniziale dell'anno prossimo; se non c'è ancora, l'assestato di quest'anno, con la scritta «assestato») e **Differenza**. Passa il mouse sulle intestazioni per il significato. Il triangolo giallo accanto al capitolo vuol dire **stima con pochi dati** (meno del 60 % dell'importo viene da fatture, consumi o presunto annuo).
+4. **Un clic sul capitolo** apre il dettaglio: il canone, se c'è (fatturato, ancora da fatturare, annuo e se è a mano o dalle fatture), i bollini e le utenze con l'origine della stima (**Storico dei consumi**, **Presunto annuo**, **Stima dalla sola spesa**, **A bollette** per chi riceve bollette senza periodo, **Nel canone** per le utenze pagate col canone del loro contratto, **Utenza nuova: come le simili** per le utenze attivate da meno di un anno (o in attivazione) senza dati, stimate con la spesa giornaliera tipica delle utenze dello stesso tipo e tipologia ARERA, **Senza dati**), il costo unitario e la spesa dei due anni; un clic sull'utenza ne apre la scheda.
+5. **Provare gli spostamenti senza alcuni capitoli** (in fondo alla scheda): togli la spunta ai capitoli che non devono cedere (per esempio perché il loro avanzo serve ad altro) e vedi gli spostamenti e quanto resta da chiedere. È una prova: non si salva e non cambia i passi.
+6. **Excel** scarica per ogni tipo un foglio per quest'anno e uno per l'anno prossimo (es. «Luce 2026», «Luce 2027») con le stesse colonne, il foglio **Cosa fare** con tutti i passi e la **Legenda**.
+
+**I canoni.** Alcuni capitoli pagano un canone fisso (per esempio il servizio luce): fatture di un contratto di fornitura senza righe per utenza. Le fatture senza contratto di fornitura (lavori, servizi una tantum) non sono un canone. Il canone è del **contratto**: un contratto (es. servizio luce) può pagarlo su più capitoli, e ogni capitolo ha la sua parte. L'app legge il canone annuo dalle fatture: il maggiore tra gli ultimi 12 mesi e l'anno prima; quest'anno resta da fatturare il canone annuo meno quanto già fatturato, l'anno prossimo serve il canone annuo con il suo aumento. Le utenze del contratto senza fatture proprie negli ultimi 12 mesi sono **nel canone** e non si stimano a parte. Se il fornitore non manda fatture da più di 4 mesi il canone è considerato **finito** (segnato in **Parametri**) e le utenze tornano stimate dai consumi, a meno che un anno fa nello stesso periodo non ci fosse lo stesso vuoto: un canone diviso per periodo tra più capitoli (es. febbraio–giugno su uno, il resto su un altro) non è finito. Gli impegni di un capitolo con canone non vengono mai ridotti per spostare soldi ad altri capitoli.
+
+**L'anno prossimo** si calcola da quest'anno: la spesa stimata dell'anno (fatturato + ancora da fatturare) portata ai giorni dell'anno prossimo. Poi, per ogni utenza: se la **convenzione** del suo contratto ha il prezzo di quest'anno e dell'anno prossimo, si aggiunge la differenza di prezzo sui consumi; altrimenti si applica l'**aumento delle bollette** indicato sul contratto, se no sulla convenzione, se no sul tipo. Il canone cresce con l'**aumento del canone** del contratto. Un'utenza che entra a carico solo l'anno prossimo (attivazione richiesta) si stima sui suoi giorni dal presunto annuo o, senza, come le utenze simili. Nessun altro andamento dei consumi viene aggiunto.
+
+**Parametri** (pulsante in alto, amministratori e operatori):
+
+- **Costo unitario a mano**: l'app propone il costo medio tutto incluso delle fatture del tipo degli ultimi tre mesi (**Dalle bollette**); per le utenze con consumi in fattura usa il loro. Se conosci un prezzo diverso scrivilo qui: vale per tutte le utenze del tipo finché non premi **Torna al proposto**. Se c'è un costo copiato dalla vecchia convenzione, premi **Torna al proposto**: le stime useranno le bollette vere.
+- **Aumento bollette anno prossimo (%)** del tipo: vale per le utenze senza un aumento sul contratto o sulla convenzione.
+- **Convenzioni e contratti**: un riquadro per convenzione, con **Prezzo** di quest'anno e dell'anno prossimo (per esempio €/kWh dell'energia della convenzione CONSIP; vanno indicati entrambi) e **Aumento bollette (%)**; sotto, **Contratti (N)** apre i suoi contratti (aperto da solo se uno ha un canone o un parametro); in fondo **Senza convenzione**.
+- Per ogni contratto: **Aumento bollette (%)**; per i contratti con canone anche **Canone annuo a mano** (vuoto = dalle fatture, 0 = canone finito) e **Aumento canone (%)** comunicato dal fornitore. Il canone a mano si divide tra i capitoli del contratto in proporzione alle fatture.
+- Esempio luce: prezzo dell'energia sulla convenzione CONSIP e aumento del canone sul contratto del servizio luce.
+
+In fondo alle tabelle, **Utenze senza capitolo** conta le utenze del tipo che non hanno un capitolo di spesa: la loro spesa entra nella frase e nel totale (mancano soldi per pagarle), ma non nelle variazioni dei capitoli; il passo **Assegnare un capitolo** (o la destinazione dell'immobile) le fa contare sul capitolo giusto.
+
+I bollini nel dettaglio del capitolo:
+
+- **impegni non di fornitura**: impegni non collegati ai contratti di fornitura delle utenze del capitolo (servizi). Contano negli impegni rimasti ma le loro fatture future non sono previste: il capitolo può sembrare a posto quando non lo è.
+- **pagato su altri capitoli**: fatture delle utenze del capitolo che la ragioneria ha pagato su altri capitoli negli ultimi 12 mesi. In quel caso un capitolo «manca» e l'altro «avanza» della stessa cifra e la proposta li riallinea con uno spostamento; il totale del tipo è giusto.
+
+Il tab **Misti** confronta il capitolo intero (stanziamento e impegni non si dividono per tipo) e i suoi capitoli non cedono né ricevono negli spostamenti degli altri tab.
+
+Limiti da conoscere:
+
+- È una stima, non un dato di contabilità: sul singolo capitolo lo scarto può essere ampio, sul totale del tipo è più affidabile.
+- L'acqua è stimata quasi tutta dalla spesa finché non arrivano letture o consumi; una bolletta mai arrivata diventa previsto pieno.
+- Senza i consumi dell'anno prima la stima usa la spesa media degli ultimi 12 mesi: per il gas, con soli mesi invernali in archivio, a metà anno il previsto dell'estate risulta molto più alto del vero.
+- Un'utenza cessata senza la cessazione registrata continua a essere prevista: registra la cessazione nel tab **Fornitura** dell'utenza.
+- I numeri per capitolo cambiano quando si riordinano i capitoli; quelli per tipo no.
 
 ### Attivazioni, cessazioni e volture di un'utenza
 
@@ -196,7 +298,7 @@ Un impianto attivo a cui manca una di queste verifiche, registrata con lo stesso
 
 ### Allegare un file a un immobile, impianto o contratto
 
-Nelle schede di **immobili**, **impianti**, **contratti immobiliari** e **contratti di fornitura** il tab **Documenti** raccoglie gli allegati e gli atti collegati. In immobili e impianti si chiama **Documenti e foto** e contiene anche le foto, in fondo.
+Nelle schede di **immobili**, **impianti**, **contratti immobiliari** e **contratti di fornitura** il tab **Documenti** raccoglie gli allegati e gli atti collegati. Anche le schede di **impegni** e **convenzioni CONSIP** hanno il tab **Documenti**, solo con gli allegati. In immobili e impianti si chiama **Documenti e foto** e contiene anche le foto, in fondo.
 
 1. Apri il tab **Documenti** e, nella sezione **Allegati**, trascina i file nel riquadro oppure premi **scegli**. Non serve compilare nulla: la descrizione (es. «Contratto firmato», «Planimetria piano terra») è facoltativa e si scrive direttamente nella riga.
 2. Sono ammessi PDF, PDF firmati (.p7m), documenti e fogli di calcolo (Word, Excel, OpenDocument, CSV, testo), immagini (JPG, PNG, TIFF), disegni AutoCAD (.dwg) ed email (.eml, .msg). La dimensione massima per file è indicata nel riquadro (di norma 50 MB).
@@ -218,7 +320,7 @@ I tipi di atto si modificano da **Impostazioni → Tipi di atto** (solo amminist
 
 Il tab **Catasto e patrimonio** della scheda immobile raccoglie i dati catastali e quelli chiesti dal censimento MEF «Patrimonio della PA».
 
-1. **Unità catastali**: un immobile può avere più unità (piani, subalterni). Premi **Aggiungi unità** e compila almeno **Foglio** e **Particella**; sezione, subalterno, categoria e rendita sono facoltativi. Le categorie sono quelle del quadro dell'Agenzia delle Entrate (da A/1 a F/7, comprese D/8 e E/7). Il cestino rimuove un'unità dopo la conferma. Le modifiche valgono al **Salva**.
+1. **Unità catastali**: un immobile può avere più unità (piani, subalterni). Premi **Aggiungi unità** e compila almeno **Foglio** e **Particella**; sezione, subalterno, categoria e rendita sono facoltativi. Se il catasto dell'ente non ha sezioni, un amministratore può nascondere il campo **Sezione** in **Impostazioni → Branding** togliendo la spunta «Il catasto dell'ente ha le sezioni»: la colonna sparisce dalla scheda, dall'elenco e dall'export (i dati già salvati restano). Le categorie sono quelle del quadro dell'Agenzia delle Entrate (da A/1 a F/7, comprese D/8 e E/7). Il cestino rimuove un'unità dopo la conferma. Le modifiche valgono al **Salva**.
 2. **Consistenza**: superficie, superficie di riferimento, aree pertinenziali, cubatura ed epoca di costruzione.
 3. **Patrimonio**: natura giuridica, vincolo culturale o paesaggistico, federalismo demaniale e bene confiscato (Sì, No o Non noto).
 4. **Per il MEF** (si apre con un clic) mostra i dati calcolati dall'applicazione, aggiornati a ogni salvataggio:
@@ -231,7 +333,7 @@ Nell'elenco immobili puoi cercare per foglio e particella (valore esatto), natur
 
 ### Fare un backup (solo amministratori)
 
-Da **Impostazioni → Backup e manutenzione** puoi creare un backup, scaricarlo, eliminarlo o ripristinarlo. Ogni notte l'applicazione crea da sola un backup dei soli dati. Con **Includi foto** e **Includi gli allegati** il backup contiene anche i file: può diventare di molti GB.
+Da **Impostazioni → Backup e manutenzione** puoi creare un backup, scaricarlo, eliminarlo o ripristinarlo. Ogni notte l'applicazione crea da sola un backup dei soli dati e cancella quelli vecchi: restano il più recente di ciascuno degli ultimi 7 giorni, delle ultime 4 settimane e degli ultimi 12 mesi (anche i backup creati a mano seguono questa regola: per tenerne uno più a lungo, scaricalo). Con **Includi foto** e **Includi gli allegati** il backup contiene anche i file: può diventare di molti GB.
 
 Nel tab **Consumi** della stessa pagina, **Ricalcola consumi** aggiorna subito per tutte le utenze il consumo effettivo degli ultimi 12 mesi, i giorni coperti e la stima annua. Lo stesso ricalcolo avviene ogni notte: serve dopo un'importazione di dati, per non aspettare.
 
@@ -252,6 +354,38 @@ Sono considerate solo le fatture dei fornitori in anagrafica con partita IVA e a
 
 **Spegni il motore prima di esportare o importare il database** e riaccendilo dopo: l'interruttore è salvato nel database, quindi un database importato porta con sé il suo stato.
 
+### Collegare la contabilità (solo amministratori)
+
+In **Impostazioni → Contabilità** (visibile solo agli amministratori) UtenzePA prende dalla contabilità del Comune capitoli, impegni e fatture pagate. Con l'import acceso la contabilità è la fonte dei dati: quello che arriva dai file prevale su quanto inserito a mano.
+
+1. Accendi l'interruttore e indica **Importa dall'anno** (es. 2023): le righe degli anni precedenti vengono scartate.
+2. Scegli i file **Capitoli**, **Impegni**, **Liquidazioni** e, facoltativo, **Note di credito** estratti dalla contabilità (se ne può caricare anche uno solo: sostituisce quello caricato prima) e premi **Carica**.
+3. Il caricamento continua in background (il primo può durare qualche minuto, puoi lasciare la pagina); a fine caricamento la pagina mostra le righe caricate per file, le righe scartate con riga e motivo, e cosa è cambiato: capitoli ed esercizi, impegni, fatture create, identificativi SDI completati, fatture con le quote della ragioneria, impegni collegati a contratti e capitoli delle utenze aggiornati.
+
+**Scaricamento automatico.** Se il Comune ha installato il servizio Tinn, la pagina mostra anche la sezione **Scaricamento automatico**: ogni notte (alle 4) il servizio scarica il backup della contabilità, ne estrae i file e li consegna a UtenzePA, che li carica da solo entro pochi minuti come se li avessi scelti tu. La mattina trovi la contabilità aggiornata, senza fare nulla. Nella sezione vedi quando è avvenuto l'ultimo scaricamento, l'esito, la data del backup e il prossimo giro. Se il backup della notte è uguale a quello già caricato (ad esempio nel fine settimana) l'esito è «Backup invariato, nessuna modifica». Il servizio usa l'anno di **Importa dall'anno** e carica solo con l'interruttore acceso. **Esegui ora** serve solo dopo un errore: il giro parte entro un minuto e il caricamento ne segue qualche minuto dopo.
+
+Cosa fa il caricamento:
+
+- **Capitoli**: entrano i capitoli già presenti e quelli su cui la ragioneria ha pagato fatture di un fornitore con contratto di fornitura. Per ogni anno presente nel file stanziamento iniziale, assestato e spesa della ragioneria (se manca, il liquidato del capitolo nell'anno) arrivano dalla contabilità.
+- **Impegni**: tutti quelli non annullati dei capitoli importati, con un'annualità per anno di competenza. Negli anni presenti nel file gli impegni e le annualità che la contabilità non ha (inseriti a mano o annullati in ragioneria) si tolgono, con le loro quote: le fatture tornano al calcolo automatico.
+- **Fatture**: una fattura pagata che UtenzePA non ha viene creata (fornitore, numero, data, totale, identificativo SDI e contratto dal CIG); a una fattura presente senza identificativo SDI si aggiunge quello della contabilità. Le righe arrivano poi dall'import PEC o si inseriscono a mano. Una fattura non ancora liquidata non è un errore: semplicemente non è ancora stata pagata.
+- **Quote d'impegno**: le fatture pagate pesano sugli impegni come le ha liquidate la ragioneria (origine **Ragioneria**), al posto delle quote automatiche o a mano. La quota consuma l'esercizio dell'impegno: una fattura pagata nel 2024 su un impegno 2023 senza esercizio 2024 (residuo) pesa sul 2023, nella rimanenza dell'impegno e nella spesa del capitolo.
+- **Pagamenti**: ogni fattura dall'anno di partenza prende lo stato di pagamento dalle sue liquidazioni, dai mandati e dalle note di credito che la compensano (vedi [Stati di pagamento delle fatture](#stati-di-pagamento-delle-fatture)).
+- **Collegamenti**: l'impegno si collega al contratto indicato dal suo CIG e ai contratti delle fatture pagate (i collegamenti esistenti restano); il capitolo delle utenze non viene più toccato: si ricava dalle destinazioni di spesa (vedi [Assegnare il capitolo alle utenze con le destinazioni di spesa](#assegnare-il-capitolo-alle-utenze-con-le-destinazioni-di-spesa)) e le differenze con i pagamenti della ragioneria compaiono nella segnalazione «Pagate su altri capitoli».
+
+I dati importati hanno il badge **Da contabilità** e, con l'import acceso, numero, capitolo, fornitore e importi non si modificano (si correggono in ragioneria e si ricaricano); non si possono creare capitoli, esercizi o impegni a mano né eliminare quelli importati. Restano modificabili note, documenti, contratti collegati e tipi utenza ammessi.
+
+Tracciato dei file (CSV, separatore punto e virgola, prima riga con i nomi delle colonne in qualsiasi ordine, importi con virgola o punto decimale, date AAAA-MM-GG, `cancelled` = 1 per le righe annullate):
+
+| File | Colonne |
+| --- | --- |
+| Capitoli | year, chapter, article, description, initial_budget, adjusted_budget, spent |
+| Impegni (una riga per anno di competenza) | commitment_year, commitment_num, commitment_sub, fiscal_year, chapter, article, supplier_vat, amount, cig, cancelled, description |
+| Liquidazioni | liquidation_key, commitment_year, commitment_num, commitment_sub, fiscal_year, sdi_identifier, invoice_number, invoice_date, invoice_total, invoice_cig, supplier_vat, amount, cancelled; facoltative: liquidation_number, mandate_number, mandate_date, paid_date, paid_amount (mandato più recente e pagamento) |
+| Note di credito (facoltativo; una riga per ogni nota compensata su una fattura) | link_key, fiscal_year, amount (negativo), supplier_vat, note_sdi_identifier, note_number, note_date, note_total, invoice_sdi_identifier, invoice_number, invoice_date, invoice_total |
+
+Come per l'import fatture, **spegni l'import prima di esportare o importare il database**: l'interruttore è salvato nel database.
+
 ### Mappare una struttura di fattura
 
 Ogni fornitore manda le fatture con una sua struttura di XML: il pattern dice da quale campo leggere ciascun dato di UtenzePA. Di norma basta un pattern per fornitore: vale per tutte le sue fatture che hanno i campi usati, anche se differiscono per dati facoltativi (aliquote esenti, convenzione, quantità). Amministratori e operatori possono salvare, i lettori solo consultare.
@@ -261,7 +395,7 @@ Ogni fornitore manda le fatture con una sua struttura di XML: il pattern dice da
    - **Non presente**: il fornitore non manda il dato;
    - **Calcolato: imponibile × IVA**: solo per l'importo della riga, quando l'XML ha l'importo senza IVA; è anche la scelta predefinita se non mappi l'importo;
    - campi segnati **(dalla testata)**: lo stesso valore della testata per tutte le righe;
-   - per un dato scritto dentro un testo (Causale, descrizione o PDF), scegli il campo e scrivi **Dopo il testo** e/o **Prima del testo** (compaiono solo per i campi di testo, non per date o importi già pronti; per un campo dell'XML premi prima la forbice ✂ accanto al campo (**Solo una parte del testo**), per il PDF sono sempre visibili): il valore è quello compreso fra i due, e basta uno dei due. Per esempio consumo dopo «CONSUMO» e prima di «kWh» (nel PDF «CONSUMO 1.417 kWh»), consumo dopo «kWh» («kWh 542» nella Causale), consumo prima di «mc» («594 mc»), matricola dopo «Contatore» («Contatore 000000000000283767», con gli zeri iniziali). Con tutti e due i testi si cerca il primo, poi il valore subito prima del secondo. Il carattere **\*** vale qualsiasi carattere dentro una parola, anche nessuno: «rilevata \*mc» trova sia «rilevata mc» sia «rilevata Smc». La barra **|** separa parole alternative: «rilevata|stimata \*mc» trova sia «rilevata» sia «stimata». Lasciati vuoti, si legge il valore intero del campo (per il PDF serve almeno un testo). UtenzePA legge un numero per consumo, totale e imponibile, un testo per gli altri campi. Le date scritte gg/mm/aaaa o gg.mm.aaaa vengono convertite; se il testo ne contiene due (es. «periodo: 01.09.2026-30.09.2026») l'inizio periodo prende la prima e la fine l'ultima. Se accanto al testo cercato non c'è una data, vale la prima data dopo (o l'ultima prima) entro poche righe: per esempio fine periodo prima di «Consumo nel periodo» in «07/08/2026 99963 mc Stimata Consumo nel periodo di 39 giorni».
+   - per un dato scritto dentro un testo (Causale, descrizione o PDF), scegli il campo e scrivi **Dopo il testo** e/o **Prima del testo** (compaiono solo per i campi di testo, non per date o importi già pronti; per un campo dell'XML premi prima la forbice ✂ accanto al campo (**Solo una parte del testo**), per il PDF sono sempre visibili): il valore è quello compreso fra i due, e basta uno dei due. Per esempio consumo dopo «CONSUMO» e prima di «kWh» (nel PDF «CONSUMO 1.417 kWh»), consumo dopo «kWh» («kWh 542» nella Causale), consumo prima di «mc» («594 mc»), matricola dopo «Contatore» («Contatore 000000000000283767», con gli zeri iniziali). Con tutti e due i testi si cerca il primo, poi il valore subito prima del secondo. Il carattere **\*** vale qualsiasi carattere dentro una parola, anche nessuno: «rilevata \*mc» trova sia «rilevata mc» sia «rilevata Smc». La barra **|** separa parole alternative: «rilevata|stimata \*mc» trova sia «rilevata» sia «stimata». Lasciati vuoti, si legge il valore intero del campo (per il PDF serve almeno un testo). UtenzePA legge un numero per consumo, totale e imponibile, un testo per gli altri campi. Le date scritte gg/mm/aaaa o gg.mm.aaaa vengono convertite; se il testo ne contiene due (es. «periodo: 01.09.2026-30.09.2026») l'inizio periodo prende la prima e la fine l'ultima. Valgono anche i mesi in lettere con l'anno, interi o abbreviati: «Periodo rif. Luglio-Agosto 2026» dà dal 01/07/2026 al 31/08/2026, «giugno 2026» tutto giugno, «Dicembre-Gennaio 2026» dal 01/12/2025 al 31/01/2026 (per esempio inizio e fine periodo dopo «Periodo rif.» nella descrizione della riga). Dopo il testo cercato vale anche un intervallo di date («dal 01/09/2026 al 31/10/2026», «01.09.2026 - 30.09.2026»): l'inizio prende la prima, la fine la seconda. Con la barra la stessa regola copre più formati: **Dopo il testo** «rif.|dal» legge sia «Periodo rif. Luglio-Agosto 2026» sia «dal 01/09/2026 al 31/10/2026». Se accanto al testo cercato non c'è una data, vale la prima data dopo (o l'ultima prima) entro poche righe: per esempio fine periodo prima di «Consumo nel periodo» in «07/08/2026 99963 mc Stimata Consumo nel periodo di 39 giorni».
 
      Un testo può essere di più parole: gli spazi valgono anche per l'a capo del PDF (es. prima di «kWh Puoi pagare» trova il kWh seguito, nella riga sotto, da «Puoi pagare»). Se il testo cercato compare più volte, sotto i campi trovi l'elenco delle occorrenze con il testo intorno e il valore che darebbe ciascuna: fai clic su quella giusta («La prima utile» torna alla scelta automatica): l'elenco si chiude e resta la scelta, con **Cambia** per riaprirlo. Cambiando il testo cercato la scelta si azzera. Se non mappi l'unità di misura vale il testo cercato quando è un'unità (kWh, mc), altrimenti quella scritta dopo il numero (Smc). Se la fattura ha più utenze, ogni riga legge il tratto dopo il codice della sua utenza; il consumo letto dalla testata o dal PDF va una volta per utenza;
    - **Consumo stimato**: dice se il consumo letto è stimato dal fornitore, che di solito lo scrive solo nel PDF. In **Lettura** scegli **Presente la parola** (es. «Stimata» accanto alle letture, con **Cerca dopo il testo** «Contatore n.») oppure **Numero dopo la parola maggiore di zero** (es. «di cui stimati: 13 Smc»). Il consumo entra nello storico dell'utenza come rilevazione **Stimata**, che lascia il posto al dato reale quando arriva;
@@ -280,14 +414,14 @@ Se una struttura non va importata (es. documenti che non sono fatture di utenze)
 Con un pattern, a ogni fattura l'import:
 
 - **crea** la fattura se non c'è, oppure **arricchisce** quella già inserita a mano (stesso fornitore, numero e data), che mantiene il suo numero interno;
-- sostituisce le righe con quelle dell'XML (utenza, periodo, importo IVA inclusa, descrizione, consumo), con il capitolo dall'impegno o, se manca, dall'utenza;
-- trova il **contratto** dall'utenza della riga; per le righe senza utenza (canoni di contratto, sedi senza codice) dal CIG o dal riferimento contratto della fattura, se indica un solo contratto del fornitore, con l'unico impegno del contratto nell'esercizio (se ce ne sono zero o più di uno compare «Impegno mancante»);
+- sostituisce le righe con quelle dell'XML (utenza, periodo, importo IVA inclusa, descrizione, consumo); l'impegno della fattura lo assegna poi il ricalcolo automatico;
+- trova il **contratto** dall'utenza della riga; per le righe senza utenza (canoni di contratto, sedi senza codice) dal CIG o dal riferimento contratto della fattura, se indica un solo contratto del fornitore (se il contratto non ha impegni nell'esercizio di competenza della fattura compare «Impegno mancante», una volta per fattura: l'impegno si assegna alla fattura nel tab **Impegni**);
 - registra i **consumi** delle righe nello storico dell'utenza, salvo i periodi già coperti da una rilevazione, con la matricola letta in fattura;
 - aggiorna la **matricola** del contatore dell'utenza con quella della fattura, se manca o è diversa (con una riga nel log attività, dove resta il valore precedente). Serve l'utenza della riga: se il POD non è mappato o non è in anagrafica, l'editor avvisa che la matricola letta non ha dove essere scritta;
-- le **note di credito** (TD04, TD08) entrano con importi negativi, sia che il fornitore li scriva positivi sia già negativi; l'imponibile somma tutte le aliquote. Le note di credito non registrano consumi, e nemmeno le fatture col totale negativo (rettifiche che il fornitore ha emesso come TD01 invece che TD04): queste entrano con gli importi come sono scritti, e in UtenzePA risultano comunque «Nota di credito»;
+- le **note di credito** (TD04, TD08) entrano con importi negativi, sia che il fornitore li scriva positivi sia già negativi; l'imponibile somma tutte le aliquote. Le note di credito non registrano consumi, e nemmeno le fatture col totale negativo (rettifiche che il fornitore ha emesso come TD01 invece che TD04): queste entrano con gli importi come sono scritti, e in UtenzePA risultano comunque «Nota di credito». Le letture del contatore invece si importano anche dalle fatture col totale negativo (sono dati del contatore, non importi); dalle note di credito no;
 - la spesa conta subito; una fattura **rifiutata** non ha effetti e i suoi consumi vengono tolti.
 
-Una fattura importata che modifichi a mano non viene più aggiornata dall'import. Le fatture già importate con un pattern che correggi vengono rielaborate al salvataggio. I file con più fatture (lotti) non vengono importati: vanno inseriti a mano.
+Una fattura importata che modifichi a mano non viene più aggiornata dall'import. Le fatture già importate con un pattern che correggi vengono rielaborate al salvataggio. La rielaborazione rifà le righe ma tiene le quote d'impegno scelte a mano (per esempio quelle della liquidazione): le quote sono della fattura, non delle righe. I file con più fatture (lotti) non vengono importati: vanno inseriti a mano.
 
 ## Regole e riferimenti
 
@@ -344,9 +478,15 @@ Le schede, gli elenchi degli allegati e gli atti sono visibili a tutti. **Aprire
 
 Un CIG può essere usato da un solo contratto. Il numero d'ordine CONSIP è unico.
 
+**Contratti in scadenza in dashboard:** il riquadro elenca i contratti non chiusi che scadono nei prossimi 4 mesi. Un contratto sparisce dall'elenco quando tutte le sue utenze sono già in un altro contratto non chiuso (anche in bozza) che parte entro il giorno dopo la scadenza; se il nuovo contratto ne prende solo una parte, accanto alle utenze compare quante sono ancora «senza contratto successivo».
+
+**Ordine in bozza:** quando aderisci a una convenzione e sai già quali utenze entreranno più tardi, ma il loro ordine non è ancora emesso, crea il contratto con la spunta **Bozza (ordine non ancora emesso)**. Il CIG è facoltativo; **Decorrenza Fornitura** e **Scadenza Fornitura** previste sono obbligatorie. Collega le utenze come in un contratto normale, anche con **Collega le utenze di un contratto**. Una bozza si può già collegare agli impegni, ma non è un contratto valido: non copre le utenze (che restano segnalate se non hanno un altro contratto), non riceve fatture (né dall'import né inserite a mano), non compare tra i contratti in scadenza della dashboard (però toglie da quell'elenco il contratto che sostituisce, come un nuovo contratto vero), non si può chiudere né rinnovare con **Nuovo contratto con queste utenze** e, se nasce da quel pulsante, non chiude il contratto precedente. Quando l'ordine è emesso togli la spunta e inserisci il CIG: da quel momento è un contratto come gli altri e non può tornare bozza.
+
 Nella scheda dell'utenza i contratti di fornitura compaiono con quelli **in corso** in alto, poi dal più recente al più vecchio.
 
-**Rinnovo con le stesse utenze:** nella scheda di un contratto, **Nuovo contratto con queste utenze** apre un nuovo contratto con le stesse utenze collegate e con fornitore, tipologia, convenzione CONSIP e «Manutenzione inclusa» già compilati. CIG, ordine e date vanno inseriti. Con **Chiudi il contratto precedente** spuntata (scelta predefinita), il contratto precedente scade il giorno prima della decorrenza del nuovo (se la sua scadenza manca o non è anteriore), così non risultano contratti sovrapposti. Se la decorrenza del nuovo è già arrivata il precedente diventa subito chiuso; se è futura resta il contratto corrente fino ad allora. Prima di usare l'azione salva o annulla le modifiche alla scheda.
+**Rinnovo con le stesse utenze:** nella scheda di un contratto, **Nuovo contratto con queste utenze** apre un nuovo contratto con le stesse utenze collegate e con fornitore, tipologia, convenzione CONSIP e «Manutenzione inclusa» già compilati. CIG, ordine e date vanno inseriti. Con **Chiudi il contratto precedente** spuntata (scelta predefinita), il contratto precedente scade il giorno prima della decorrenza del nuovo (se la sua scadenza manca o non è anteriore), così non risultano contratti sovrapposti. Se la decorrenza del nuovo è già arrivata il precedente diventa subito chiuso; se è futura resta il contratto corrente fino ad allora. Nell'elenco delle utenze la colonna **Fornitore** mostra il fornitore del contratto in corso e, sotto, quello che subentra con la data («dal 01/01/2027: …»), se è un fornitore diverso; un ordine ancora in bozza compare con «(bozza)». Prima di usare l'azione salva o annulla le modifiche alla scheda.
+
+**Nuovo contratto che ne sostituisce più d'uno:** nel tab **Utenze** della scheda del nuovo contratto, **Collega le utenze di un contratto** aggiunge in un colpo le utenze del contratto scelto (in cima quelli dello stesso fornitore; cerca per ordine, CIG o fornitore). Le utenze **Non attive** restano fuori, salvo spuntare **Collega anche le utenze non attive**. Ripetilo per ogni contratto sostituito. Le utenze già collegate non si duplicano e il collegamento vale al **Salva**. I contratti sostituiti non si chiudono da soli: aggiorna la loro scadenza o spunta **Chiuso** nelle loro schede.
 
 ### Stati SDI delle fatture
 
@@ -359,20 +499,36 @@ Nella scheda dell'utenza i contratti di fornitura compaiono con quelli **in cors
 
 Se lo SDI scarta un esito inviato dal Comune, la fattura torna allo stato precedente e compare tra le segnalazioni «Esito scartato dallo SDI». Una fattura senza stato non è (ancora) collegata a un messaggio della PEC.
 
+### Stati di pagamento delle fatture
+
+| Stato | Significato |
+| --- | --- |
+| Da liquidare | Nessuna liquidazione in contabilità: la fattura non è ancora stata liquidata |
+| Liquidata | Liquidata, ma almeno un mandato non è ancora pagato (o non è ancora emesso) |
+| Pagata | Tutte le liquidazioni hanno il mandato pagato; la data è quella dell'ultimo pagamento |
+| Stornata | Nessuna liquidazione e note di credito che ne annullano tutto l'importo: la fattura non si paga |
+| Compensata | Nota di credito che la ragioneria ha compensato su una fattura del fornitore |
+| Da compensare | Nota di credito non ancora compensata su nessuna fattura in contabilità |
+
+La ragioneria non liquida le note di credito: le compensa sulle fatture del fornitore, che si liquidano al netto o, se stornate per intero, non si liquidano. Per questo le fatture **Stornate** e le note di credito (**Compensata**, **Da compensare**) non contano nella spesa del capitolo né consumano gli impegni: lo sconto è già nelle liquidazioni delle fatture. Restano invece nella spesa delle utenze e degli immobili, che si calcola dalle righe.
+
+Senza stato restano le fatture prima dell'anno di partenza dell'import e quelle rifiutate dallo SDI. Per gli esercizi già chiusi la contabilità non sempre registra la data di pagamento del mandato: lì un mandato emesso e non annullato conta come pagato, con la data di emissione.
+
 ### Segnalazioni per elenco
 
 | Elenco | Segnalazioni |
 | --- | --- |
-| Utenze | Attive senza contratto di fornitura valido · Attive coperte solo da contratti senza CIG · Con contratti di fornitura sovrapposti · Attive senza tipologia ARERA · Da volturare · Da reintestare · Da decidere · Attivazioni in sospeso · Cessazioni in sospeso · Capitolo non impegnato sul contratto di fornitura · Senza capitolo di spesa · Attive senza posizione · Penali per energia reattiva (penale in un periodo terminato negli ultimi 12 mesi) |
+| Utenze | Attive senza contratto di fornitura valido · Attive coperte solo da contratti senza CIG · Con contratti di fornitura sovrapposti · Attive senza tipologia ARERA · Da volturare · Da reintestare · Da decidere · Attivazioni in sospeso · Cessazioni in sospeso · Capitolo non impegnato sul contratto di fornitura · Senza capitolo di spesa · Pagate su altri capitoli (ultimi 12 mesi) · Senza destinazione · Attive senza posizione · Penali per energia reattiva (penale in un periodo terminato negli ultimi 12 mesi) |
 | Immobili | Da classificare (tipologia o funzione mancanti) · Non di proprietà senza contratto passivo attivo · Di proprietà senza catasto · Fabbricati di proprietà senza Id MEF · Subalterno da assegnare (stessi via, civico, foglio e particella) |
 | Impianti | Senza posizione · Senza immobile · Presidi scaduti (almeno un estintore con una scadenza superata) · Verifiche obbligatorie mancanti (vedi [Verifiche obbligatorie per legge](#verifiche-obbligatorie-per-legge)) |
-| Fatture | Fuori dai periodi di attività · Con righe senza utenza (né contratto in testata) · Esito scartato dallo SDI · Differenze trovate dall'import (vedi sotto) |
-| Contratti di fornitura | Senza CIG (non esclusi) · CIG duplicati |
+| Fatture | Fuori dai periodi di attività · Con righe senza utenza (né contratto in testata) · Esito scartato dallo SDI · Quote d'impegno che non tornano col totale · Differenze trovate dall'import (vedi sotto) |
+| Contratti di fornitura | Senza CIG (non esclusi) · CIG duplicati · Bozze scadute (ordine in bozza con decorrenza prevista già passata: da emettere o da eliminare) |
 | Contratti immobiliari | Senza immobile · Senza parti |
-| Capitoli di spesa | Oltre l'assestato dell'anno · Senza assestato dell'anno |
+| Capitoli di spesa | Oltre l'assestato dell'anno · Senza assestato dell'anno · Impegni insufficienti (nell'anno in corso il previsto da fatturare supera la rimanenza degli impegni: vedi [Controllare il fabbisogno per tipo di utenza](#controllare-il-fabbisogno-per-tipo-di-utenza)) · Variazione di bilancio da chiedere (nel tipo di utenza mancano soldi anche dopo gli spostamenti: la variazione proposta è su questo capitolo) |
+| Impegni | Sforati · Senza contratto · Senza importo · Dalla contabilità senza contratto · Impegni insufficienti (gli impegni dei capitoli dove la rimanenza non basta) |
 | Soggetti terzi | Senza P.IVA o codice fiscale |
 
-In dashboard compare anche **Funzioni immobile senza tipologia MEF**: funzioni usate da immobili di proprietà a cui manca la tipologia del censimento MEF. Per l'import dalla PEC compaiono **Import fatture fermo** (nessun giro riuscito da più di 2 ore), **Fatture PEC in attesa di import** (fatture di fornitori in perimetro non ancora inserite), **Fornitori con fatture senza pattern** (un clic apre l'editor) e **Differenze trovate dall'import fatture**.
+In dashboard compare anche **Funzioni immobile senza tipologia MEF**: funzioni usate da immobili di proprietà a cui manca la tipologia del censimento MEF. Per l'import dalla PEC compaiono **Import fatture fermo** (nessun giro riuscito da più di 2 ore), **Fatture PEC in attesa di import** (fatture di fornitori in perimetro non ancora inserite), **Fornitori con fatture senza pattern** (un clic apre l'editor) e **Differenze trovate dall'import fatture**. Per l'import della contabilità compare **Fatture pagate dalla ragioneria non trovate**: liquidazioni su impegni di UtenzePA la cui fattura non c'è e non si può creare (manca il totale o il fornitore non ha un contratto di fornitura).
 
 ### Differenze trovate dall'import
 
@@ -383,7 +539,7 @@ L'import non corregge mai le anagrafiche: segnala le differenze, che trovi in da
 | Utenza sconosciuta | Il codice letto (POD, PDR, codice cliente) non è di nessuna utenza: la riga resta senza utenza. | Aggiungi il codice all'utenza giusta (o crea l'utenza), poi salva di nuovo il pattern per rielaborare. |
 | CIG diverso dal contratto | Il CIG della fattura non è quello del contratto di fornitura dell'utenza. | Verifica la fattura o il contratto. |
 | Ragione sociale diversa | Il nome del fornitore in fattura è diverso da quello in anagrafica (stessa partita IVA). | Aggiorna l'anagrafica se il fornitore ha cambiato nome. |
-| Impegno mancante | Non c'è un impegno per contratto, capitolo ed esercizio: la riga usa il capitolo dell'utenza. Per le righe senza utenza: il contratto non ha un solo impegno nell'esercizio. | Inserisci l'impegno nel contratto di fornitura (con più impegni, scegli quello della riga nella fattura). |
+| Impegno mancante | Non c'è un impegno per contratto, capitolo ed esercizio: la riga usa il capitolo dell'utenza. Per le righe senza utenza: il contratto non ha impegni nell'esercizio o li ha su più capitoli. | Inserisci l'impegno nel contratto di fornitura (con impegni su più capitoli, scegli quello giusto con **Dividi a mano** nel tab **Impegni** della fattura). |
 | Periodo di consumo già coperto | Il periodo della riga è già coperto da una rilevazione: il consumo della fattura non è stato registrato. | Controlla lo storico consumi dell'utenza. |
 | Contratti diversi sulle righe | Le righe sono su utenze di contratti di fornitura diversi. | Verifica che utenze e contratti siano giusti. |
 | File con più fatture (lotto) | Il file contiene più fatture: non è stato importato. | Inserisci le fatture a mano. |
@@ -488,17 +644,41 @@ L'import non corregge mai le anagrafiche: segnala le differenze, che trovi in da
 
 **Causa:** con la fattura in corso il fatturato dell'anno sul capitolo supera l'assestato. L'avviso è del tipo «Capitolo …: con questa fattura il fatturato … supera l'assestato».
 
-**Soluzione:** è un avviso, non un errore: la fattura si salva comunque. Verifica con la ragioneria l'assestato del capitolo e aggiornalo nel tab **Esercizi**, oppure controlla che la riga sia sull'impegno giusto.
+**Soluzione:** è un avviso, non un errore: la fattura si salva comunque. Verifica con la ragioneria l'assestato del capitolo e aggiornalo nel tab **Esercizi**, oppure controlla nel tab **Impegni** che la fattura sia sull'impegno giusto.
 
 **Apri un ticket se:** l'assestato è aggiornato ma l'avviso indica cifre diverse.
 
+### Il fabbisogno dice che mancano soldi
+
+**Causa:** nella pagina **Fabbisogno**, scheda **quest'anno**, quanto deve ancora arrivare in fattura su un capitolo supera gli impegni rimasti di oltre 200 € e di oltre il 5 %; nella scheda **anno prossimo**, quanto serve supera lo stanziato. In dashboard e negli elenchi Capitoli e Impegni compare **Impegni insufficienti** o **Variazione di bilancio da chiedere**.
+
+**Soluzione:** apri **Fabbisogno** sul tipo segnalato e segui **Cosa fare** nella scheda dell'anno: impegnare, spostare (riducendo l'impegno indicato se serve), chiedere la variazione o la somma in più, assegnare un capitolo alle utenze che non ce l'hanno. Prima controlla che la stima sia giusta: apri il capitolo e guarda le utenze con la spesa più alta e l'origine della stima, il canone (annuo e aumento sul contratto in **Parametri**), il costo unitario (se è a mano e copiato da una convenzione, **Torna al proposto**), le utenze cessate senza cessazione registrata e i bollini **pagato su altri capitoli** e **impegni non di fornitura**.
+
+**Apri un ticket se:** dopo aver integrato l'impegno e premuto **Ricalcola** la segnalazione resta, oppure il fatturato del capitolo non torna con le fatture delle sue utenze.
+
+### «Con l'import della contabilità attivo questo dato arriva dalla contabilità.»
+
+**Causa:** l'import della contabilità è acceso e il dato (capitolo, esercizio del capitolo o impegno con il badge **Da contabilità**) arriva dalla ragioneria: numero, capitolo, fornitore e importi non si modificano e non si possono creare o eliminare a mano capitoli, esercizi e impegni. Lo stesso vale per le quote d'impegno di origine **Ragioneria** di una fattura.
+
+**Soluzione:** chiedi la correzione alla ragioneria e fai ricaricare i file in **Impostazioni → Contabilità**. Note, documenti, contratti collegati e tipi utenza ammessi restano modificabili.
+
+**Apri un ticket se:** il messaggio compare su un dato senza badge **Da contabilità**.
+
+### Contabilità non aggiornata
+
+**Causa:** in dashboard compare «Contabilità non aggiornata da N giorni» (o «Contabilità mai caricata») quando lo scaricamento automatico è installato e acceso ma da più di due giorni nessun caricamento è riuscito. Di solito il server della contabilità non era raggiungibile, il backup non c'era o il caricamento dei file è andato in errore.
+
+**Soluzione:** apri **Impostazioni → Contabilità** e leggi l'esito nella sezione **Scaricamento automatico** e in **Ultimo giro**. Se l'errore era passeggero premi **Esegui ora** e controlla l'esito dopo qualche minuto. Se l'import era spento o mancava l'anno di partenza, accendilo e indica l'anno: i file già consegnati si caricano al controllo successivo.
+
+**Apri un ticket se:** dopo **Esegui ora** l'esito resta un errore, oppure lo scaricamento è completato ma l'ultimo giro non si aggiorna.
+
 ### Non riesco a eliminare un impegno
 
-**Causa:** l'impegno è usato da una o più righe di fattura («Impegno usato da … righe fattura»). Inoltre per ogni contratto, capitolo ed esercizio può esistere un solo impegno («Impegno già presente per questo capitolo ed esercizio»).
+**Causa:** l'impegno è stato scelto a mano su una o più fatture («Impegno scelto a mano su … fatture»). Le fatture automatiche invece non bloccano: passano da sole agli altri impegni del contratto. Il ripristino di un impegno eliminato non riesce se nel frattempo il suo numero è stato usato da un altro impegno («Impegno … già presente»).
 
-**Soluzione:** sposta prima le righe di fattura su un altro impegno, poi elimina quello vecchio. Per un capitolo ed esercizio già impegnati modifica l'impegno esistente invece di crearne un altro.
+**Soluzione:** apri le fatture con origine **A mano** dal tab **Fatture** dell'impegno e, nel loro tab **Impegni**, premi **Torna automatico** o sposta la quota su un altro impegno, poi elimina. Per il ripristino correggi prima il numero dell'impegno che lo usa.
 
-**Apri un ticket se:** l'impegno non è usato da nessuna fattura ma non si elimina.
+**Apri un ticket se:** l'impegno non ha quote a mano ma non si elimina.
 
 ### Un'utenza o un impianto risulta «senza posizione»
 

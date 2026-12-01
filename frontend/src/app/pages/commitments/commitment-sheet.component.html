@@ -1,0 +1,189 @@
+<app-entity-sheet
+  icon="request_quote"
+  color="var(--entity-chapter)"
+  [title]="titleText()"
+  [subtitle]="subtitleText()"
+  [lastModified]="lastModified">
+  <ng-container sheetBadges>
+    @if (status) {
+      <app-status-badge [info]="status" size="sm"></app-status-badge>
+    }
+    @if (fromAccounting) {
+      <app-status-badge [info]="accountingBadge" size="sm"></app-status-badge>
+    }
+  </ng-container>
+
+  <form [formGroup]="form">
+    <mat-tab-group mat-stretch-tabs="false" mat-align-tabs="start" animationDuration="0ms" [disablePagination]="true">
+
+      <mat-tab aria-label="Dati">
+        <ng-template mat-tab-label>
+          <app-tab-label icon="summarize" label="Dati" [error]="dataInvalid()"></app-tab-label>
+        </ng-template>
+        <div class="sheet-grid">
+          <mat-form-field>
+            <mat-label>Anno impegno</mat-label>
+            <input matInput formControlName="commitment_year" onlyNumbers>
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Numero</mat-label>
+            <input matInput formControlName="commitment_num" onlyNumbers>
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Sub</mat-label>
+            <input matInput formControlName="commitment_sub" onlyNumbers placeholder="1">
+          </mat-form-field>
+          @if (numberIncomplete() && form.touched) {
+            <p class="sheet-hint span-all" style="color: var(--tone-danger-fg);">Anno e numero dell'impegno vanno indicati insieme.</p>
+          }
+          <div class="span-2" style="display: flex; align-items: flex-start; gap: 4px;">
+            <app-filterable-select style="flex: 1;" label="Capitolo *" placeholder="Cerca capitolo..." [options]="chapterOptions"
+                                   formControlName="budget_chapter_id_fk"
+                                   [errorMessage]="form.controls.budget_chapter_id_fk.invalid && form.controls.budget_chapter_id_fk.touched ? 'Capitolo obbligatorio' : null"
+                                   [createLabel]="canEdit && !accountingActive ? 'Nuovo capitolo' : null" (create)="newChapter()"></app-filterable-select>
+            @if (form.controls.budget_chapter_id_fk.value) {
+              <button mat-icon-button type="button" aria-label="Apri scheda capitolo" matTooltip="Apri scheda capitolo"
+                      style="margin-top: 4px;" (click)="openChapter()">
+                <mat-icon>open_in_new</mat-icon>
+              </button>
+            }
+          </div>
+          <div class="span-2">
+            <app-filterable-select label="Fornitore" placeholder="Cerca fornitore..." [options]="supplierOptions"
+                                   formControlName="supplier_id_fk"
+                                   [createLabel]="canEdit && !locked ? 'Nuovo soggetto terzo' : null" (create)="newSupplier($event)"></app-filterable-select>
+          </div>
+          <div class="span-all years" formArrayName="years">
+            @for (g of yearGroups; track g; let i = $index) {
+              <div class="year-row" [formGroupName]="i">
+                <mat-form-field>
+                  <mat-label>Esercizio di competenza</mat-label>
+                  <input matInput formControlName="fiscal_year" onlyNumbers>
+                  @if (g.invalid) {
+                    <mat-error>Esercizio obbligatorio</mat-error>
+                  }
+                </mat-form-field>
+                <mat-form-field>
+                  <mat-label>Importo (€)</mat-label>
+                  <input matInput type="number" step="0.01" formControlName="amount" placeholder="Senza importo">
+                </mat-form-field>
+                @if (canEdit && !locked && yearGroups.length > 1) {
+                  <button mat-icon-button type="button" aria-label="Togli esercizio" matTooltip="Togli esercizio" (click)="removeYear(i)">
+                    <mat-icon>remove_circle_outline</mat-icon>
+                  </button>
+                }
+              </div>
+            }
+            @if (duplicateYears()) {
+              <p class="sheet-hint" style="color: var(--tone-danger-fg);">Lo stesso esercizio è indicato due volte.</p>
+            }
+            @if (canEdit && !locked) {
+              <div>
+                <button mat-button type="button" (click)="addYear()" matTooltip="Impegno pluriennale: un importo per ogni esercizio di competenza">
+                  <mat-icon>add</mat-icon>Aggiungi esercizio
+                </button>
+              </div>
+            }
+          </div>
+          <mat-form-field class="span-all">
+            <mat-label>Note</mat-label>
+            <textarea matInput formControlName="notes" rows="2"></textarea>
+          </mat-form-field>
+        </div>
+
+        @if (!isNew) {
+          <div class="sheet-section-title"><mat-icon>euro</mat-icon>Consumo</div>
+          @for (b of yearBars; track b.fiscal_year) {
+            @if (yearBars.length > 1) {
+              <div class="year-bar-title">Competenza {{ b.fiscal_year }}</div>
+            }
+            <app-stacked-bar [segments]="b.segments">
+              Importo <strong>{{ b.amount === null ? 'senza importo: nessun limite' : eur(b.amount) }}</strong>
+            </app-stacked-bar>
+          }
+        }
+      </mat-tab>
+
+      <mat-tab aria-label="Contratti">
+        <ng-template mat-tab-label>
+          <app-tab-label icon="description" label="Contratti" [count]="contractRows.length"></app-tab-label>
+        </ng-template>
+        <app-linked-table [columns]="contractColumns" [rows]="contractRows"
+                          [addOptions]="canEdit ? contractOptions : null" addLabel="Collega contratto"
+                          [unlinkable]="canEdit" itemLabel="il contratto"
+                          [createLabel]="canEdit ? 'Nuovo contratto' : null" (create)="newContract()"
+                          (add)="linkContract($event)" (unlink)="unlinkContract($event)" (open)="openContract($event)"
+                          emptyText="Nessun contratto collegato: le fatture non possono consumare questo impegno."></app-linked-table>
+      </mat-tab>
+
+      @if (!isNew) {
+        <mat-tab aria-label="Fatture">
+          <ng-template mat-tab-label>
+            <app-tab-label icon="receipt_long" label="Fatture" [count]="invoices.length"></app-tab-label>
+          </ng-template>
+          @if (!invoices.length) {
+            <p class="sheet-empty">Nessuna fattura su questo impegno.</p>
+          } @else {
+            <app-sheet-groups [groups]="invoiceGroups">
+              <ng-template let-rows>
+            <table class="sheet-table">
+              <thead><tr><th>Fattura</th><th>Data</th><th>Competenza</th><th>Importo</th><th>Speso progressivo</th><th>Origine</th></tr></thead>
+              <tbody>
+                @for (r of rows; track r.share_id) {
+                  <tr class="line-row" (click)="openInvoice(r)">
+                    <td>{{ r.invoice_number }}</td>
+                    <td>{{ dateIt(r.invoice_date) }}</td>
+                    <td>{{ r.fiscal_year }}</td>
+                    <td style="text-align: right;">{{ eur(r.amount) }}</td>
+                    <td style="text-align: right;">{{ eur(r.progressive) }}</td>
+                    <td>
+                      @switch (r.source) {
+                        @case ('AUTO') {
+                          <span class="tone-info" style="border-radius: 10px; padding: 1px 8px;" matTooltip="Assegnata automaticamente in ordine di numero">{{ sourceLabels.AUTO }}</span>
+                        }
+                        @case ('MANUAL') {
+                          <span class="tone-warn" style="border-radius: 10px; padding: 1px 8px;" matTooltip="Divisa a mano nel tab Impegni della fattura">{{ sourceLabels.MANUAL }}</span>
+                        }
+                        @default {
+                          <span class="tone-ok" style="border-radius: 10px; padding: 1px 8px;" matTooltip="Dalla contabilità della ragioneria">{{ sourceLabels.ACCOUNTING }}</span>
+                        }
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+              </ng-template>
+            </app-sheet-groups>
+          }
+        </mat-tab>
+
+        <mat-tab aria-label="Documenti">
+          <ng-template mat-tab-label>
+            <app-tab-label icon="attach_file" label="Documenti"></app-tab-label>
+          </ng-template>
+          <ng-template matTabContent>
+            <app-attachments entityType="budget_commitment" [entityId]="data.item.id" [readOnly]="!canEdit"></app-attachments>
+          </ng-template>
+        </mat-tab>
+
+        <mat-tab aria-label="Storico">
+          <ng-template mat-tab-label>
+            <app-tab-label icon="history" label="Storico"></app-tab-label>
+          </ng-template>
+          <ng-template matTabContent>
+            <app-entity-history [entity]="'budget_commitments'" [entityId]="data.item.id"
+                                [lastModifiedBy]="null" [lastModifiedAt]="null"></app-entity-history>
+          </ng-template>
+        </mat-tab>
+      }
+    </mat-tab-group>
+  </form>
+
+  <ng-container sheetActions>
+    <button mat-stroked-button type="button" (click)="cancel()">{{ canEdit ? 'Annulla' : 'Chiudi' }}</button>
+    @if (canEdit) {
+      <button mat-flat-button type="button" (click)="save()">{{ isNew ? 'Crea impegno' : 'Salva' }}</button>
+    }
+  </ng-container>
+</app-entity-sheet>

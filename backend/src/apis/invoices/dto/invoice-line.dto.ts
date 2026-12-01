@@ -14,11 +14,6 @@ export class InvoiceLineDto {
   utility_id_fk?: number | null;
 
   @IsOptional()
-  @ValidateIf((_o, v) => v !== null)
-  @IsInt()
-  commitment_id_fk?: number | null;
-
-  @IsOptional()
   @DateOnly()
   period_start?: string | null;
 

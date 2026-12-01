@@ -12,7 +12,7 @@ import {ConsipAgreement} from './entity/consip-agreement.entity';
   standalone: true,
   imports: [
     DataTableConsipAgreementComponent,
-    ListFiltersComponent
+    ListFiltersComponent,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './consip-agreement.component.html'
