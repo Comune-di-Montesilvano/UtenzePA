@@ -16,6 +16,7 @@ import {
   isBillsUtility,
   isNewUtility,
   nextYearPlan,
+  outsideForecast,
   utilityYears,
 } from './chapter-forecast';
 
@@ -721,5 +722,59 @@ describe('withFees', () => {
   it('capitoli senza canone invariati', () => {
     const row = { ...zero(3, 2026), billed: 10, reliable: 10, coverage: 1 };
     expect(withFees([row], new Map([[1, fee]]), 2026)).toEqual([row]);
+  });
+});
+
+describe('outsideForecast', () => {
+  const event = (type: SupplyEventType, over: Partial<SupplyEventLike> = {}): SupplyEventLike => ({
+    id: 1,
+    type,
+    third_party_id_fk: null,
+    requested_on: null,
+    effective_on: null,
+    date_unknown: false,
+    cancelled_on: null,
+    deleted: false,
+    utilizer_grant_id_fk: null,
+    create_date: '2026-01-01',
+    ...over,
+  });
+  const year = (y: number, billed = 0, expected = 0) => ({
+    year: y,
+    billed,
+    expected,
+    days: 0,
+    reliable: billed,
+    source: 'none' as const,
+    unit_price: null,
+  });
+  const unknownCeased = [
+    event(SupplyEventType.ACTIVATION, { date_unknown: true }),
+    event(SupplyEventType.CESSATION, { id: 2, date_unknown: true }),
+  ];
+
+  it('cessata senza data, niente fatturato né previsto: fuori', () => {
+    expect(
+      outsideForecast({ events: unknownCeased, in_charge: false }, [year(2026), year(2027)]),
+    ).toBe(true);
+  });
+
+  it('cessata ma con fatturato nell anno: dentro', () => {
+    expect(
+      outsideForecast({ events: unknownCeased, in_charge: false }, [year(2026, 120), year(2027)]),
+    ).toBe(false);
+  });
+
+  it('cessata durante l anno calcolato: dentro (giorni a carico)', () => {
+    const ceased = [
+      event(SupplyEventType.ACTIVATION, { effective_on: '2020-01-01' }),
+      event(SupplyEventType.CESSATION, { id: 2, effective_on: '2026-03-31' }),
+    ];
+    expect(outsideForecast({ events: ceased }, [year(2026), year(2027)])).toBe(false);
+    expect(outsideForecast({ events: ceased }, [year(2027)])).toBe(true);
+  });
+
+  it('attiva senza eventi: dentro anche a zero', () => {
+    expect(outsideForecast({ events: [], in_charge: true }, [year(2026), year(2027)])).toBe(false);
   });
 });

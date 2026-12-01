@@ -20,6 +20,7 @@ import {
   isNewUtility,
   nextYearPlan,
   utilityYears,
+  outsideForecast,
   withFees,
 } from '@apis/spending/chapter-forecast';
 import {
@@ -626,7 +627,7 @@ export class ForecastService {
     // Utenze nuove senza nessuna stima: spesa giornaliera mediana delle simili
     // dell'anno in corso (stesso tipo e tipologia ARERA, poi stesso tipo).
     const similar = similarDailies(all, first, arera, year);
-    const utilities: UtilityForecast[] = all.map((u) => {
+    const utilities: UtilityForecast[] = all.flatMap((u) => {
       let ys = first.get(u.id) as FcUtilityYear[];
       if (ys[0]?.source === 'none' && u.hard_type && isNewUtility(u.events, today)) {
         const value =
@@ -635,20 +636,23 @@ export class ForecastService {
           null;
         if (value !== null) ys = utilityYears(u, contextOf(u, value));
       }
+      if (outsideForecast(u, ys)) return [];
       const tab =
         u.chapter_id !== null && chapters.has(u.chapter_id)
           ? (tabOfChapter.get(u.chapter_id) ?? null)
           : u.hard_type;
-      return {
-        id: u.id,
-        utility_code: u.utility_code,
-        hard_type: u.hard_type,
-        chapter_id: u.chapter_id !== null && chapters.has(u.chapter_id) ? u.chapter_id : null,
-        tab,
-        source: ys[0]?.source ?? 'none',
-        unit_price: ys[0]?.unit_price ?? null,
-        years: ys,
-      };
+      return [
+        {
+          id: u.id,
+          utility_code: u.utility_code,
+          hard_type: u.hard_type,
+          chapter_id: u.chapter_id !== null && chapters.has(u.chapter_id) ? u.chapter_id : null,
+          tab,
+          source: ys[0]?.source ?? 'none',
+          unit_price: ys[0]?.unit_price ?? null,
+          years: ys,
+        },
+      ];
     });
 
     const rows: Computation['rows'] = [];
@@ -711,6 +715,7 @@ export class ForecastService {
           hard_type: (u.hard_type as HardTypeEnum | null) ?? null,
           chapter_id: num(u.chapter_id),
           estimated_annual_consumption: num(u.estimated_annual_consumption),
+          in_charge: Number(u.in_charge) === 1,
           lines: (linesBy.get(id) ?? []).map((l): StatsLine => ({
             amount: Number(l.amount),
             period_start: (l.period_start as string | null) ?? null,
