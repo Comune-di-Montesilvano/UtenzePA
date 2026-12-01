@@ -277,7 +277,7 @@ export interface ContractGroup {
 // contratti con canone, poi nell'ordine ricevuto.
 export function contractGroups(v: TypeView): ContractGroup[] {
   const isOpen = (k: ContractParams): boolean =>
-    !!k.fee || k.usage_increase_pct !== null || k.fee_annual !== null || k.fee_increase_pct !== null;
+    k.excluded || !!k.fee || k.usage_increase_pct !== null || k.fee_annual !== null || k.fee_increase_pct !== null;
   const group = (agreement: AgreementParams | null): ContractGroup => {
     const contracts = v.contracts
       .filter(k => (agreement ? k.agreement_id === agreement.id : !v.agreements.some(a => a.id === k.agreement_id)))
