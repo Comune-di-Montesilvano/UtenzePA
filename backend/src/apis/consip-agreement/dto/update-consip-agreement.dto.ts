@@ -1,6 +1,15 @@
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
 import { Transform } from 'class-transformer';
 import { DateOnly } from '@/common/decorators/date-only.decorator';
+import { SUPPLY_KINDS } from '../agreement-status';
 
 export class UpdateConsipAgreementDto {
   @IsOptional()
@@ -20,6 +29,14 @@ export class UpdateConsipAgreementDto {
   @IsOptional()
   @DateOnly()
   expiration_date: string;
+
+  @IsOptional()
+  @DateOnly()
+  activation_date?: string | null;
+
+  @ValidateIf((_o, v) => v !== null && v !== undefined)
+  @IsIn([...SUPPLY_KINDS], { message: 'Tipo di fornitura non valido' })
+  supply_kind?: string | null;
 
   @IsOptional()
   @IsInt()
