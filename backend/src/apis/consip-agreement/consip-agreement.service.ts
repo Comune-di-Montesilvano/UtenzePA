@@ -13,7 +13,14 @@ import {
   BudgetCommitmentsService,
   CommitmentRow,
 } from '@apis/budget-commitments/budget-commitments.service';
-import { utilityTypeCounts } from './consip-agreement.queries';
+import { agreementTypeCounts, utilityTypeCounts } from './consip-agreement.queries';
+import {
+  agreementStatus,
+  Recommendation,
+  recommendations,
+  romeToday,
+  ymd,
+} from './agreement-status';
 
 export type AgreementContract = Pick<
   Contract,
@@ -172,6 +179,64 @@ export class ConsipAgreementService extends BaseService<
     }
   }
 
+  // Attivazione dopo la scadenza (anche confrontata con il valore già salvato) = 400.
+  private assertDates(
+    dto: { activation_date?: unknown; expiration_date?: unknown },
+    current?: ConsipAgreement,
+  ): void {
+    const pick = (k: 'activation_date' | 'expiration_date'): string | null =>
+      ymd((k in dto ? dto[k] : current?.[k]) as string | Date | null);
+    const from = pick('activation_date');
+    const to = pick('expiration_date');
+    if (from && to && from > to) {
+      throw new BadRequestException(
+        'La data di attivazione non può essere successiva alla scadenza.',
+      );
+    }
+  }
+
+  async create(dto: CreateConsipAgreementDto, userId?: number): Promise<ConsipAgreement> {
+    this.assertDates(dto);
+    return super.create(dto, userId);
+  }
+
+  async update(
+    id: number,
+    dto: UpdateConsipAgreementDto,
+    userId?: number,
+  ): Promise<ConsipAgreement> {
+    const current = await this.repo.findOne({ where: { id } });
+    if (current) this.assertDates(dto, current);
+    return super.update(id, dto, userId);
+  }
+
+  // Per tipo di fornitura: convenzione attiva a cui aderire e prossima in arrivo.
+  async recommended(): Promise<Recommendation[]> {
+    const list = await this.findAll();
+    return recommendations(
+      list.map((a) => ({ ...a, kind: a.kind ?? null, safeguard: !!Number(a.safeguard) })),
+      romeToday(),
+    );
+  }
+
+  // Stato dalle date e tipo effettivo (indicato o prevalente dei contratti).
+  private async annotate(items: ConsipAgreement[]): Promise<ConsipAgreement[]> {
+    if (!items.length) return items;
+    const counts = await agreementTypeCounts(
+      this.repo.manager,
+      items.map((a) => a.id),
+    );
+    const today = romeToday();
+    return items.map((a) =>
+      Object.assign(a, {
+        status: agreementStatus(a, today),
+        kind:
+          a.supply_kind ??
+          predominantType((counts ?? []).filter((r) => Number(r.agreement_id) === a.id)),
+      }),
+    );
+  }
+
   async findAll(filters?: SearchConsipAgreementDto): Promise<ConsipAgreement[]> {
     const alias = this.entityName;
     const qb = this.repo.createQueryBuilder(alias);
@@ -180,7 +245,8 @@ export class ConsipAgreementService extends BaseService<
 
     if (filters) {
       Object.entries(filters).forEach(([key, value]) => {
-        if (key === 'deleted' || value === undefined || value === null || value === '') return;
+        if (key === 'deleted' || key === 'status') return;
+        if (value === undefined || value === null || value === '') return;
 
         if (key === 'expiration_date_range') {
           const range = value as string[];
@@ -201,6 +267,7 @@ export class ConsipAgreementService extends BaseService<
         }
       });
     }
-    return qb.orderBy(`${alias}.id`, 'ASC').getMany();
+    const items = await this.annotate(await qb.orderBy(`${alias}.id`, 'ASC').getMany());
+    return filters?.status ? items.filter((a) => a.status === filters.status) : items;
   }
 }
