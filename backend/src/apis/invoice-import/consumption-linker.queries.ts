@@ -78,9 +78,19 @@ export async function readingOn(
   m: EntityManager,
   utilityId: number,
   date: string,
-): Promise<{ id: number; invoice_id_fk: number | null; is_estimated: number } | null> {
+): Promise<{
+  id: number;
+  invoice_id_fk: number | null;
+  is_estimated: number;
+  meter_constant: string | null;
+} | null> {
   const row = await consumptions(m)
-    .select(['c.id AS id', 'c.invoice_id_fk AS invoice_id_fk', 'c.is_estimated AS is_estimated'])
+    .select([
+      'c.id AS id',
+      'c.invoice_id_fk AS invoice_id_fk',
+      'c.is_estimated AS is_estimated',
+      'c.meter_constant AS meter_constant',
+    ])
     .where('c.utility_id_fk = :utilityId AND c.kind = :reading', {
       utilityId,
       reading: ConsumptionKind.READING,

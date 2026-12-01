@@ -85,6 +85,8 @@ export interface ReadingCells {
   bands?: (ReadingBands | null)[];
   // Unità letta nella tabella (kWh, kvarh, Smc…): distingue tabelle con la stessa intestazione.
   unit?: string;
+  // Costante del contatore per lettura (righe con «Costante»), null = non scritta.
+  constants?: (number | null)[];
 }
 
 export interface ReadingBands {
@@ -102,6 +104,8 @@ export interface ExtractedReading {
   value: number;
   estimated: boolean;
   bands?: ReadingBands;
+  // Costante del contatore: consumo = differenza delle letture × costante.
+  constant?: number;
 }
 
 // Tipo di lettura stimato («Stimata», «presunta»); il resto (rilevata, effettiva) è reale.
@@ -435,7 +439,7 @@ const UNIT_WORD = /(?:^|\s)(k?wh|kvarh|kw|s?mc|m3|mwh)(?=\s|$)/i;
  */
 function rowReadings(
   line: string,
-): { date: string; value: number; type: string; band: number | null }[] {
+): { date: string; value: number; type: string; band: number | null; constant: number | null }[] {
   const dates = line.match(new RegExp(FIRST_DATE.source, 'g')) ?? [];
   let rest = line.replace(new RegExp(FIRST_DATE.source, 'g'), ' ');
   const band = BAND_WORD.exec(rest);
@@ -447,12 +451,34 @@ function rowReadings(
   // Più date che numeri: un periodo col suo consumo («01/06/2026 - 30/06/2026 2»), non letture.
   if (values.length < dates.length) return [];
   const count = dates.length;
+  const constant = count === 2 ? rowConstant(values) : null;
   return Array.from({ length: count }, (_, k) => ({
     date: isoDates(dates[k])[0],
     value: values[k],
     type: types[k] ?? types[0] ?? '',
     band: band ? Number(band[1]) : null,
+    constant,
   }));
+}
+
+/**
+ * Costante del contatore in una riga con lettura iniziale e finale: un numero
+ * k dopo le letture seguito dal consumo (finale − iniziale) × k («3.716 Rilevata
+ * 3.860 Rilevata 25,000 3.600 kWh»). Solo con consumo > 0 (a consumo zero ogni
+ * numero tornerebbe); k = 1 non serve.
+ */
+function rowConstant(values: number[]): number | null {
+  const diff = values[1] - values[0];
+  if (!(diff > 0)) return null;
+  for (let i = 2; i < values.length - 1; i++) {
+    const k = values[i];
+    if (!(k > 0) || k === 1) continue;
+    const expected = diff * k;
+    if (values.slice(i + 1).some((c) => Math.abs(c - expected) <= Math.max(1, expected * 0.005))) {
+      return k;
+    }
+  }
+  return null;
 }
 
 // Letture delle righe, in ordine di data: con le fasce una lettura per data con i
@@ -460,11 +486,13 @@ function rowReadings(
 function rowsCells(rows: string[]): ReadingCells {
   const all = rows.flatMap(rowReadings).filter((r) => r.date);
   const cells: ReadingCells = { dates: [], values: [], types: [] };
+  const constants: (number | null)[] = [];
   if (!all.some((r) => r.band !== null && r.band > 0)) {
     for (const r of all) {
       cells.dates.push(r.date);
       cells.values.push(r.value);
       cells.types.push(r.type);
+      constants.push(r.constant);
     }
   } else {
     cells.bands = [];
@@ -477,8 +505,10 @@ function rowsCells(rows: string[]): ReadingCells {
       cells.values.push(Math.round(sum * 1000) / 1000);
       cells.types.push(same.find((r) => isEstimatedReading(r.type))?.type ?? same[0]?.type ?? '');
       cells.bands.push(bands);
+      constants.push(same.find((r) => r.constant !== null)?.constant ?? null);
     }
   }
+  if (constants.some((k) => k !== null)) cells.constants = constants;
   if (cells.types.every((t) => !t)) cells.types = [];
   const unit = rows.map((r) => UNIT_WORD.exec(r)?.[1]).find(Boolean);
   if (unit) cells.unit = unit;
@@ -891,11 +921,13 @@ export function extract(
       const columns = cells ? Math.min(cells.dates.length, cells.values.length) : 0;
       for (let i = 0; i < columns; i++) {
         const bands = cells!.bands?.[i];
+        const constant = cells!.constants?.[i];
         readings.push({
           date: cells!.dates[i],
           value: cells!.values[i],
           estimated: isEstimatedReading(cells!.types[i]),
           ...(bands ? { bands } : {}),
+          ...(constant ? { constant } : {}),
         });
       }
       // Lettura iniziale 0 e finale: contatore che riparte da zero a ogni periodo

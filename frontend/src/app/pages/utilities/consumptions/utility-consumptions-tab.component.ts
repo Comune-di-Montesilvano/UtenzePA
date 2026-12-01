@@ -107,7 +107,13 @@ const SOURCE_LABEL: Record<UtilityConsumption['source'], string> = {
                     }
                   </td>
                   <td style="padding: 6px;">{{ row.meter_number ?? '' }}</td>
-                  <td style="padding: 6px; text-align: right;">{{ row.kind === 'READING' ? formatQty(row.reading_value) : '' }}</td>
+                  <td style="padding: 6px; text-align: right;">
+                    {{ row.kind === 'READING' ? formatQty(row.reading_value) : '' }}
+                    @if (row.kind === 'READING' && row.meter_constant && row.meter_constant !== 1) {
+                      <div style="font-size: 0.75rem; color: var(--app-muted);"
+                           matTooltip="Costante del contatore: consumo = differenza delle letture × costante">× {{ formatQty(row.meter_constant) }}</div>
+                    }
+                  </td>
                   <td style="padding: 6px; text-align: right;">
                     @if (row.superseded) {
                       <span matTooltip="Superata dal dato reale: non conta nei consumi">—</span>

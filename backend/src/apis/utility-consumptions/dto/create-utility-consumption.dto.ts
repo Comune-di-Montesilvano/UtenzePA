@@ -38,6 +38,13 @@ export class CreateUtilityConsumptionDto {
   @MaxLength(255)
   meter_number?: string | null;
 
+  // Costante del contatore; vuota = 1.
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  meter_constant?: number | null;
+
   @ValidateIf(isPeriod)
   @IsDateString({ strict: true })
   period_start?: string | null;

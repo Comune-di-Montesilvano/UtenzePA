@@ -10,6 +10,8 @@ export interface UtilityConsumption {
   reading_date: string | null;
   reading_value: number | null;
   meter_number: string | null;
+  // Costante del contatore (consumo = differenza delle letture × costante); null = 1.
+  meter_constant: number | null;
   period_start: string | null;
   period_end: string | null;
   consumption: number | null;
@@ -32,6 +34,7 @@ export interface ConsumptionPayload {
   reading_date: string | null;
   reading_value: number | null;
   meter_number: string | null;
+  meter_constant: number | null;
   period_start: string | null;
   period_end: string | null;
   consumption: number | null;

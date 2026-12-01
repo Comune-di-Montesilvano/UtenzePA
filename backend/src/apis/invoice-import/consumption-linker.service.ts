@@ -16,6 +16,7 @@ const readingBands = (r: ExtractedReading) => ({
   consumption_f1: r.bands?.f1 ?? null,
   consumption_f2: r.bands?.f2 ?? null,
   consumption_f3: r.bands?.f3 ?? null,
+  meter_constant: r.constant ?? null,
 });
 
 const day = (value: unknown) =>
@@ -192,6 +193,10 @@ export class ConsumptionLinker {
               ...readingBands(r),
               ...(meters.has(utilityId) ? { meter_number: meters.get(utilityId) } : {}),
             });
+            utilityIds.add(utilityId);
+          } else if (r.constant && existing.meter_constant == null) {
+            // Lettura reale di un'altra fattura senza costante: si completa (valore invariato).
+            await manager.update(UtilityConsumption, existing.id, { meter_constant: r.constant });
             utilityIds.add(utilityId);
           }
           if (mine) kept.add(Number(existing.id));

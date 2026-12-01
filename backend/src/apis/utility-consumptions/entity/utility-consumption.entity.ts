@@ -37,6 +37,10 @@ export class UtilityConsumption {
   @Column({ length: 255, nullable: true })
   meter_number: string | null;
 
+  // Costante del contatore (grandi forniture): consumo = differenza delle letture × costante.
+  @Column({ type: 'decimal', precision: 12, scale: 4, nullable: true })
+  meter_constant: number | null;
+
   @Column({ type: 'date', nullable: true })
   period_start: string | null;
 

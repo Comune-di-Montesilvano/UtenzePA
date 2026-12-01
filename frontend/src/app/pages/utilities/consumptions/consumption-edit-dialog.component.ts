@@ -53,6 +53,11 @@ export interface ConsumptionEditDialogData {
               <input matInput formControlName="meter_number">
               <mat-hint>Matricola diversa = nuovo contatore</mat-hint>
             </mat-form-field>
+            <mat-form-field style="flex: 1 1 30%;">
+              <mat-label>Costante contatore</mat-label>
+              <input matInput type="number" min="0" formControlName="meter_constant">
+              <mat-hint>Vuota = 1; grandi forniture: consumo = differenza × costante</mat-hint>
+            </mat-form-field>
           </div>
           @if (data.isElectric) {
             <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
@@ -152,6 +157,7 @@ export class ConsumptionEditDialogComponent {
     reading_date: [this.toDate(this.data.item?.reading_date) ?? (this.data.item ? null : new Date())],
     reading_value: [this.data.item?.reading_value ?? null as number | null],
     meter_number: [this.data.item?.meter_number ?? this.data.meterNumber ?? ''],
+    meter_constant: [this.data.item?.meter_constant ?? null as number | null],
     period_start: [this.toDate(this.data.item?.period_start)],
     period_end: [this.toDate(this.data.item?.period_end)],
     consumption: [this.data.item?.consumption ?? null as number | null],
@@ -187,6 +193,7 @@ export class ConsumptionEditDialogComponent {
       reading_date: isReading && v.reading_date ? toIsoDate(v.reading_date) : null,
       reading_value: isReading ? Number(v.reading_value) : null,
       meter_number: isReading ? (v.meter_number ?? '').trim() : null,
+      meter_constant: isReading ? num(v.meter_constant) : null,
       period_start: !isReading && v.period_start ? toIsoDate(v.period_start) : null,
       period_end: !isReading && v.period_end ? toIsoDate(v.period_end) : null,
       consumption: !isReading ? Number(v.consumption) : null,
