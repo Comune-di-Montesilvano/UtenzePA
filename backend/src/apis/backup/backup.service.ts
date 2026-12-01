@@ -6,6 +6,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as tar from 'tar';
 import { createConnection } from 'mysql2/promise';
+import { MYSQL_AUTH } from '@core/database/mysql/mysql-auth';
 import { DataSource } from 'typeorm';
 import { maintenance } from '@common/maintenance/maintenance';
 import { RetentionPolicy, retentionPolicyFromEnv, selectBackupsToKeep } from './backup-retention';
@@ -121,6 +122,7 @@ export class BackupService {
       user: process.env.MYSQL_USER ?? 'root',
       password: process.env.MYSQL_PASSWORD ?? '',
       database: process.env.MYSQL_DB ?? 'mydatabase',
+      ...MYSQL_AUTH,
     };
   }
 
