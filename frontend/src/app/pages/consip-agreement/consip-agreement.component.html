@@ -7,15 +7,14 @@
       <ul>
         @for (r of recommended; track r.kind) {
           <li>
-            <strong>{{ r.label }}:</strong>
+            <strong>{{ r.label }}:</strong>&nbsp;
             @if (r.currentId !== null) {
               <a href="" (click)="$event.preventDefault(); openAgreement(r.currentId)">{{ r.current }}</a>
             } @else {
               <span class="tone-warn">{{ r.current }}</span>
             }
             @if (r.next) {
-              ·
-              <a href="" (click)="$event.preventDefault(); openAgreement(r.nextId)">{{ r.next }}</a>
+              &nbsp;·&nbsp;<a href="" (click)="$event.preventDefault(); openAgreement(r.nextId)">{{ r.next }}</a>
             }
           </li>
         }

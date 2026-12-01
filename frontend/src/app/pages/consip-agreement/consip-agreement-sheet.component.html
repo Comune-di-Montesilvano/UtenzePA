@@ -57,11 +57,14 @@
           <mat-form-field>
             <mat-label>Tipo di fornitura</mat-label>
             <mat-select formControlName="supply_kind">
-              <mat-option [value]="null">{{ derivedKind ? 'Dai contratti: ' + derivedKind : 'Non indicato' }}</mat-option>
+              <mat-option [value]="null">Dai contratti</mat-option>
               @for (opt of kindOptions; track opt.value) {
                 <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
               }
             </mat-select>
+            @if (!form.controls.supply_kind.value) {
+              <mat-hint>{{ derivedKind ? 'Dai contratti: ' + derivedKind : 'Nessun contratto: indicarlo' }}</mat-hint>
+            }
           </mat-form-field>
           <div class="span-2">
             <app-filterable-select label="Fornitore *" placeholder="Cerca fornitore..." [options]="supplierOptions"

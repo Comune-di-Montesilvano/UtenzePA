@@ -186,6 +186,29 @@ describe('ConsipAgreementService', () => {
       expect(typeCounts).not.toHaveBeenCalled();
       expect(result.forecast_type).toBeNull();
     });
+
+    it('scheda: stato dalle date e tipo indicato, altrimenti quello dei contratti', async () => {
+      repo.findOne.mockResolvedValue({
+        ...agreement,
+        activation_date: '2099-01-01',
+        expiration_date: '2099-12-31',
+        supply_kind: null,
+      });
+      contractRepo.find.mockResolvedValue([{ id: 9 }]);
+      typeCounts.mockResolvedValue([{ hard_type: 'GAS', n: '1' }]);
+      const result = await service.findOneWithContracts(57);
+      expect(result.status).toBe('UPCOMING');
+      expect(result.kind).toBe('GAS');
+
+      repo.findOne.mockResolvedValue({
+        ...agreement,
+        expiration_date: '2020-01-01',
+        supply_kind: 'MOBILE',
+      });
+      const other = await service.findOneWithContracts(57);
+      expect(other.status).toBe('EXPIRED');
+      expect(other.kind).toBe('MOBILE');
+    });
   });
 
   describe('findAll', () => {

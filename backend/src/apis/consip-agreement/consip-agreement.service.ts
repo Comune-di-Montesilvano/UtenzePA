@@ -104,7 +104,13 @@ export class ConsipAgreementService extends BaseService<
           ),
         )
       : null;
-    return { ...agreement, contracts, forecast_type };
+    return {
+      ...agreement,
+      contracts,
+      forecast_type,
+      status: agreementStatus(agreement, romeToday()),
+      kind: agreement.supply_kind ?? forecast_type,
+    };
   }
 
   // Impegni dei contratti della convenzione, ciascuno una volta; totali sui soli importi noti.
