@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { ImportIssueType } from './enum/import-issue-type.enum';
-import type { ExtractedInvoice, ExtractedReading } from './pattern/pattern-rules';
+import type { ExtractedInvoice, ExtractedLine, ExtractedReading } from './pattern/pattern-rules';
 import { normalizeUtilityCode } from './pattern/utility-code';
 import { normalizeInvoiceNumber } from '@apis/accounting-import/invoice-number';
 import { invoiceCompetenceYear } from '@apis/spending/line-year';
@@ -162,9 +162,22 @@ export class InvoiceMatcher {
       }
       return headerContract;
     };
+    // Righe di un giorno o senza periodo (interessi di mora, indennizzi, bolli:
+    // datate alla fattura) seguono il contratto delle righe con un periodo
+    // vero della stessa utenza, non quello in vigore alla data della fattura.
+    const spanned = (l: ExtractedLine) =>
+      !!l.periodStart && !!l.periodEnd && l.periodStart < l.periodEnd;
+    const supplyDay = new Map<number, string>();
     for (const [index, line] of extracted.lines.entries()) {
       const utility = lineUtilities[index];
-      const day = line.periodEnd ?? extracted.date;
+      if (!utility || !spanned(line)) continue;
+      const known = supplyDay.get(utility.id);
+      if (!known || line.periodEnd! > known) supplyDay.set(utility.id, line.periodEnd!);
+    }
+    for (const [index, line] of extracted.lines.entries()) {
+      const utility = lineUtilities[index];
+      const own = line.periodEnd ?? extracted.date;
+      const day = utility && !spanned(line) ? (supplyDay.get(utility.id) ?? own) : own;
       let contract: { id: number; cig_contract: string | null } | null;
       if (utility) {
         const contractKey = `${utility.id}|${day}`;

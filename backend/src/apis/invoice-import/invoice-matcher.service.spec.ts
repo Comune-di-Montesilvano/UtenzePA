@@ -169,6 +169,51 @@ describe('InvoiceMatcher', () => {
     expect(result.issues.map((i) => i.type)).toEqual([ImportIssueType.MIXED_CONTRACTS]);
   });
 
+  it('interessi di mora e indennizzi datati alla fattura: contratto delle altre righe della utenza', async () => {
+    // Consumi sul contratto chiuso a giugno, fattura emessa a ottobre quando
+    // l'utenza è già sul contratto nuovo: la mora del giorno della fattura e
+    // l'indennizzo senza periodo non spostano la fattura sul nuovo.
+    const handlers = baseHandlers();
+    handlers.m_contract = ([, , day]) =>
+      (day as string) <= '2026-06-30'
+        ? [{ id: 5, cig_contract: null }]
+        : [{ id: 7, cig_contract: null }];
+    const result = await matcher(handlers).match(
+      invoice({
+        date: '2026-10-06',
+        lines: [
+          line({ periodStart: '2026-03-01', periodEnd: '2026-06-30' }),
+          line({
+            periodStart: '2026-10-06',
+            periodEnd: '2026-10-06',
+            description: 'Interessi di mora',
+          }),
+          line({ periodStart: null, periodEnd: null, description: 'Indennizzo' }),
+        ],
+      }),
+      46,
+    );
+    expect(result.lines.map((l) => l.contract_id)).toEqual([5, 5, 5]);
+    expect(result.contratto_id_fk).toBe(5);
+    expect(result.issues.map((i) => i.type)).not.toContain(ImportIssueType.MIXED_CONTRACTS);
+  });
+
+  it('utenza con sole righe di un giorno: contratto in vigore in quel giorno', async () => {
+    const handlers = baseHandlers();
+    handlers.m_contract = ([, , day]) =>
+      (day as string) <= '2026-06-30'
+        ? [{ id: 5, cig_contract: null }]
+        : [{ id: 7, cig_contract: null }];
+    const result = await matcher(handlers).match(
+      invoice({
+        date: '2026-10-06',
+        lines: [line({ periodStart: '2026-10-06', periodEnd: '2026-10-06' })],
+      }),
+      46,
+    );
+    expect(result.lines[0].contract_id).toBe(7);
+  });
+
   it('contratto senza impegni nell’esercizio: una segnalazione per fattura, non per riga', async () => {
     const result = await matcher({ ...baseHandlers(), m_contract_commitment: () => [] }).match(
       invoice(),
