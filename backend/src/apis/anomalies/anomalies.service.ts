@@ -2,6 +2,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { missingInspections } from '@apis/plants/plant.calc';
 import { GroundingClass, PlantStatus, PlantType } from '@apis/plants/enum/plant.enum';
 import { todayIso } from '@apis/utilizer-grant/real-estate-contract.calc';
+import { REMOTE_READING_STALE_DAYS } from '@apis/utility/meter-info';
 import { DataSource } from 'typeorm';
 import {
   unknownStructures,
@@ -82,6 +83,8 @@ export interface Anomalies {
   plants_fire_equipment_overdue: AnomalyList<PlantAnomaly>;
   plants_missing_inspections: AnomalyList<PlantAnomaly & { missing: string }>;
   utilities_with_reactive_penalty: AnomalyList<UtilityAnomaly>;
+  /** Contatori teleletti senza letture reali da più di 60 giorni (data dell'ultima, null = mai). */
+  utilities_remote_meter_stale: AnomalyList<UtilityAnomaly & { last_reading: string | null }>;
   real_estate_contracts_without_parties: AnomalyList<{ id: number; subject: string | null }>;
   third_parties_without_identifier: AnomalyList<{ id: number; name: string; type: string }>;
   active_utilities_without_arera_category: AnomalyList<UtilityAnomaly>;
@@ -482,6 +485,9 @@ export class AnomaliesService {
     const forecastRows = await q.chapterForecastRows(m, year);
     const paidElsewhere = await utilitiesPaidOnOtherChapters(m, romeDaysAgo(365));
     const inCharge = await q.utilitiesInChargeList(m);
+    const remoteStale = await typed<UtilityAnomaly & { last_reading: string | null }>(
+      q.remoteMetersStale(m, todayIso(), REMOTE_READING_STALE_DAYS),
+    );
     const derivedAll = this.derivation ? await this.derivation.currentResults() : new Map();
     // Destinazioni non ancora usate (nessuna utenza ne trova una): niente segnalazioni.
     const derived = [...derivedAll.values()].some((r) => r.reason !== 'no_destination')
@@ -745,6 +751,14 @@ export class AnomaliesService {
       ),
       utilities_with_reactive_penalty: list(
         reactivePenalty.map((u) => ({ id: Number(u.id), utility_id: u.utility_id, type: u.type })),
+      ),
+      utilities_remote_meter_stale: list(
+        remoteStale.map((u) => ({
+          id: Number(u.id),
+          utility_id: u.utility_id,
+          type: u.type,
+          last_reading: u.last_reading ?? null,
+        })),
       ),
       plants_fire_equipment_overdue: list(
         fireOverdue.map((p) => ({ id: Number(p.id), code: p.code, name: p.name, type: p.type })),

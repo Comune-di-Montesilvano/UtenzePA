@@ -65,7 +65,7 @@ describe('UtilityTypesService', () => {
     repo.findOne.mockResolvedValue({ id: 33, name: 'acqua', hard_type: 'WATER' });
     utilities.count.mockResolvedValue(3);
     await expect(service.update(33, { hard_type: 'INTERNET' } as never, 5)).rejects.toThrow(
-      /3 utenze hanno una tipologia ARERA o una categoria d'uso non compatibile/,
+      /3 utenze hanno una tipologia ARERA, una categoria d'uso o dati del contatore non compatibili/,
     );
     expect(repo.save).not.toHaveBeenCalled();
   });
@@ -81,12 +81,14 @@ describe('UtilityTypesService', () => {
     expect(utilities.count).not.toHaveBeenCalled();
   });
 
-  it("verso il gas conta solo la tipologia ARERA, verso altro anche la categoria d'uso", async () => {
+  it("verso il gas conta solo la tipologia ARERA, verso altro anche categoria d'uso e classe, verso Internet anche il tipo di lettura", async () => {
     repo.findOne.mockResolvedValue({ id: 33, name: 'acqua', hard_type: 'WATER' });
     await service.update(33, { hard_type: 'GAS' } as never, 5);
     expect(utilities.count.mock.calls[0][0].where).toHaveLength(1);
     await service.update(33, { hard_type: 'WATER' } as never, 5);
-    expect(utilities.count.mock.calls[1][0].where).toHaveLength(2);
+    expect(utilities.count.mock.calls[1][0].where).toHaveLength(3);
+    await service.update(33, { hard_type: 'INTERNET' } as never, 5);
+    expect(utilities.count.mock.calls[2][0].where).toHaveLength(4);
   });
 });
 

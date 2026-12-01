@@ -14,6 +14,7 @@ import {
 import { ExpiryStatus } from '../enum/ExpiryStatus.enum';
 import { Phase } from '../../shared/enum/user.enums';
 import { AreraCategory, ARERA_NONE, GasUseCategory } from '../arera-category';
+import { MeterClass, MeterReadingMode } from '../meter-info';
 import { PlantType } from '@apis/plants/enum/plant.enum';
 import { CostStatus } from '../cost-status';
 import { MaintenanceStatus } from '../maintenance-status';
@@ -176,6 +177,14 @@ export class SearchUtilityDto {
   @IsOptional()
   @IsIn([...Object.values(GasUseCategory), ARERA_NONE])
   gas_use_category?: string;
+
+  @IsOptional()
+  @IsIn([...Object.values(MeterClass), ARERA_NONE])
+  meter_class?: string;
+
+  @IsOptional()
+  @IsIn([...Object.values(MeterReadingMode), ARERA_NONE])
+  meter_reading_mode?: string;
 
   @IsOptional()
   @IsIn(['true', 'false', 'unknown'])

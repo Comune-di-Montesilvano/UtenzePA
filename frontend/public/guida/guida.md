@@ -237,6 +237,13 @@ Per le utenze elettriche il consumo di periodo può avere anche:
 
 Nella scheda delle utenze elettriche, tab **Dati tecnici**, c'è anche il **Codice impianto fornitore**: il codice con cui il fornitore di energia identifica la fornitura, stabile tra i rinnovi del contratto.
 
+Nel tab **Dati tecnici**, sezione Contatore:
+
+- **Lettura del contatore**: **Telelettura** (gas smart meter, contatore elettrico telegestito) o **Lettura manuale**. Le utenze in carico con telelettura e nessuna lettura reale (lettura del contatore o periodo non stimato) negli ultimi 60 giorni compaiono nella segnalazione «Telelettura ferma da oltre 60 giorni», con la data dell'ultima lettura: il contatore non trasmette o il distributore non lo legge, da segnalare al distributore. Sui contatori a lettura manuale le stime sono normali e non si segnalano.
+- **Classe del contatore** (solo gas, da G4 a G1000): la portata massima. Pesa sulla quota fissa di distribuzione: un contatore molto più grande del consumo si paga ogni mese. La trovi in bolletta o sul portale del distributore.
+
+Tutte e due si filtrano nell'elenco utenze (Filtri avanzati → Caratteristiche tecniche).
+
 ### Consultare la mappa
 
 **Mappa** mostra immobili, utenze e impianti con livelli separati.
@@ -523,7 +530,7 @@ Senza stato restano le fatture prima dell'anno di partenza dell'import e quelle 
 
 | Elenco | Segnalazioni |
 | --- | --- |
-| Utenze | Attive senza contratto di fornitura valido · Attive coperte solo da contratti senza CIG · Con contratti di fornitura sovrapposti · Attive senza tipologia ARERA · Da volturare · Da reintestare · Da decidere · Attivazioni in sospeso · Cessazioni in sospeso · Capitolo non impegnato sul contratto di fornitura · Senza capitolo di spesa · Pagate su altri capitoli (ultimi 12 mesi) · Senza destinazione · Attive senza posizione · Penali per energia reattiva (penale in un periodo terminato negli ultimi 12 mesi) |
+| Utenze | Attive senza contratto di fornitura valido · Attive coperte solo da contratti senza CIG · Con contratti di fornitura sovrapposti · Attive senza tipologia ARERA · Da volturare · Da reintestare · Da decidere · Attivazioni in sospeso · Cessazioni in sospeso · Capitolo non impegnato sul contratto di fornitura · Senza capitolo di spesa · Pagate su altri capitoli (ultimi 12 mesi) · Senza destinazione · Attive senza posizione · Penali per energia reattiva (penale in un periodo terminato negli ultimi 12 mesi) · Telelettura ferma da oltre 60 giorni (contatori teleletti senza letture reali) |
 | Immobili | Da classificare (tipologia o funzione mancanti) · Non di proprietà senza contratto passivo attivo · Di proprietà senza catasto · Fabbricati di proprietà senza Id MEF · Subalterno da assegnare (stessi via, civico, foglio e particella) |
 | Impianti | Senza posizione · Senza immobile · Presidi scaduti (almeno un estintore con una scadenza superata) · Verifiche obbligatorie mancanti (vedi [Verifiche obbligatorie per legge](#verifiche-obbligatorie-per-legge)) |
 | Fatture | Fuori dai periodi di attività · Con righe senza utenza (né contratto in testata) · Esito scartato dallo SDI · Quote d'impegno che non tornano col totale · Differenze trovate dall'import (vedi sotto) |

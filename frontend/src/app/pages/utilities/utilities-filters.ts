@@ -14,6 +14,7 @@ import {BudgetChaptersService} from '../budget-chapters/budget-chapters.service'
 import {UtilityTypesService} from '../utility-types/utility-types.service';
 import {ARERA_CATEGORY_LABEL, ARERA_NONE, AreraCategory, GAS_USE_OPTIONS} from './arera-category';
 import {INTERNET_TECHNOLOGY_OPTIONS} from './internet-technology';
+import {METER_CLASS_OPTIONS, METER_READING_MODE_OPTIONS} from './meter-info';
 
 const byLabel = (a: TOption, b: TOption) => (a.label ?? '').localeCompare(b.label ?? '');
 
@@ -51,6 +52,10 @@ export function utilityFilters(): FilterDef[] {
         ...Object.values(AreraCategory).map(c => ({label: ARERA_CATEGORY_LABEL[c], value: c}))]},
     {key: 'gas_use_category', label: "Categoria d'uso gas", type: 'select', group: 'Caratteristiche tecniche',
       options: [{label: 'Non assegnata', value: ARERA_NONE}, ...GAS_USE_OPTIONS]},
+    {key: 'meter_class', label: 'Classe del contatore', type: 'select', group: 'Caratteristiche tecniche',
+      options: [{label: 'Non nota', value: ARERA_NONE}, ...METER_CLASS_OPTIONS]},
+    {key: 'meter_reading_mode', label: 'Lettura del contatore', type: 'select', group: 'Caratteristiche tecniche',
+      options: [{label: 'Non nota', value: ARERA_NONE}, ...METER_READING_MODE_OPTIONS]},
     {key: 'power_kw_electric', label: 'Potenza (kW)', type: 'text', group: 'Caratteristiche tecniche'},
     {key: 'voltage_kw_electric', label: 'Tensione (V / kV)', type: 'text', group: 'Caratteristiche tecniche'},
     {key: 'supplier_plant_code', label: 'Codice impianto fornitore', type: 'text', group: 'Caratteristiche tecniche'},
@@ -111,5 +116,6 @@ export const UTILITY_SIGNALS: SignalDef[] = [
   {key: 'utilities_destination_missing', label: 'Senza destinazione'},
   {key: 'active_utilities_without_position', label: 'Attive senza posizione'},
   {key: 'utilities_with_reactive_penalty', label: 'Penali per energia reattiva'},
+  {key: 'utilities_remote_meter_stale', label: 'Telelettura ferma da oltre 60 giorni'},
   {key: 'utilities_with_meter_mismatch', label: 'Matricola diversa dalla fattura (import fermo)'},
 ];

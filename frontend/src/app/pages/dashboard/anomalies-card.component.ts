@@ -129,6 +129,22 @@ const formatDate = (iso: string | null): string => {
             </mat-expansion-panel>
             }
 
+            @if (data.utilities_remote_meter_stale.count > 0) {
+            <mat-expansion-panel>
+              <mat-expansion-panel-header>
+                <mat-panel-title>
+                  <span class="anomaly-count">{{ data.utilities_remote_meter_stale.count }}</span>
+                  Contatori teleletti senza letture da oltre 60 giorni
+                </mat-panel-title>
+              </mat-expansion-panel-header>
+              <ul class="anomaly-list">
+                @for (u of data.utilities_remote_meter_stale.items; track u.id) {
+                  <li (click)="openUtility(u.id)">{{ u.utility_id }} · {{ u.type }} · {{ u.last_reading ? 'ultima lettura ' + fmt(u.last_reading) : 'nessuna lettura' }}</li>
+                }
+              </ul>
+            </mat-expansion-panel>
+            }
+
             @if (data.active_utilities_without_position.count > 0) {
             <mat-expansion-panel>
               <mat-expansion-panel-header>

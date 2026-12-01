@@ -14,6 +14,7 @@ import {
 } from 'class-validator';
 import { Phase } from '../../shared/enum/user.enums';
 import { AreraCategory, GasUseCategory } from '../arera-category';
+import { MeterClass, MeterReadingMode } from '../meter-info';
 import { InternetTechnology } from '../internet-technology';
 import { DateOnly } from '@/common/decorators/date-only.decorator';
 import { EmptyToNull, NullableNumber } from '@/common/decorators/empty-to-null.decorator';
@@ -161,6 +162,14 @@ export class CreateUtilityDto {
   @IsOptional()
   @IsEnum(GasUseCategory, { message: "Categoria d'uso gas non valida." })
   gas_use_category?: GasUseCategory | null;
+
+  @IsOptional()
+  @IsEnum(MeterClass, { message: 'Classe del contatore non valida.' })
+  meter_class?: MeterClass | null;
+
+  @IsOptional()
+  @IsEnum(MeterReadingMode, { message: 'Tipo di lettura del contatore non valido.' })
+  meter_reading_mode?: MeterReadingMode | null;
 
   @IsOptional()
   @IsBoolean()
