@@ -212,6 +212,21 @@ describe('ConsipAgreementService', () => {
   });
 
   describe('findAll', () => {
+    it('filtra solo sulle colonne previste: chiavi sconosciute ignorate', async () => {
+      await service.findAll({
+        name: 'gas',
+        supplier_id: 7,
+        safeguard: true,
+        'id = 1 OR 1': 'x',
+        __proto__x: 1,
+      } as never);
+      expect(qb.andWhere.mock.calls).toEqual([
+        ['consip_agreement.name LIKE :name', { name: '%gas%' }],
+        ['consip_agreement.supplier_id = :supplier_id', { supplier_id: 7 }],
+        ['consip_agreement.safeguard = :safeguard', { safeguard: true }],
+      ]);
+    });
+
     it('con deleted=true elenca gli eliminati, senza ripetere deleted tra i filtri generici', async () => {
       await service.findAll({ deleted: true } as never);
       expect(qb.where).toHaveBeenCalledWith('consip_agreement.deleted = :deleted', {
