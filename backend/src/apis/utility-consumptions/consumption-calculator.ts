@@ -13,6 +13,8 @@ export interface ConsumptionRecord {
   // number | string: le colonne decimal arrivano da mysql2 come stringa.
   reading_value?: number | string | null;
   meter_number?: string | null;
+  // Costante del contatore (grandi forniture: ogni scatto vale k unità); vuota = 1.
+  meter_constant?: number | string | null;
   period_start?: string | null;
   period_end?: string | null;
   consumption?: number | string | null;
@@ -156,6 +158,15 @@ function readingPairs(records: ConsumptionRecord[]): [ConsumptionRecord, Consump
   return pairs;
 }
 
+// Costante di una coppia di letture: quella della finale, altrimenti dell'iniziale, altrimenti 1.
+function pairConstant(a: ConsumptionRecord, b: ConsumptionRecord): number {
+  for (const r of [b, a]) {
+    const k = Number(r.meter_constant);
+    if (hasValue(r.meter_constant) && k > 0) return k;
+  }
+  return 1;
+}
+
 // Consumo di ogni lettura rispetto alla precedente della stessa matricola;
 // null per la prima lettura di un contatore e dopo un'interruzione.
 export function readingDeltas(records: ConsumptionRecord[]): Map<number, number | null> {
@@ -165,7 +176,7 @@ export function readingDeltas(records: ConsumptionRecord[]): Map<number, number 
   }
   for (const [a, b] of readingPairs(records)) {
     // Delta negativo (stima più bassa della lettura precedente): non calcolabile.
-    const delta = round2(Number(b.reading_value) - Number(a.reading_value));
+    const delta = round2((Number(b.reading_value) - Number(a.reading_value)) * pairConstant(a, b));
     if (b.id !== undefined) result.set(b.id, delta < 0 ? null : delta);
   }
   return result;
@@ -241,11 +252,13 @@ function layeredDaily(records: ConsumptionRecord[], field?: BandField): Map<numb
       const to = toDay(b.reading_date);
       if (to <= from) continue;
       if (Number(b.reading_value) - Number(a.reading_value) < 0) continue;
-      let rate: number | null = (Number(b.reading_value) - Number(a.reading_value)) / (to - from);
+      const k = pairConstant(a, b);
+      let rate: number | null =
+        ((Number(b.reading_value) - Number(a.reading_value)) * k) / (to - from);
       if (field) {
         rate =
           hasValue(a[field]) && hasValue(b[field])
-            ? (Number(b[field]) - Number(a[field])) / (to - from)
+            ? ((Number(b[field]) - Number(a[field])) * k) / (to - from)
             : null;
         if (rate !== null && rate < 0) rate = null;
       }
@@ -547,6 +560,10 @@ export function normalizeByKind(
     reading_date: isReading ? (record.reading_date ?? null) : null,
     reading_value: isReading ? (record.reading_value ?? null) : null,
     meter_number: isReading ? (record.meter_number?.trim() ?? null) : null,
+    meter_constant:
+      isReading && hasValue(record.meter_constant) && Number(record.meter_constant) > 0
+        ? Number(record.meter_constant)
+        : null,
     period_start: isReading ? null : (record.period_start ?? null),
     period_end: isReading ? null : (record.period_end ?? null),
     consumption: isReading ? null : (record.consumption ?? null),

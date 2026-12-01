@@ -59,6 +59,8 @@ export interface ReadingCells {
   bands?: (ReadingBands | null)[];
   // Unità letta nella tabella (kWh, kvarh, Smc…).
   unit?: string;
+  // Costante del contatore per lettura (righe con «Costante»), null = non scritta.
+  constants?: (number | null)[];
 }
 
 export interface ReadingBands {

@@ -235,6 +235,7 @@ export function utilityConsumptions(m: EntityManager, utilityIds: number[]): Pro
       'c.kind AS kind',
       'c.reading_value AS reading_value',
       'c.meter_number AS meter_number',
+      'c.meter_constant AS meter_constant',
       'c.consumption AS consumption',
       'c.is_estimated AS is_estimated',
     ])

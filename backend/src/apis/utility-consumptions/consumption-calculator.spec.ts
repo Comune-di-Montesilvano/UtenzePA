@@ -400,6 +400,49 @@ describe('consumption-calculator', () => {
     });
   });
 
+  describe('costante del contatore', () => {
+    // Contatore con costante 25 (grandi forniture): ogni scatto vale 25 kWh.
+    const withConstant = (
+      r: ConsumptionRecord,
+      k: number | string | null,
+      bands?: [number, number, number],
+    ): ConsumptionRecord => ({
+      ...r,
+      meter_constant: k,
+      ...(bands
+        ? { consumption_f1: bands[0], consumption_f2: bands[1], consumption_f3: bands[2] }
+        : {}),
+    });
+    const records = [
+      withConstant(reading(1, '2026-09-30', 6362), '25.0000', [3716, 1301, 1345]),
+      withConstant(reading(2, '2026-10-31', 6592), '25.0000', [3860, 1351, 1381]),
+    ];
+
+    it('consumo = differenza delle letture × costante', () => {
+      expect(readingDeltas(records).get(2)).toBe(5750);
+      const daily = buildDailyConsumption(records);
+      const total = [...daily.values()].reduce((s, v) => s + v, 0);
+      expect(Math.round(total)).toBe(5750);
+    });
+
+    it('fasce moltiplicate per la costante', () => {
+      const f1 = buildDailyBands(records).F1!;
+      expect(Math.round([...f1.values()].reduce((s, v) => s + v, 0))).toBe(3600);
+    });
+
+    it('costante solo sulla lettura iniziale o su nessuna: quella che c’è, altrimenti 1', () => {
+      expect(
+        readingDeltas([
+          withConstant(reading(1, '2026-09-30', 100), 25),
+          reading(2, '2026-10-31', 110),
+        ]).get(2),
+      ).toBe(250);
+      expect(
+        readingDeltas([reading(1, '2026-09-30', 100), reading(2, '2026-10-31', 110)]).get(2),
+      ).toBe(10);
+    });
+  });
+
   describe('currentMeterReading', () => {
     it('ultima data: a parità preferisce la matricola nuova (apertura) alla chiusura della vecchia', () => {
       const records = [
@@ -521,6 +564,17 @@ describe('consumption-calculator', () => {
   });
 
   describe('normalizeByKind', () => {
+    it('costante del contatore: tenuta sulle letture (vuota o 0 = nessuna), tolta dai periodi', () => {
+      const r = { kind: ConsumptionKind.READING, reading_date: '2026-01-01', reading_value: 5 };
+      expect(normalizeByKind({ ...r, meter_constant: '25.0000' }).meter_constant).toBe(25);
+      expect(normalizeByKind({ ...r, meter_constant: 0 }).meter_constant).toBeNull();
+      expect(normalizeByKind(r).meter_constant).toBeNull();
+      expect(
+        normalizeByKind({ ...period(1, '2026-01-01', '2026-01-31', 3), meter_constant: 25 })
+          .meter_constant,
+      ).toBeNull();
+    });
+
     it('READING: azzera i campi periodo e trimma la matricola', () => {
       expect(
         normalizeByKind({
@@ -536,6 +590,7 @@ describe('consumption-calculator', () => {
         reading_date: '2026-01-01',
         reading_value: 5,
         meter_number: 'M1',
+        meter_constant: null,
         period_start: null,
         period_end: null,
         consumption: null,

@@ -62,6 +62,7 @@ export function consumptions(m: EntityManager, ids: number[], cutoff: string): P
     .addSelect(day('uc.reading_date'), 'reading_date')
     .addSelect('uc.reading_value', 'reading_value')
     .addSelect('uc.meter_number', 'meter_number')
+    .addSelect('uc.meter_constant', 'meter_constant')
     .addSelect(day('uc.period_start'), 'period_start')
     .addSelect(day('uc.period_end'), 'period_end')
     .addSelect('uc.consumption', 'consumption')

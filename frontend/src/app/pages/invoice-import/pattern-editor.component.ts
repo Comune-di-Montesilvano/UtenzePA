@@ -628,9 +628,11 @@ export class PatternEditorComponent implements OnInit, OnDestroy {
       const occurrence = t.occurrence > 1 ? ` (${t.occurrence}ª)` : '';
       const unit = t.cells.unit ? ` in ${t.cells.unit}` : '';
       const bands = t.cells.bands ? ' con le fasce' : '';
+      const k = t.cells.constants?.find(c => c !== null);
+      const constant = k ? `, costante × ${k.toLocaleString('it-IT')}` : '';
       const first = t.cells.dates[0] ? `, dal ${day(t.cells.dates[0])}` : '';
       const table: ReadingTable = {layout: t.layout, label: t.label, occurrence: t.occurrence};
-      return {key: tableKey(table), label: `${where}${occurrence}: ${n === 1 ? '1 lettura' : `${n} letture`}${unit}${bands}${first}`, table};
+      return {key: tableKey(table), label: `${where}${occurrence}: ${n === 1 ? '1 lettura' : `${n} letture`}${unit}${bands}${constant}${first}`, table};
     });
     if (this.readingTable && !options.some(o => o.key === tableKey(this.readingTable!))) {
       const t = this.readingTable;

@@ -690,6 +690,50 @@ describe('extract: dati nel PDF allegato', () => {
     expect(line.consumption).toBeNull();
   });
 
+  it('costante del contatore nella riga: (finale − iniziale) × costante = consumo (A2A)', () => {
+    const text = [
+      'Contatore matricola 00000000000027860',
+      'Periodo',
+      'dal   al   Energia attiva   Lettura Iniziale   Tipo di Lettura   Lettura Finale   Tipo di Lettura   Costante   Consumo',
+      'Tipo di',
+      'Consumo',
+      '30.09.2026 31.10.2026   Fascia oraria F1   3.716   Rilevata   3.860   Rilevata   25,000   3.600 kWh   Effettivo',
+      '30.09.2026 31.10.2026   Fascia oraria F2   1.301   Rilevata   1.351   Rilevata   25,000   1.250 kWh   Effettivo',
+      '30.09.2026 31.10.2026   Fascia oraria F3   1.345   Rilevata   1.381   Rilevata   25,000   900 kWh   Effettivo',
+    ].join('\n');
+    const r: PatternRules = { ...rules({}), readingTable: { layout: 'rows', label: 'Consumo' } };
+    const line = extract(aca, r, text).lines[0];
+    expect(line.readings).toEqual([
+      {
+        date: '2026-09-30',
+        value: 6362,
+        estimated: false,
+        bands: { f1: 3716, f2: 1301, f3: 1345 },
+        constant: 25,
+      },
+      {
+        date: '2026-10-31',
+        value: 6592,
+        estimated: false,
+        bands: { f1: 3860, f2: 1351, f3: 1381 },
+        constant: 25,
+      },
+    ]);
+  });
+
+  it('costante non riconosciuta: senza consumo che torna, lettura senza costante', () => {
+    const text = [
+      'Data   Lettura   Tipo lettura',
+      '31.08.2026 30.09.2026   F1   120   Rilevata   180   Rilevata   7   999 kWh',
+    ].join('\n');
+    const r: PatternRules = {
+      ...rules({}),
+      readingTable: { layout: 'rows', label: 'Data Lettura Tipo lettura' },
+    };
+    const line = extract(aca, r, text).lines[0];
+    expect(line.readings.map((x) => x.constant)).toEqual([undefined, undefined]);
+  });
+
   it('lettura iniziale 0: contatore che riparte da zero, la finale è il consumo (A2A)', () => {
     const text = [
       'Periodo',

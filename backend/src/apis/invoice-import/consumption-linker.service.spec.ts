@@ -366,6 +366,57 @@ describe('ConsumptionLinker: letture del contatore', () => {
     expect(manager.update).not.toHaveBeenCalledWith(UtilityConsumption, 70, expect.anything());
   });
 
+  it('costante del contatore: sulla lettura nuova, sulla propria e su una reale che non l’ha', async () => {
+    const withK = new Map([
+      [
+        812,
+        [
+          { date: '2026-09-30', value: 6362, estimated: false, constant: 25 },
+          { date: '2026-10-31', value: 6592, estimated: false, constant: 25 },
+        ],
+      ],
+    ]);
+    const manager = fakeManager([], {
+      c_reading: (params) =>
+        params[1] === '2026-09-30'
+          ? [{ id: 70, invoice_id_fk: 400, is_estimated: 0, meter_constant: null }]
+          : [],
+    });
+    await linker.link(manager as never, 500, 7, [], new Map(), new Set(), new Map(), withK);
+    expect(manager.save).toHaveBeenCalledWith(
+      UtilityConsumption,
+      expect.objectContaining({ reading_date: '2026-10-31', meter_constant: 25 }),
+    );
+    // Lettura reale di un'altra fattura: valore invariato, solo la costante mancante.
+    expect(manager.update).toHaveBeenCalledWith(UtilityConsumption, 70, { meter_constant: 25 });
+  });
+
+  it('costante già presente su una lettura di un’altra fattura: invariata', async () => {
+    const withK = new Map([
+      [812, [{ date: '2026-09-30', value: 6362, estimated: false, constant: 25 }]],
+    ]);
+    const manager = fakeManager([], {
+      c_reading: () => [{ id: 70, invoice_id_fk: 400, is_estimated: 0, meter_constant: '40.0000' }],
+    });
+    await linker.link(manager as never, 500, 7, [], new Map(), new Set(), new Map(), withK);
+    expect(manager.update).not.toHaveBeenCalledWith(UtilityConsumption, 70, expect.anything());
+  });
+
+  it('rielaborazione della propria lettura: costante aggiornata, senza costante azzerata', async () => {
+    const manager = fakeManager([], {
+      c_reading: () => [{ id: 70, invoice_id_fk: 500, is_estimated: 0, meter_constant: null }],
+    });
+    const withK = new Map([
+      [812, [{ date: '2026-09-30', value: 6362, estimated: false, constant: 25 }]],
+    ]);
+    await linker.link(manager as never, 500, 7, [], new Map(), new Set(), new Map(), withK);
+    expect(manager.update).toHaveBeenCalledWith(
+      UtilityConsumption,
+      70,
+      expect.objectContaining({ reading_value: 6362, meter_constant: 25 }),
+    );
+  });
+
   it('lettura più bassa della precedente: non importata, segnalata (non al cambio contatore)', async () => {
     const lower = new Map([[812, [{ date: '2026-09-30', value: 1417, estimated: false }]]]);
     const manager = fakeManager([], {

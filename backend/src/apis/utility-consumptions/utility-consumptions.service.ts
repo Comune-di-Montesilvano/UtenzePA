@@ -100,6 +100,7 @@ export class UtilityConsumptionsService extends BaseService<
       .map((r) => ({
         ...r,
         reading_value: toNumber(r.reading_value),
+        meter_constant: toNumber(r.meter_constant),
         consumption: toNumber(r.consumption),
         consumption_f0: toNumber(r.consumption_f0),
         consumption_f1: toNumber(r.consumption_f1),
