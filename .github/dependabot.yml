@@ -33,6 +33,11 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # cron fissato alla versione esatta che usa @nestjs/schedule: due versioni
+      # diverse = due CronJob incompatibili per SchedulerRegistry.addCronJob
+      # (type-check rosso). Si aggiorna a mano insieme a @nestjs/schedule.
+      - dependency-name: cron
     commit-message:
       prefix: chore
       include: scope
@@ -59,6 +64,12 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # leaflet.markercluster 2 ha i tipi di Leaflet 2 (beta): con Leaflet 1.9
+      # non compila. Major insieme al passaggio a Leaflet 2.
+      - dependency-name: leaflet.markercluster
+        update-types:
+          - version-update:semver-major
     commit-message:
       prefix: chore
       include: scope

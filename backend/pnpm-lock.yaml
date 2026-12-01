@@ -87,7 +87,7 @@ importers:
         specifier: ^1.4.7
         version: 1.4.7
       cron:
-        specifier: ^4.4.0
+        specifier: 4.4.0
         version: 4.4.0
       csv-parser:
         specifier: ^3.2.1
