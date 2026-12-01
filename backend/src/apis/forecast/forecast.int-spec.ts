@@ -396,7 +396,12 @@ describe('ForecastService (integrazione)', () => {
   it('parametri: 400 su contratto o convenzione inesistente e su un solo prezzo', async () => {
     const supplier = await insertThirdParty(ds);
     const agreement = await insertConsipAgreement(ds, supplier);
-    const none = { usage_increase_pct: 5, fee_annual: null, fee_increase_pct: null, excluded: false };
+    const none = {
+      usage_increase_pct: 5,
+      fee_annual: null,
+      fee_increase_pct: null,
+      excluded: false,
+    };
     await expect(service.setContractSetting(999999, none, SYSTEM_USER_ID, 'LIGHT')).rejects.toThrow(
       'Contratto',
     );
