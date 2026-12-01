@@ -40,6 +40,7 @@ export class ConsipAgreement {
   // Calcolati da findAll (mai salvati): stato dalle date e tipo effettivo.
   status?: AgreementStatus;
   kind?: string | null;
+  active_contracts?: number;
 
   @Column({ type: 'tinyint', default: 0 })
   safeguard: boolean;

@@ -12,6 +12,12 @@ describe('agreementBadge', () => {
     expect(agreementBadge('EXPIRED', '2025-01-27', '2026-01-27')).toMatchObject({
       tone: 'off', label: 'Scaduta', tooltip: 'Ordinativi chiusi dal 27/01/2026 (i contratti già stipulati continuano)',
     });
+    expect(agreementBadge('EXPIRED_IN_USE', null, '2026-01-27', 4)).toMatchObject({
+      tone: 'warn', label: 'Scaduta, contratti in corso',
+      tooltip: 'Ordinativi chiusi dal 27/01/2026: 4 contratti ancora in corso fino alla loro scadenza',
+    });
+    expect(agreementBadge('EXPIRED_IN_USE', null, '2026-01-27', 1)?.tooltip)
+      .toBe('Ordinativi chiusi dal 27/01/2026: 1 contratto ancora in corso fino alla sua scadenza');
     expect(agreementBadge('UNKNOWN', null, null)).toMatchObject({tone: 'warn', label: 'Senza date'});
     expect(agreementBadge(undefined, null, null)).toBeNull();
   });

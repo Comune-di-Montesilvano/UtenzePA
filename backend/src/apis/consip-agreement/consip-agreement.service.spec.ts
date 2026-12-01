@@ -6,11 +6,13 @@ import { ConsipAgreement } from './entity/consip-agreement.entity';
 jest.mock('./consip-agreement.queries');
 const typeCounts = jest.mocked(queries.utilityTypeCounts);
 const agreementCounts = jest.mocked(queries.agreementTypeCounts);
+const activeCounts = jest.mocked(queries.activeContractCounts);
 
 describe('ConsipAgreementService', () => {
   beforeEach(() => {
     typeCounts.mockReset().mockResolvedValue([]);
     agreementCounts.mockReset().mockResolvedValue([]);
+    activeCounts.mockReset().mockResolvedValue([]);
   });
   let service: ConsipAgreementService;
   let repo: {
@@ -205,9 +207,24 @@ describe('ConsipAgreementService', () => {
         expiration_date: '2020-01-01',
         supply_kind: 'MOBILE',
       });
+      contractRepo.find.mockResolvedValue([]);
       const other = await service.findOneWithContracts(57);
       expect(other.status).toBe('EXPIRED');
       expect(other.kind).toBe('MOBILE');
+    });
+
+    it('scheda: scaduta con contratti in corso (non chiusi, non bozze, non scaduti)', async () => {
+      repo.findOne.mockResolvedValue({ ...agreement, expiration_date: '2020-01-01' });
+      contractRepo.find.mockResolvedValue([
+        { id: 1, closed: false, draft: false, supply_expiry_date: '2099-02-28' },
+        { id: 2, closed: 0, draft: 0, supply_expiry_date: null },
+        { id: 3, closed: true, draft: false, supply_expiry_date: '2099-01-01' },
+        { id: 4, closed: false, draft: true, supply_expiry_date: '2099-01-01' },
+        { id: 5, closed: false, draft: false, supply_expiry_date: '2020-06-30' },
+      ]);
+      const result = await service.findOneWithContracts(57);
+      expect(result.status).toBe('EXPIRED_IN_USE');
+      expect(result.active_contracts).toBe(2);
     });
   });
 
@@ -297,18 +314,27 @@ describe('ConsipAgreementService', () => {
         { id: 1, supply_kind: null, activation_date: '2025-12-31', expiration_date: '2099-01-28' },
         { id: 2, supply_kind: 'MOBILE', activation_date: null, expiration_date: '2020-05-16' },
         { id: 3, supply_kind: null, activation_date: '2099-01-01', expiration_date: '2099-12-31' },
+        { id: 4, supply_kind: 'LIGHT', activation_date: null, expiration_date: '2020-01-27' },
       ]);
+      activeCounts.mockResolvedValue([{ agreement_id: 4, n: '3' }]);
       agreementCounts.mockResolvedValue([
         { agreement_id: 1, hard_type: 'GAS', n: 1 },
         { agreement_id: 1, hard_type: 'LIGHT', n: 5 },
       ]);
       const result = await service.findAll();
-      expect(agreementCounts).toHaveBeenCalledWith(expect.anything(), [1, 2, 3]);
+      expect(agreementCounts).toHaveBeenCalledWith(expect.anything(), [1, 2, 3, 4]);
+      expect(activeCounts).toHaveBeenCalledWith(
+        expect.anything(),
+        [1, 2, 3, 4],
+        expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      );
       expect(result.map((a) => [a.id, a.status, a.kind])).toEqual([
         [1, 'ACTIVE', 'LIGHT'],
         [2, 'EXPIRED', 'MOBILE'],
         [3, 'UPCOMING', null],
+        [4, 'EXPIRED_IN_USE', 'LIGHT'],
       ]);
+      expect(result.map((a) => a.active_contracts)).toEqual([0, 0, 0, 3]);
     });
 
     it('filtra per stato dopo il calcolo, senza metterlo nella query', async () => {

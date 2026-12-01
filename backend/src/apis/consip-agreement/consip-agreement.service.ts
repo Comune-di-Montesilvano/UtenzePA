@@ -13,9 +13,14 @@ import {
   BudgetCommitmentsService,
   CommitmentRow,
 } from '@apis/budget-commitments/budget-commitments.service';
-import { agreementTypeCounts, utilityTypeCounts } from './consip-agreement.queries';
+import {
+  activeContractCounts,
+  agreementTypeCounts,
+  utilityTypeCounts,
+} from './consip-agreement.queries';
 import {
   agreementStatus,
+  isContractInProgress,
   Recommendation,
   recommendations,
   romeToday,
@@ -104,11 +109,14 @@ export class ConsipAgreementService extends BaseService<
           ),
         )
       : null;
+    const today = romeToday();
+    const active_contracts = contracts.filter((c) => isContractInProgress(c, today)).length;
     return {
       ...agreement,
       contracts,
       forecast_type,
-      status: agreementStatus(agreement, romeToday()),
+      status: agreementStatus(agreement, today, active_contracts),
+      active_contracts,
       kind: agreement.supply_kind ?? forecast_type,
     };
   }
@@ -233,9 +241,17 @@ export class ConsipAgreementService extends BaseService<
       items.map((a) => a.id),
     );
     const today = romeToday();
+    const active = await activeContractCounts(
+      this.repo.manager,
+      items.map((a) => a.id),
+      today,
+    );
+    const activeOf = (id: number): number =>
+      Number((active ?? []).find((r) => Number(r.agreement_id) === id)?.n ?? 0);
     return items.map((a) =>
       Object.assign(a, {
-        status: agreementStatus(a, today),
+        active_contracts: activeOf(a.id),
+        status: agreementStatus(a, today, activeOf(a.id)),
         kind:
           a.supply_kind ??
           predominantType((counts ?? []).filter((r) => Number(r.agreement_id) === a.id)),

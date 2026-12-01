@@ -1,5 +1,6 @@
 import { DateRange } from '@common/decorators/date-range.decorator';
 import { IsBoolean, IsIn, IsInt, IsOptional } from 'class-validator';
+import { AGREEMENT_STATUSES } from '../agreement-status';
 import { Transform } from 'class-transformer';
 
 export class SearchConsipAgreementDto {
@@ -32,7 +33,7 @@ export class SearchConsipAgreementDto {
 
   // Calcolato dalle date: filtrato dopo la query.
   @IsOptional()
-  @IsIn(['UPCOMING', 'ACTIVE', 'EXPIRED', 'UNKNOWN'])
+  @IsIn(AGREEMENT_STATUSES)
   status?: string;
 
   @IsOptional()
