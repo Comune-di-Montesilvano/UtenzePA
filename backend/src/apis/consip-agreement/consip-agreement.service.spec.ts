@@ -5,11 +5,16 @@ import { ConsipAgreement } from './entity/consip-agreement.entity';
 
 jest.mock('./consip-agreement.queries');
 const typeCounts = jest.mocked(queries.utilityTypeCounts);
+const agreementCounts = jest.mocked(queries.agreementTypeCounts);
 
 describe('ConsipAgreementService', () => {
-  beforeEach(() => typeCounts.mockReset().mockResolvedValue([]));
+  beforeEach(() => {
+    typeCounts.mockReset().mockResolvedValue([]);
+    agreementCounts.mockReset().mockResolvedValue([]);
+  });
   let service: ConsipAgreementService;
   let repo: {
+    manager: object;
     createQueryBuilder: jest.Mock;
     findOne: jest.Mock;
     create: jest.Mock;
@@ -38,6 +43,7 @@ describe('ConsipAgreementService', () => {
       findOne: jest.fn(),
       create: jest.fn((data) => data),
       save: jest.fn(async (data) => data),
+      manager: {},
     };
     contractRepo = {
       find: jest.fn().mockResolvedValue([]),
@@ -180,6 +186,29 @@ describe('ConsipAgreementService', () => {
       expect(typeCounts).not.toHaveBeenCalled();
       expect(result.forecast_type).toBeNull();
     });
+
+    it('scheda: stato dalle date e tipo indicato, altrimenti quello dei contratti', async () => {
+      repo.findOne.mockResolvedValue({
+        ...agreement,
+        activation_date: '2099-01-01',
+        expiration_date: '2099-12-31',
+        supply_kind: null,
+      });
+      contractRepo.find.mockResolvedValue([{ id: 9 }]);
+      typeCounts.mockResolvedValue([{ hard_type: 'GAS', n: '1' }]);
+      const result = await service.findOneWithContracts(57);
+      expect(result.status).toBe('UPCOMING');
+      expect(result.kind).toBe('GAS');
+
+      repo.findOne.mockResolvedValue({
+        ...agreement,
+        expiration_date: '2020-01-01',
+        supply_kind: 'MOBILE',
+      });
+      const other = await service.findOneWithContracts(57);
+      expect(other.status).toBe('EXPIRED');
+      expect(other.kind).toBe('MOBILE');
+    });
   });
 
   describe('findAll', () => {
@@ -245,7 +274,114 @@ describe('ConsipAgreementService', () => {
       const result = await service.findAll();
 
       expect(qb.orderBy).toHaveBeenCalledWith('consip_agreement.id', 'ASC');
-      expect(result).toBe(items);
+      expect(result).toEqual([expect.objectContaining({ id: 1 })]);
+    });
+
+    it('aggiunge stato dalle date e tipo (indicato, altrimenti prevalente dei contratti)', async () => {
+      qb.getMany.mockResolvedValue([
+        { id: 1, supply_kind: null, activation_date: '2025-12-31', expiration_date: '2099-01-28' },
+        { id: 2, supply_kind: 'MOBILE', activation_date: null, expiration_date: '2020-05-16' },
+        { id: 3, supply_kind: null, activation_date: '2099-01-01', expiration_date: '2099-12-31' },
+      ]);
+      agreementCounts.mockResolvedValue([
+        { agreement_id: 1, hard_type: 'GAS', n: 1 },
+        { agreement_id: 1, hard_type: 'LIGHT', n: 5 },
+      ]);
+      const result = await service.findAll();
+      expect(agreementCounts).toHaveBeenCalledWith(expect.anything(), [1, 2, 3]);
+      expect(result.map((a) => [a.id, a.status, a.kind])).toEqual([
+        [1, 'ACTIVE', 'LIGHT'],
+        [2, 'EXPIRED', 'MOBILE'],
+        [3, 'UPCOMING', null],
+      ]);
+    });
+
+    it('filtra per stato dopo il calcolo, senza metterlo nella query', async () => {
+      qb.getMany.mockResolvedValue([
+        { id: 1, supply_kind: 'LIGHT', activation_date: null, expiration_date: '2099-01-28' },
+        { id: 2, supply_kind: 'LIGHT', activation_date: null, expiration_date: '2020-01-01' },
+      ]);
+      const result = await service.findAll({ status: 'EXPIRED' } as never);
+      expect(result.map((a) => a.id)).toEqual([2]);
+      expect(qb.andWhere).not.toHaveBeenCalledWith(
+        expect.stringContaining('status'),
+        expect.anything(),
+      );
+    });
+  });
+
+  describe('recommended', () => {
+    it('per tipo la convenzione attiva e la prossima, dalle non cancellate', async () => {
+      qb.getMany.mockResolvedValue([
+        {
+          id: 2,
+          name: 'EE23',
+          supply_kind: 'LIGHT',
+          safeguard: 0,
+          activation_date: '2025-12-31',
+          expiration_date: '2099-01-28',
+        },
+        {
+          id: 3,
+          name: 'EE24',
+          supply_kind: 'LIGHT',
+          safeguard: 0,
+          activation_date: '2099-01-29',
+          expiration_date: '2099-12-31',
+        },
+        {
+          id: 9,
+          name: 'Salvaguardia',
+          supply_kind: 'LIGHT',
+          safeguard: 1,
+          activation_date: null,
+          expiration_date: '2099-12-31',
+        },
+      ]);
+      const result = await service.recommended();
+      expect(qb.where).toHaveBeenCalledWith('consip_agreement.deleted = :deleted', {
+        deleted: false,
+      });
+      expect(result).toEqual([
+        {
+          kind: 'LIGHT',
+          current: {
+            id: 2,
+            name: 'EE23',
+            activation_date: '2025-12-31',
+            expiration_date: '2099-01-28',
+          },
+          next: {
+            id: 3,
+            name: 'EE24',
+            activation_date: '2099-01-29',
+            expiration_date: '2099-12-31',
+          },
+        },
+      ]);
+    });
+  });
+
+  describe('date di attivazione e scadenza', () => {
+    it('crea: attivazione dopo la scadenza = 400', async () => {
+      await expect(
+        service.create(
+          { name: 'X', activation_date: '2027-02-01', expiration_date: '2027-01-01' } as never,
+          1,
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it('modifica: attivazione nuova confrontata con la scadenza già salvata', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 1,
+        activation_date: null,
+        expiration_date: '2027-01-28',
+      });
+      await expect(
+        service.update(1, { activation_date: '2027-02-01' } as never, 3),
+      ).rejects.toThrow('La data di attivazione non può essere successiva alla scadenza.');
     });
   });
 

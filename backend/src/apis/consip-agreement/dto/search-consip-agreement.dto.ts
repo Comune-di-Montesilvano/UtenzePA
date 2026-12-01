@@ -1,5 +1,5 @@
 import { DateRange } from '@common/decorators/date-range.decorator';
-import { IsBoolean, IsInt, IsOptional } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional } from 'class-validator';
 import { Transform } from 'class-transformer';
 
 export class SearchConsipAgreementDto {
@@ -29,6 +29,11 @@ export class SearchConsipAgreementDto {
   @IsInt()
   @Transform(({ value }) => parseInt(value, 10))
   supplier_id: number;
+
+  // Calcolato dalle date: filtrato dopo la query.
+  @IsOptional()
+  @IsIn(['UPCOMING', 'ACTIVE', 'EXPIRED', 'UNKNOWN'])
+  status?: string;
 
   @IsOptional()
   @IsBoolean()

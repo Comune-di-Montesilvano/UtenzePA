@@ -2,6 +2,7 @@ import { execSync } from 'child_process';
 import { createConnection } from 'mysql2/promise';
 import { join } from 'path';
 import { assertTestDatabase } from './test-database';
+import { MYSQL_AUTH } from '../../core/database/mysql/mysql-auth';
 
 // Una volta per giro: database di test cancellato, ricreato e portato all'ultima migration
 // con la CLI TypeORM (stesso comando di scripts/check-migrations.sh).
@@ -14,6 +15,7 @@ export default async function globalSetup(): Promise<void> {
     port: parseInt(process.env.MYSQL_PORT || '3306'),
     user: process.env.MYSQL_USER || 'root',
     password: process.env.MYSQL_PASSWORD || 'password',
+    ...MYSQL_AUTH,
   });
   try {
     await connection.query(`DROP DATABASE IF EXISTS \`${database}\``);

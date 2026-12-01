@@ -126,6 +126,7 @@ interface ContractSettingValues {
   usage_increase_pct: number | null;
   fee_annual: number | null;
   fee_increase_pct: number | null;
+  excluded: boolean;
 }
 
 interface AgreementSettingValues {
@@ -148,6 +149,7 @@ export interface ContractParamsView {
   } | null;
   fee_annual: number | null;
   fee_increase_pct: number | null;
+  excluded: boolean;
 }
 
 export interface AgreementParamsView {
@@ -361,7 +363,8 @@ export class ForecastService {
     if (values.fee_annual !== null && values.fee_annual < 0) {
       throw new BadRequestException('Il canone annuo non può essere negativo.');
     }
-    if (Object.values(values).every((v) => v === null)) {
+    const { excluded, ...numbers } = values;
+    if (!excluded && Object.values(numbers).every((v) => v === null)) {
       await this.contractSettingRepo.delete({ contract_id_fk: contractId });
     } else {
       await this.contractSettingRepo.upsert(
@@ -428,7 +431,7 @@ export class ForecastService {
       ]),
     );
     const utilityRows = await q.utilities(this.m);
-    const all = await this.loadUtilities(utilityRows, since, cutoff);
+    let all = await this.loadUtilities(utilityRows, since, cutoff);
     const arera = new Map<number, string | null>(
       utilityRows.map((u) => [Number(u.id), (u.arera_category as string | null) ?? null]),
     );
@@ -447,6 +450,7 @@ export class ForecastService {
           usage_increase_pct: num(r.usage_increase_pct),
           fee_annual: num(r.fee_annual),
           fee_increase_pct: num(r.fee_increase_pct),
+          excluded: bool(r.excluded),
         },
       ]),
     );
@@ -484,7 +488,7 @@ export class ForecastService {
     // Canoni per contratto, prima delle utenze: un'utenza senza righe proprie
     // di un contratto con canone attivo è pagata nel canone.
     const feeSince = fromDay(Math.min(toDay(`${year}-01-01`), today - FEE_HISTORY_DAYS));
-    const shares: ContractFeeShare[] = [];
+    let shares: ContractFeeShare[] = [];
     for (const r of await q.feeShares(this.m, feeSince, cutoff, year)) {
       const id = Number(r.chapter_id);
       if (!chapters.has(id)) continue;
@@ -496,8 +500,32 @@ export class ForecastService {
         invoice_date: String(r.invoice_date),
       });
     }
+    // Contratti esclusi (impegni gestiti a mano, es. illuminazione pubblica a
+    // canone): fuori le loro utenze (tutti i loro contratti aperti esclusi), i
+    // loro canoni e i capitoli alimentati solo da loro.
+    const excludedContracts = new Set(
+      [...contractSettings].filter(([, v]) => v.excluded).map(([id]) => id),
+    );
+    if (excludedContracts.size) {
+      const isExcluded = (id: number): boolean => {
+        const list = contractsOf.get(id) ?? [];
+        return list.length > 0 && list.every((c) => excludedContracts.has(c.contract_id));
+      };
+      const touched = new Set<number>();
+      const kept = new Set<number>();
+      for (const u of all) {
+        if (u.chapter_id !== null) (isExcluded(u.id) ? touched : kept).add(u.chapter_id);
+      }
+      for (const s of shares) {
+        (excludedContracts.has(s.contract_id) ? touched : kept).add(s.chapter_id);
+      }
+      all = all.filter((u) => !isExcluded(u.id));
+      shares = shares.filter((s) => !excludedContracts.has(s.contract_id));
+      for (const id of touched) if (!kept.has(id)) chapters.delete(id);
+    }
     const feeSettings = new Map<number, FeeSetting>();
     for (const [id, v] of contractSettings) {
+      if (v.excluded) continue;
       if (v.fee_annual !== null || v.fee_increase_pct !== null) {
         feeSettings.set(id, { fee_annual: v.fee_annual, fee_increase_pct: v.fee_increase_pct });
       }
@@ -1034,6 +1062,7 @@ function paramsOf(
           : null,
         fee_annual: s?.fee_annual ?? null,
         fee_increase_pct: s?.fee_increase_pct ?? null,
+        excluded: s?.excluded ?? false,
       };
     }),
     agreements: [...agreements.values()].sort((a, b) => a.name.localeCompare(b.name, 'it')),

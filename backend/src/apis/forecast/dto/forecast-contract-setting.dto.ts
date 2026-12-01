@@ -1,4 +1,4 @@
-import { IsNumber, Max, Min, ValidateIf } from 'class-validator';
+import { IsBoolean, IsNumber, Max, Min, ValidateIf } from 'class-validator';
 
 // Parametri del fabbisogno per un contratto. null esplicito = calcolato /
 // nessun aumento; campo assente = 400. Limiti dalle colonne decimal.
@@ -20,4 +20,8 @@ export class ForecastContractSettingDto {
   @Min(-100, { message: "L'aumento del canone non può essere inferiore a -100 %." })
   @Max(1000, { message: "L'aumento del canone non può superare il 1000 %." })
   fee_increase_pct: number | null;
+
+  // Fuori dal fabbisogno: utenze, canoni e capitoli solo di questo contratto.
+  @IsBoolean({ message: 'Il campo escluso deve essere vero o falso.' })
+  excluded: boolean;
 }

@@ -122,10 +122,11 @@ Con l'import della contabilità acceso (vedi [Collegare la contabilità](#colleg
 
 ### Gestire una convenzione CONSIP
 
-1. Apri **Convenzioni CONSIP** e scegli la convenzione. Nel tab **Dati** ci sono nome, CIG master, scadenza, fornitore aggiudicatario, salvaguardia e descrizione; il badge in alto dice se è in corso o scaduta.
-2. Il tab **Contratti** elenca i contratti di fornitura aderenti alla convenzione (numero d'ordine, CIG, periodo, stato). **Collega contratto** propone i contratti dello stesso fornitore senza convenzione; **Nuovo contratto** ne crea uno con fornitore e convenzione già compilati. Collegare e scollegare valgono subito, senza premere Salva.
-3. Il tab **Impegni** mostra gli impegni dei contratti della convenzione con impegnato, speso e rimanenza totali; un clic apre la scheda dell'impegno.
-4. Il tab **Documenti** contiene i file della convenzione (es. guida alla convenzione, listino).
+1. Apri **Convenzioni CONSIP**. In alto il riquadro **Per un'utenza nuova aderire a** dice, per ogni tipo di fornitura, la convenzione attiva a cui aderire e fino a quando si possono emettere ordinativi, e la prossima in arrivo con la sua data di attivazione (un clic apre la scheda). L'elenco ha le colonne **Stato** (Attiva, In arrivo, Scaduta, Senza date; filtro **Stato**), **Tipo**, **Attivazione** e **Aderibile fino al**.
+2. Scegli la convenzione. Nel tab **Dati** ci sono nome, CIG master, **Data attivazione** (da quando si può aderire; facoltativa: vuota conta solo la scadenza), **Data scadenza** (ultimo giorno per gli ordinativi: i contratti già stipulati continuano), **Tipo di fornitura** (luce, gas, acqua, connettività, telefonia mobile, altro; vuoto = quello delle utenze dei suoi contratti), fornitore aggiudicatario, salvaguardia e descrizione. Il badge in alto dice se è attiva, in arrivo o scaduta. Le convenzioni di salvaguardia e quelle senza tipo non vengono proposte per le utenze nuove. Date e CIG del lotto si trovano su acquistinretepa.it, nella scheda dell'iniziativa.
+3. Il tab **Contratti** elenca i contratti di fornitura aderenti alla convenzione (numero d'ordine, CIG, periodo, stato). **Collega contratto** propone i contratti dello stesso fornitore senza convenzione; **Nuovo contratto** ne crea uno con fornitore e convenzione già compilati. Collegare e scollegare valgono subito, senza premere Salva.
+4. Il tab **Impegni** mostra gli impegni dei contratti della convenzione con impegnato, speso e rimanenza totali; un clic apre la scheda dell'impegno.
+5. Il tab **Documenti** contiene i file della convenzione (es. guida alla convenzione, listino).
 
 Dalla scheda del contratto di fornitura il pulsante accanto al campo **Convenzione CONSIP** apre la scheda della convenzione.
 
@@ -156,6 +157,7 @@ Sotto il tipo ci sono due schede, **quest'anno** e **anno prossimo**. Ognuna ha 
 - **Aumento bollette anno prossimo (%)** del tipo: vale per le utenze senza un aumento sul contratto o sulla convenzione.
 - **Convenzioni e contratti**: un riquadro per convenzione, con **Prezzo** di quest'anno e dell'anno prossimo (per esempio €/kWh dell'energia della convenzione CONSIP; vanno indicati entrambi) e **Aumento bollette (%)**; sotto, **Contratti (N)** apre i suoi contratti (aperto da solo se uno ha un canone o un parametro); in fondo **Senza convenzione**.
 - Per ogni contratto: **Aumento bollette (%)**; per i contratti con canone anche **Canone annuo a mano** (vuoto = dalle fatture, 0 = canone finito) e **Aumento canone (%)** comunicato dal fornitore. Il canone a mano si divide tra i capitoli del contratto in proporzione alle fatture.
+- **Escluso dal fabbisogno**: per i contratti con impegni gestiti a mano dall'ufficio (per esempio l'illuminazione pubblica a canone). Spariscono dal fabbisogno le sue utenze, le sue fatture di canone e i capitoli usati solo da lui (niente righe, passi o segnalazioni); i capitoli che hanno anche altre utenze restano, senza la sua parte.
 - Esempio luce: prezzo dell'energia sulla convenzione CONSIP e aumento del canone sul contratto del servizio luce.
 
 In fondo alle tabelle, **Utenze senza capitolo** conta le utenze del tipo che non hanno un capitolo di spesa: la loro spesa entra nella frase e nel totale (mancano soldi per pagarle), ma non nelle variazioni dei capitoli; il passo **Assegnare un capitolo** (o la destinazione dell'immobile) le fa contare sul capitolo giusto.

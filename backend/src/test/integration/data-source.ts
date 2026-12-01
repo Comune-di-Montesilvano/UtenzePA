@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import { assertTestDatabase } from './test-database';
+import { MYSQL_AUTH } from '../../core/database/mysql/mysql-auth';
 
 // DataSource sul database dei test d'integrazione, stesse entity dell'app (glob come
 // src/database/data-source.ts). Uno per file di test: `destroy()` in afterAll.
@@ -12,6 +13,7 @@ export async function itDataSource(): Promise<DataSource> {
     username: process.env.MYSQL_USER || 'root',
     password: process.env.MYSQL_PASSWORD || 'password',
     database: assertTestDatabase(process.env.MYSQL_DB),
+    extra: { ...MYSQL_AUTH },
     // Opzioni come mysql.module.ts (invalidWhereValuesBehavior di default = 'throw').
     entities: [`${__dirname}/../../apis/**/*.entity{.ts,.js}`],
   });

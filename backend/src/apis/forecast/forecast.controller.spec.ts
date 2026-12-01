@@ -66,7 +66,12 @@ describe('ForecastController', () => {
   });
 
   it('PUT del contratto: parametri con id dell’utente e vista del tipo', async () => {
-    const values = { usage_increase_pct: null, fee_annual: 700000, fee_increase_pct: 35 };
+    const values = {
+      usage_increase_pct: null,
+      fee_annual: 700000,
+      fee_increase_pct: 35,
+      excluded: false,
+    };
     await controller.setContractSetting(10, 'LIGHT', values, operator);
     expect(service.setContractSetting).toHaveBeenCalledWith(10, values, 2, 'LIGHT');
   });
@@ -78,7 +83,12 @@ describe('ForecastController', () => {
   });
 
   it('PUT di contratto e convenzione: tipo non valido = 400', () => {
-    const values = { usage_increase_pct: 3, fee_annual: null, fee_increase_pct: null };
+    const values = {
+      usage_increase_pct: 3,
+      fee_annual: null,
+      fee_increase_pct: null,
+      excluded: false,
+    };
     expect(() => controller.setContractSetting(10, 'FOO', values, operator)).toThrow(
       BadRequestException,
     );

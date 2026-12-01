@@ -33,6 +33,16 @@
             }
           </mat-form-field>
           <mat-form-field>
+            <mat-label>Data attivazione</mat-label>
+            <input matInput [matDatepicker]="activationPicker" formControlName="activation_date" placeholder="GG/MM/AAAA">
+            <mat-datepicker-toggle matIconSuffix [for]="activationPicker"></mat-datepicker-toggle>
+            <mat-datepicker #activationPicker></mat-datepicker>
+            <mat-hint>Da quando si può aderire</mat-hint>
+            @if (form.controls.activation_date.hasError('matDatepickerParse')) {
+              <mat-error>Data non valida (GG/MM/AAAA)</mat-error>
+            }
+          </mat-form-field>
+          <mat-form-field>
             <mat-label>Data scadenza</mat-label>
             <input matInput [matDatepicker]="expirationPicker" formControlName="expiration_date" placeholder="GG/MM/AAAA" required>
             <mat-datepicker-toggle matIconSuffix [for]="expirationPicker"></mat-datepicker-toggle>
@@ -41,6 +51,19 @@
               <mat-error>Data non valida (GG/MM/AAAA)</mat-error>
             } @else if (form.controls.expiration_date.invalid) {
               <mat-error>Obbligatorio</mat-error>
+            }
+            <mat-hint>Ultimo giorno per gli ordinativi</mat-hint>
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Tipo di fornitura</mat-label>
+            <mat-select formControlName="supply_kind">
+              <mat-option [value]="null">Dai contratti</mat-option>
+              @for (opt of kindOptions; track opt.value) {
+                <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+              }
+            </mat-select>
+            @if (!form.controls.supply_kind.value) {
+              <mat-hint>{{ derivedKind ? 'Dai contratti: ' + derivedKind : 'Nessun contratto: indicarlo' }}</mat-hint>
             }
           </mat-form-field>
           <div class="span-2">

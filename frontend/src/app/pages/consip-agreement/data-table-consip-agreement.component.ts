@@ -17,6 +17,8 @@ import {ConfirmDialogComponent} from '../../core/components/confirm-dialog.compo
 import {BooleanYesNoPipe} from '../../core/pipes/boolean-yes-no-pipe';
 import {partyName} from '../../core/helpers/party-name.helper';
 import type {IColumnDef} from '../../core/interfaces/column-def.interface';
+import {StatusBadgeComponent} from '../../core/components/entity-sheet/status-badge.component';
+import {agreementBadge, SUPPLY_KIND_LABEL} from './agreement-status';
 
 @Component({
   selector: 'app-data-table-consip-agreement',
@@ -31,27 +33,33 @@ import type {IColumnDef} from '../../core/interfaces/column-def.interface';
     MatTooltipModule,
     MatProgressBarModule,
     HasRoleDirective,
-    BooleanYesNoPipe
+    BooleanYesNoPipe,
+    StatusBadgeComponent,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './data-table-consip-agreement.component.html'
 })
 export class DataTableConsipAgreementComponent extends AbstractDataTableComponent<ConsipAgreement> {
   readonly partyName = partyName;
+  readonly badge = agreementBadge;
+  readonly kindLabel = SUPPLY_KIND_LABEL;
 
   private static readonly STORAGE_KEY = 'columns:consip-agreement';
 
   readonly allColumns: IColumnDef[] = [
     {field: 'id', header: 'ID'},
+    {field: 'status', header: 'Stato'},
     {field: 'name', header: 'Nome'},
+    {field: 'kind', header: 'Tipo'},
     {field: 'supplier', header: 'Fornitore'},
     {field: 'cig_master', header: 'CIG Master'},
-    {field: 'expiration_date', header: 'Scadenza'},
+    {field: 'activation_date', header: 'Attivazione'},
+    {field: 'expiration_date', header: 'Aderibile fino al'},
     {field: 'safeguard', header: 'Salvaguardia'},
   ];
 
   selectedColumns: IColumnDef[] = this.loadColumnSelection(
-    DataTableConsipAgreementComponent.STORAGE_KEY, this.allColumns, new Set(['id', 'name', 'supplier', 'cig_master', 'expiration_date', 'safeguard'])
+    DataTableConsipAgreementComponent.STORAGE_KEY, this.allColumns, new Set(['status', 'name', 'kind', 'supplier', 'cig_master', 'activation_date', 'expiration_date'])
   );
 
   get displayedColumns(): string[] {

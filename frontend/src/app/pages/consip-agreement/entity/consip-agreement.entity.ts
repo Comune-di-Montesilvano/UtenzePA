@@ -3,6 +3,7 @@ import {Exclude, plainToInstance, Type} from 'class-transformer';
 import {AbstractEntity} from '../../../core/entities/abstract.entity';
 import {ThirdParty} from '../../third-parties/entity/third-party.entity';
 import {DateOnly} from '../../../core/helpers/date.helper';
+import type {AgreementStatus} from '../agreement-status';
 
 export interface AgreementContract {
   id: number;
@@ -25,6 +26,21 @@ export class ConsipAgreement extends AbstractEntity implements IConsipAgreement 
 
   @DateOnly()
   expiration_date_range?: string[];
+
+  // Da quando si può aderire (null = non nota).
+  @Type(() => Date)
+  @DateOnly()
+  activation_date?: Date | null;
+
+  // Tipo di fornitura indicato (null = prevalente dai contratti, vedi kind).
+  supply_kind?: string | null;
+
+  // Calcolati dal backend: stato dalle date e tipo effettivo.
+  @Exclude({toPlainOnly: true})
+  status?: AgreementStatus;
+
+  @Exclude({toPlainOnly: true})
+  kind?: string | null;
 
   safeguard!: boolean;
 
@@ -52,6 +68,8 @@ export class ConsipAgreement extends AbstractEntity implements IConsipAgreement 
       cig_master: e.cig_master,
       safeguard: e.safeguard,
       expiration_date: e.expiration_date,
+      activation_date: e.activation_date ?? null,
+      supply_kind: e.supply_kind ?? null,
     };
   }
 

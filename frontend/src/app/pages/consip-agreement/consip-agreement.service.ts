@@ -5,6 +5,7 @@ import {environment} from '../../../environments/environment';
 import {ConsipAgreement} from './entity/consip-agreement.entity';
 import {AbstractService} from '../../core/services/abstract.service';
 import {Commitment} from '../commitments/commitment.model';
+import type {Recommendation} from './agreement-status';
 
 export interface AgreementCommitments {
   items: Commitment[];
@@ -23,6 +24,11 @@ export class ConsipAgreementService extends AbstractService<ConsipAgreement> {
     return this.http.get<{items: unknown[]; totals: AgreementCommitments['totals']}>(
       `${this.BASE_URL}/${id}/commitments`, {headers: this.getAuthHeaders()},
     ).pipe(map(r => ({items: plainToInstance(Commitment, r.items), totals: r.totals})));
+  }
+
+  // Per un'utenza nuova: per tipo la convenzione attiva e la prossima in arrivo.
+  recommended(): Observable<Recommendation[]> {
+    return this.http.get<Recommendation[]>(`${this.BASE_URL}/recommended`, {headers: this.getAuthHeaders()});
   }
 
   linkContract(id: number, contractId: number): Observable<unknown> {

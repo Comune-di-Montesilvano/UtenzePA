@@ -162,7 +162,7 @@ describe('forecastXlsx', () => {
 
 describe('contractGroups', () => {
   const k = (id: number, label: string, agreement_id: number | null, over: Partial<ContractParams> = {}): ContractParams => ({
-    id, label, agreement_id, usage_increase_pct: null, fee: null, fee_annual: null, fee_increase_pct: null, ...over,
+    id, label, agreement_id, usage_increase_pct: null, fee: null, fee_annual: null, fee_increase_pct: null, excluded: false, ...over,
   });
   const ag = (id: number, name: string) => ({id, name, price_current: null, price_next: null, usage_increase_pct: null});
 
@@ -183,6 +183,11 @@ describe('contractGroups', () => {
       [62, [2], false],
       [null, [10, 11], true],
     ]);
+  });
+
+  it('contratto escluso dal fabbisogno: gruppo aperto per mostrarlo', () => {
+    const v = view({agreements: [ag(52, 'Servizio luce')], contracts: [k(10, 'Engie · CIG 7', 52, {excluded: true})]});
+    expect(contractGroups(v)[0].open).toBe(true);
   });
 
   it('convenzione senza contratti del tipo: gruppo vuoto tenuto (prezzi modificabili)', () => {

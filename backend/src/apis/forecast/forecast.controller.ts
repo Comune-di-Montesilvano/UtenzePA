@@ -87,6 +87,7 @@ export class ForecastController {
         usage_increase_pct: dto.usage_increase_pct,
         fee_annual: dto.fee_annual,
         fee_increase_pct: dto.fee_increase_pct,
+        excluded: dto.excluded,
       },
       user.id,
       type,
