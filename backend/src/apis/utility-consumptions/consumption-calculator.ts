@@ -62,6 +62,9 @@ const BAND_KEY: Record<BandField, BandKey> = {
 const READING_BAND_FIELDS: BandField[] = ['consumption_f1', 'consumption_f2', 'consumption_f3'];
 const hasValue = (v: unknown): boolean => v !== null && v !== undefined && v !== '';
 const PAST_MONTHS = 24;
+// Fino a 36 mesi passati, ma i 12 più vecchi solo se coperti da dati completi
+// (mesi interi, senza buchi, contigui ai 24 mesi recenti).
+const MAX_PAST_MONTHS = 36;
 const FUTURE_MONTHS = 12;
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
@@ -462,7 +465,7 @@ export function computeMonthlySeries(
   const t = new Date(today * MS_PER_DAY);
   const year = t.getUTCFullYear();
   const month = t.getUTCMonth();
-  // Mesi passati dal primo mese con dati (al massimo 24): senza storico solo
+  // Mesi passati dal primo mese con dati (al massimo 24, fino a 36 se completi): senza storico solo
   // il mese corrente, nessun mese vuoto spacciato per «reale».
   let firstData = Infinity;
   for (const d of daily.keys()) if (d <= today && d < firstData) firstData = d;
@@ -473,7 +476,18 @@ export function computeMonthlySeries(
   }
   const points: MonthlyPoint[] = [];
 
-  for (let offset = Math.max(-(PAST_MONTHS - 1), firstOffset); offset <= FUTURE_MONTHS; offset++) {
+  let start = Math.max(-(PAST_MONTHS - 1), firstOffset);
+  if (start === -(PAST_MONTHS - 1)) {
+    const complete = (offset: number): boolean => {
+      const first = Math.round(Date.UTC(year, month + offset, 1) / MS_PER_DAY);
+      const next = Math.round(Date.UTC(year, month + offset + 1, 1) / MS_PER_DAY);
+      for (let d = first; d < next; d++) if (!daily.has(d)) return false;
+      return true;
+    };
+    while (start > -(MAX_PAST_MONTHS - 1) && complete(start - 1)) start--;
+  }
+
+  for (let offset = start; offset <= FUTURE_MONTHS; offset++) {
     const first = Math.round(Date.UTC(year, month + offset, 1) / MS_PER_DAY);
     const next = Math.round(Date.UTC(year, month + offset + 1, 1) / MS_PER_DAY);
     let actual = 0;
