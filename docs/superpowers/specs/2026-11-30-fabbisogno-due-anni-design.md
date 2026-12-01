@@ -164,3 +164,9 @@ Utenze senza capitolo (53)      24.864             24.864          —     −24
 - Dialog o pannello per i parametri.
 - Testo esatto delle frasi e dei tooltip, nel rispetto di «italiano piano».
 - Come mostrare i capitoli Misti nelle due schede (stesse schede, senza spostamenti, come oggi).
+
+## Correzioni dopo la verifica sui dati (2026-12-01)
+
+- Canone annuo dalle fatture = il maggiore tra ultimi 365 giorni ed esercizio precedente: con fatture mensili la finestra ne prendeva 11 o 12 a seconda del giorno (13504/0: 622 mila invece di 661 mila).
+- Canone stagionale non finito: fatture nell'ultimo anno e, un anno prima, fatture precedenti ma nessuna negli stessi 120 giorni (13509/1: febbraio–giugno ogni anno, 245 mila). Storico letto: due anni.
+- Canone finito: il fatturato dell'anno resta, ma il capitolo non è più «con canone» (impegni riducibili, nessun aumento canone, nessuna etichetta).
