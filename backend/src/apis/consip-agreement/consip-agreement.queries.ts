@@ -40,3 +40,22 @@ export function agreementTypeCounts(
     .addGroupBy('t.hard_type')
     .getRawMany();
 }
+
+// Contratti in corso per convenzione (gemello di isContractInProgress):
+// una convenzione scaduta con contratti in corso è «scaduta, in uso».
+export function activeContractCounts(
+  m: EntityManager,
+  agreementIds: number[],
+  today: string,
+): Promise<{ agreement_id: number; n: number | string }[]> {
+  return m
+    .createQueryBuilder()
+    .select('c.consip_agreement_id', 'agreement_id')
+    .addSelect('COUNT(*)', 'n')
+    .from('contracts', 'c')
+    .where('c.deleted = 0 AND c.closed = 0 AND c.draft = 0')
+    .andWhere('(c.supply_expiry_date IS NULL OR c.supply_expiry_date >= :today)', { today })
+    .andWhere('c.consip_agreement_id IN (:...agreementIds)', { agreementIds })
+    .groupBy('c.consip_agreement_id')
+    .getRawMany();
+}

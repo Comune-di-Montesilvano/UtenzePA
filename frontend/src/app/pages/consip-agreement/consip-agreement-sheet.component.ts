@@ -121,7 +121,8 @@ export class ConsipAgreementSheetComponent implements OnInit {
   constructor() {
     if (!this.canEdit) this.form.disable();
     this.status = this.isNew ? null
-      : agreementBadge(this.data.item.status, this.data.item.activation_date, this.data.item.expiration_date);
+      : agreementBadge(this.data.item.status, this.data.item.activation_date, this.data.item.expiration_date,
+        this.data.item.active_contracts);
   }
 
   ngOnInit(): void {

@@ -4,7 +4,8 @@ import type {StatusInfo} from '../../core/helpers/entity-status';
 // apis/consip-agreement/agreement-status.ts) e convenzione a cui aderire per
 // un'utenza nuova. Attivazione = da quando si può aderire; scadenza = ultimo
 // giorno per gli ordinativi.
-export type AgreementStatus = 'UPCOMING' | 'ACTIVE' | 'EXPIRED' | 'UNKNOWN';
+// EXPIRED_IN_USE = scaduta ma con contratti ancora in corso.
+export type AgreementStatus = 'UPCOMING' | 'ACTIVE' | 'EXPIRED' | 'EXPIRED_IN_USE' | 'UNKNOWN';
 
 export const SUPPLY_KINDS = ['LIGHT', 'GAS', 'WATER', 'INTERNET', 'MOBILE', 'OTHER'] as const;
 
@@ -20,6 +21,7 @@ export const SUPPLY_KIND_LABEL: Record<string, string> = {
 export const STATUS_OPTIONS: {label: string; value: AgreementStatus}[] = [
   {label: 'Attiva', value: 'ACTIVE'},
   {label: 'In arrivo', value: 'UPCOMING'},
+  {label: 'Scaduta, contratti in corso', value: 'EXPIRED_IN_USE'},
   {label: 'Scaduta', value: 'EXPIRED'},
   {label: 'Senza date', value: 'UNKNOWN'},
 ];
@@ -59,7 +61,9 @@ export function dayIt(v: DateLike): string {
   return `${p(v.getDate())}/${p(v.getMonth() + 1)}/${v.getFullYear()}`;
 }
 
-export function agreementBadge(status: AgreementStatus | undefined, activation: DateLike, expiration: DateLike): StatusInfo | null {
+export function agreementBadge(
+  status: AgreementStatus | undefined, activation: DateLike, expiration: DateLike, activeContracts = 0,
+): StatusInfo | null {
   switch (status) {
     case 'UPCOMING':
       return {tone: 'info', label: 'In arrivo', icon: 'schedule',
@@ -67,6 +71,11 @@ export function agreementBadge(status: AgreementStatus | undefined, activation: 
     case 'ACTIVE':
       return {tone: 'ok', label: 'Attiva', icon: 'event_available',
         tooltip: expiration ? `Aderibile fino al ${dayIt(expiration)}` : 'Aderibile, scadenza non indicata'};
+    case 'EXPIRED_IN_USE':
+      return {tone: 'warn', label: 'Scaduta, contratti in corso', icon: 'event_repeat',
+        tooltip: `Ordinativi chiusi dal ${dayIt(expiration)}: ${activeContracts} `
+          + (activeContracts === 1 ? 'contratto ancora in corso fino alla sua scadenza'
+            : 'contratti ancora in corso fino alla loro scadenza')};
     case 'EXPIRED':
       return {tone: 'off', label: 'Scaduta', icon: 'event_busy',
         tooltip: `Ordinativi chiusi dal ${dayIt(expiration)} (i contratti già stipulati continuano)`};

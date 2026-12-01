@@ -3,7 +3,15 @@
 // Attivazione = da quando si può aderire; scadenza = ultimo giorno per gli
 // ordinativi (i contratti già stipulati continuano dopo).
 
-export type AgreementStatus = 'UPCOMING' | 'ACTIVE' | 'EXPIRED' | 'UNKNOWN';
+// EXPIRED_IN_USE = scaduta (niente ordinativi nuovi) ma con contratti ancora in corso.
+export type AgreementStatus = 'UPCOMING' | 'ACTIVE' | 'EXPIRED' | 'EXPIRED_IN_USE' | 'UNKNOWN';
+export const AGREEMENT_STATUSES: AgreementStatus[] = [
+  'UPCOMING',
+  'ACTIVE',
+  'EXPIRED',
+  'EXPIRED_IN_USE',
+  'UNKNOWN',
+];
 
 // Tipo di fornitura: i tipi di utenza più la telefonia mobile e «altro».
 export const SUPPLY_KINDS = ['LIGHT', 'GAS', 'WATER', 'INTERNET', 'MOBILE', 'OTHER'] as const;
@@ -35,15 +43,30 @@ export function romeToday(now = new Date()): string {
   return ROME_DAY.format(now);
 }
 
-// Attivazione futura = in arrivo; scadenza passata = scaduta; senza
-// attivazione conta solo la scadenza; senza date = sconosciuto.
-export function agreementStatus(a: AgreementDates, today: string): AgreementStatus {
+// Attivazione futura = in arrivo; scadenza passata = scaduta (in uso se ha
+// ancora contratti in corso); senza attivazione conta solo la scadenza;
+// senza date = sconosciuto.
+export function agreementStatus(
+  a: AgreementDates,
+  today: string,
+  activeContracts = 0,
+): AgreementStatus {
   const from = ymd(a.activation_date);
   const to = ymd(a.expiration_date);
   if (from && from > today) return 'UPCOMING';
-  if (to && to < today) return 'EXPIRED';
+  if (to && to < today) return activeContracts > 0 ? 'EXPIRED_IN_USE' : 'EXPIRED';
   if (!from && !to) return 'UNKNOWN';
   return 'ACTIVE';
+}
+
+// Contratto in corso: non chiuso, non bozza e con la scadenza non passata
+// (gemello SQL in activeContractCounts).
+export function isContractInProgress(
+  c: { closed?: unknown; draft?: unknown; supply_expiry_date?: DateLike },
+  today: string,
+): boolean {
+  const to = ymd(c.supply_expiry_date);
+  return !Number(c.closed) && !Number(c.draft) && (!to || to >= today);
 }
 
 export interface AgreementRef {

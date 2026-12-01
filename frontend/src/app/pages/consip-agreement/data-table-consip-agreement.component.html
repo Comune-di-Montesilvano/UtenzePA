@@ -41,7 +41,7 @@
   <ng-container matColumnDef="status">
     <th mat-header-cell *matHeaderCellDef mat-sort-header>Stato</th>
     <td mat-cell *matCellDef="let item">
-      @if (badge(item.status, item.activation_date, item.expiration_date); as b) {
+      @if (badge(item.status, item.activation_date, item.expiration_date, item.active_contracts); as b) {
         <app-status-badge [info]="b" size="sm"></app-status-badge>
       }
     </td>

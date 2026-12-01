@@ -36,6 +36,16 @@ describe('agreementStatus', () => {
     );
   });
 
+  it('scaduta con contratti ancora in corso = scaduta in uso', () => {
+    const dates = { activation_date: '2025-01-27', expiration_date: '2026-01-27' };
+    expect(agreementStatus(dates, TODAY, 2)).toBe('EXPIRED_IN_USE');
+    expect(agreementStatus(dates, TODAY, 0)).toBe('EXPIRED');
+    // I contratti in corso non cambiano lo stato di una convenzione attiva.
+    expect(
+      agreementStatus({ activation_date: null, expiration_date: '2027-10-07' }, TODAY, 3),
+    ).toBe('ACTIVE');
+  });
+
   it('accetta Date (colonne date di TypeORM) come giorno locale', () => {
     expect(
       agreementStatus(

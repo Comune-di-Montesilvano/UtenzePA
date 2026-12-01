@@ -42,6 +42,10 @@ export class ConsipAgreement extends AbstractEntity implements IConsipAgreement 
   @Exclude({toPlainOnly: true})
   kind?: string | null;
 
+  // Contratti non chiusi, non bozze e non scaduti.
+  @Exclude({toPlainOnly: true})
+  active_contracts?: number;
+
   safeguard!: boolean;
 
   @Type(() => Number)
