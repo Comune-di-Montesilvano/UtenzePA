@@ -7,8 +7,14 @@ import { toDay } from '@apis/utility-consumptions/consumption-calculator';
 // Canone annuo dalle fatture degli ultimi FEE_WINDOW_DAYS giorni.
 export const FEE_WINDOW_DAYS = 365;
 // Senza fatture da FEE_ENDED_DAYS giorni (e senza canone a mano) il contratto
-// è chiuso: canone 0, le utenze tornano stimate dai consumi.
+// è chiuso: canone 0, le utenze tornano stimate dai consumi. Non se è
+// stagionale: fatture nell'ultimo anno e, un anno fa, fatture prima ma
+// nessuna negli stessi FEE_ENDED_DAYS giorni (canone diviso per periodo su più
+// capitoli).
 export const FEE_ENDED_DAYS = 120;
+// Fatture da leggere: due anni, per riconoscere i canoni stagionali (fatture
+// di un anno fa prima dello stesso periodo).
+export const FEE_HISTORY_DAYS = 2 * FEE_WINDOW_DAYS;
 
 export interface FeeShare {
   amount: number;
@@ -25,7 +31,7 @@ export interface FeeSetting {
 export interface ChapterFee {
   // Quote dell'esercizio in corso.
   billed: number;
-  // A mano o dalle fatture degli ultimi 365 giorni.
+  // A mano, o dalle fatture: il maggiore tra ultimi 365 giorni ed esercizio precedente.
   annual: number;
   manual: boolean;
   ended: boolean;
@@ -47,17 +53,27 @@ export function chapterFee(
 ): ChapterFee {
   let billed = 0;
   let recent = 0;
+  let previous = 0;
   let last: number | null = null;
   for (const s of shares) {
     const amount = Number(s.amount);
     const day = toDay(s.invoice_date);
     if (Number(s.fiscal_year) === year) billed += amount;
+    if (Number(s.fiscal_year) === year - 1) previous += amount;
     if (day <= today && day > today - FEE_WINDOW_DAYS) recent += amount;
     if (day <= today && (last === null || day > last)) last = day;
   }
   const manual = setting?.fee_annual !== null && setting?.fee_annual !== undefined;
-  const annual = round2(manual ? Number(setting?.fee_annual) : Math.max(recent, 0));
-  const ended = !manual && (last === null || today - last > FEE_ENDED_DAYS);
+  // Dalle fatture: il maggiore tra ultimi 365 giorni ed esercizio precedente
+  // (con fatture mensili la finestra ne prende 11 o 12 a seconda del giorno).
+  const annual = round2(manual ? Number(setting?.fee_annual) : Math.max(recent, previous, 0));
+  const yearAgo = today - FEE_WINDOW_DAYS;
+  const days = shares.map((s) => toDay(s.invoice_date));
+  const seasonal =
+    days.some((d) => d > yearAgo && d <= today) &&
+    days.some((d) => d <= yearAgo - FEE_ENDED_DAYS) &&
+    !days.some((d) => d > yearAgo - FEE_ENDED_DAYS && d <= yearAgo);
+  const ended = !manual && (last === null || (today - last > FEE_ENDED_DAYS && !seasonal));
   const increase = setting?.fee_increase_pct ?? null;
   billed = round2(billed);
   return {

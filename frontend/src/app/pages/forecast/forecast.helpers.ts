@@ -46,7 +46,7 @@ export const FORECAST_HINTS: Record<string, string> = {
   coverage: 'Stima con pochi dati: meno del 60 % dell’importo viene da fatture, consumi o presunto annuo',
   non_supply_remaining: 'Impegni non collegati a un contratto di fornitura del capitolo (servizi): può far sembrare che basti',
   paid_elsewhere: 'Fatture delle utenze del capitolo pagate dalla ragioneria su altri capitoli negli ultimi 12 mesi',
-  fee: 'Canone del capitolo: fatture senza righe per utenza (es. servizio luce). Annuo dalle fatture degli ultimi 12 mesi o a mano',
+  fee: 'Canone del capitolo: fatture senza righe per utenza (es. servizio luce). Annuo a mano, o dalle fatture: il maggiore tra ultimi 12 mesi e anno prima',
   current_total: 'Spesa stimata dell’anno in corso (fatturato + ancora da fatturare)',
   usage_increase: 'Aumento delle bollette del tipo per l’anno prossimo (Parametri)',
   fee_increase: 'Aumento del canone comunicato per l’anno prossimo',
@@ -144,13 +144,13 @@ export interface MoveRow {
 }
 
 // Anno in corso: chi manca dopo aver impegnato il proprio «da impegnare»;
-// chi avanza con impegni rimasti e non impegnato. Un capitolo con canone cede
-// solo il non impegnato che non gli serve: i suoi impegni non si riducono.
+// chi avanza con impegni rimasti e non impegnato. Un capitolo con canone attivo
+// cede solo il non impegnato che non gli serve: i suoi impegni non si riducono.
 export function currentMoveRows(v: TypeView): MoveRow[] {
   return v.current.rows.map((r: CurrentRow) => {
     const free = Math.max(r.to_commit ?? 0, 0);
     let request = round2(r.to_bill - r.remaining - free);
-    if (r.fee && request < 0) request = -Math.max(round2(free - Math.max(r.to_bill - r.remaining, 0)), 0);
+    if (r.fee && !r.fee.ended && request < 0) request = -Math.max(round2(free - Math.max(r.to_bill - r.remaining, 0)), 0);
     return {chapter_id: r.chapter_id, request};
   });
 }

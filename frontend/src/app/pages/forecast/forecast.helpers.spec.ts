@@ -73,6 +73,14 @@ describe('simulateMoves', () => {
     expect(plan.extra).toBe(2700);
   });
 
+  it('canone finito: il capitolo cede anche gli impegni in eccesso', () => {
+    const v = view();
+    v.current.rows[1] = {...v.current.rows[1], remaining: 3000, to_commit: 800,
+      fee: {billed: 0, expected: 0, annual: 0, manual: false, ended: true, increase_pct: null}};
+    const plan = simulateMoves(currentMoveRows(v), new Set([3]));
+    expect(plan.moves).toEqual([{from: 2, to: 1, amount: 3500}]);
+  });
+
   it('anno dopo: stanziamento contro quanto serve; senza stanziamento resta da chiedere', () => {
     const v = view();
     expect(simulateMoves(nextMoveRows(v), new Set())).toEqual({

@@ -44,7 +44,7 @@ import {ForecastService} from './forecast.service';
           <h3>Canoni</h3>
           @for (r of feeRows; track r.chapter_id) {
             <div class="fs-fee">
-              <div class="fs-label">{{ r.label }}</div>
+              <div class="fs-label">{{ r.label }}@if (r.fee?.ended) { <span class="fs-muted">· finito</span> }</div>
               <div class="fs-row">
                 <mat-form-field subscriptSizing="dynamic" class="fs-field">
                   <mat-label>Canone annuo a mano (€)</mat-label>
@@ -57,7 +57,7 @@ import {ForecastService} from './forecast.service';
                          (change)="saveFee(r, annual.value, feeInc.value)">
                 </mat-form-field>
                 <span class="fs-muted">
-                  @if (r.fee?.manual) { a mano } @else { dalle fatture degli ultimi 12 mesi: {{ eur(r.fee?.annual) }} }
+                  @if (r.fee?.manual) { a mano } @else { dalle fatture: {{ eur(r.fee?.annual) }} }
                 </span>
               </div>
             </div>

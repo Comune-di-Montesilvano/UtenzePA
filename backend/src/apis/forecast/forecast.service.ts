@@ -20,7 +20,12 @@ import {
   utilityYears,
   withFees,
 } from '@apis/spending/chapter-forecast';
-import { chapterFee, type ChapterFee, type FeeShare } from '@apis/spending/chapter-fee';
+import {
+  chapterFee,
+  FEE_HISTORY_DAYS,
+  type ChapterFee,
+  type FeeShare,
+} from '@apis/spending/chapter-fee';
 import { chaptersYearSummary, type ChapterYearSummary } from '@apis/spending/chapter-year';
 import type { StatsLine } from '@apis/spending/chapter-utility-stats';
 import { utilitiesPaidOnOtherChapters } from '@apis/spending/paid-elsewhere.sql';
@@ -351,7 +356,7 @@ export class ForecastService {
         { fee_annual: num(s.fee_annual), fee_increase_pct: num(s.fee_increase_pct) },
       ]),
     );
-    const feeSince = fromDay(Math.min(toDay(`${year}-01-01`), today - 365));
+    const feeSince = fromDay(Math.min(toDay(`${year}-01-01`), today - FEE_HISTORY_DAYS));
     const sharesBy = new Map<number, FeeShare[]>();
     for (const r of await q.feeShares(this.m, feeSince, cutoff, year)) {
       const id = Number(r.chapter_id);
@@ -628,7 +633,7 @@ export class ForecastService {
       remaining: b.remaining,
       to_commit: b.to_commit,
       commitments: commitments.filter((k) => k.chapter_id === b.id),
-      has_fee: c.fees.has(b.id),
+      has_fee: c.fees.get(b.id)?.ended === false,
     }));
     // Misti: niente spostamenti tra capitoli, ognuno per conto suo.
     const plan =
@@ -703,8 +708,8 @@ export class ForecastService {
         destination: info.destination,
         current_total: round2((cur?.billed ?? 0) + (cur?.expected ?? 0)),
         usage_increase_pct: tab === 'MIXED' ? null : (setting?.increase_pct ?? 0),
-        fee_increase_pct: fee ? (fee.increase_pct ?? 0) : null,
-        has_fee: !!fee,
+        fee_increase_pct: fee && !fee.ended ? (fee.increase_pct ?? 0) : null,
+        has_fee: !!fee && !fee.ended,
         need,
         budget,
         budget_source: initial !== null ? 'initial' : adjusted !== null ? 'adjusted' : null,

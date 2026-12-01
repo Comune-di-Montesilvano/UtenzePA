@@ -48,7 +48,7 @@ import type {TypeView} from './forecast.model';
                 <td>
                   <mat-icon class="fy-caret">{{ open.has(r.chapter_id) ? 'expand_less' : 'expand_more' }}</mat-icon>
                   {{ r.label }}
-                  @if (r.fee) { <span class="fy-muted">(canone)</span> }
+                  @if (r.fee && !r.fee.ended) { <span class="fy-muted">(canone)</span> }
                   @if (r.destination) { <span class="fy-muted"> · {{ r.destination }}</span> }
                   @if (r.coverage < 0.6) {
                     <mat-icon class="fy-warn" [matTooltip]="hints['coverage']" aria-label="Stima con pochi dati">warning</mat-icon>

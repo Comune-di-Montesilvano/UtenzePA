@@ -435,7 +435,8 @@ export function withFees<R extends FcChapterYear>(
       reliable,
       fee_billed: feeBilled,
       fee_expected: feeExpected,
-      has_fee: true,
+      // Capitolo «con canone» (impegni protetti, segnalazioni) solo se attivo.
+      has_fee: !fee.ended,
       coverage: coverageOf(reliable, billed + expected, true),
     };
   });

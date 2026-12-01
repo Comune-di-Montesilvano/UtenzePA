@@ -611,6 +611,14 @@ describe('withFees', () => {
     tab: 'LIGHT' as const,
   });
 
+  it('canone finito: il fatturato resta, ma il capitolo non è più «con canone»', () => {
+    const ended = { ...fee, ended: true, billed: 500, expected: 0, next: 0 };
+    const [cur] = withFees([zero(1, 2026), zero(1, 2027)], new Map([[1, ended]]), 2026);
+    expect(cur.billed).toBe(500);
+    expect(cur.fee_billed).toBe(500);
+    expect(cur.has_fee).toBe(false);
+  });
+
   it('somma il canone: anno in corso fatturato e previsto, anno dopo il canone con aumento', () => {
     const rows = [
       { ...zero(1, 2026), utilities: 3, billed: 100, expected: 50, reliable: 150, coverage: 1 },
@@ -633,10 +641,10 @@ describe('withFees', () => {
     expect(cur.coverage).toBe(1);
   });
 
-  it('canone finito senza importi: copertura piena, has_fee resta', () => {
+  it('canone finito senza importi: copertura piena, non più «con canone»', () => {
     const ended = { ...fee, billed: 0, expected: 0, next: 0, ended: true, has_fee: true };
     const [cur] = withFees([zero(2, 2026)], new Map([[2, ended]]), 2026);
-    expect(cur.has_fee).toBe(true);
+    expect(cur.has_fee).toBe(false);
     expect(cur.coverage).toBe(1);
   });
 

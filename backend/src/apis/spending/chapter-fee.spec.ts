@@ -38,6 +38,49 @@ describe('chapterFee', () => {
     expect(f.expected).toBe(4000);
   });
 
+  it('fatture mensili e finestra che ne prende 11: annuo = esercizio precedente intero', () => {
+    const shares = [
+      ...Array.from({ length: 12 }, (_, i) =>
+        share(`2025-${String(i + 1).padStart(2, '0')}-20`, 1000, 2025),
+      ),
+      ...Array.from({ length: 10 }, (_, i) =>
+        share(`2026-${String(i + 2).padStart(2, '0')}-20`, 1000),
+      ),
+    ];
+    const f = chapterFee(shares, undefined, TODAY, 2026);
+    expect(f.annual).toBe(12000);
+    expect(f.expected).toBe(2000);
+  });
+
+  it('canone stagionale (fatture da febbraio a giugno ogni anno): non finito', () => {
+    const months = ['02', '03', '04', '05', '06'];
+    const shares = [
+      ...months.map((m) => share(`2025-${m}-05`, 49000, 2025)),
+      ...months.map((m) => share(`2026-${m}-05`, 49000)),
+    ];
+    const f = chapterFee(shares, undefined, TODAY, 2026);
+    expect(f.ended).toBe(false);
+    expect(f.annual).toBe(245000);
+    expect(f.expected).toBe(0);
+    expect(f.next).toBe(245000);
+  });
+
+  it('fatture anche un anno fa nello stesso periodo, ora niente da 120 giorni: finito', () => {
+    const shares = [
+      ...Array.from({ length: 12 }, (_, i) =>
+        share(`2025-${String(i + 1).padStart(2, '0')}-05`, 1000, 2025),
+      ),
+      ...['01', '02', '03', '04', '05', '06', '07'].map((m) => share(`2026-${m}-05`, 1000)),
+    ];
+    expect(chapterFee(shares, undefined, TODAY, 2026).ended).toBe(true);
+  });
+
+  it('nessuna fattura nell’ultimo anno: finito anche se un anno fa c’era lo stesso vuoto', () => {
+    const f = chapterFee([share('2025-01-10', 2000, 2025)], undefined, TODAY, 2026);
+    expect(f.ended).toBe(true);
+    expect(f.next).toBe(0);
+  });
+
   it('nessuna fattura da oltre 120 giorni e niente a mano: canone finito', () => {
     const last = share('2026-08-01', 1000);
     expect(TODAY - toDay(last.invoice_date)).toBeGreaterThan(FEE_ENDED_DAYS);

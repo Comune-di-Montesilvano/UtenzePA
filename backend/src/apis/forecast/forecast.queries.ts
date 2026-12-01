@@ -165,7 +165,7 @@ export function sharesWithoutLines(m: EntityManager, year: number): Promise<Row[
 
 // Quote di canoni: fatture senza righe su utenze (non cancellate, non
 // rifiutate, non compensate) sugli impegni del capitolo, fino al giorno del
-// calcolo, dalla data `since` o dell'esercizio `year`.
+// calcolo, dalla data `since` o degli esercizi `year - 1` e `year`.
 export function feeShares(
   m: EntityManager,
   since: string,
@@ -197,7 +197,7 @@ export function feeShares(
     )
     .where(`NOT EXISTS ${withLines}`)
     .andWhere('i.invoice_date <= :cutoff', { cutoff })
-    .andWhere('(i.invoice_date >= :since OR s.fiscal_year = :year)', { since, year })
+    .andWhere('(i.invoice_date >= :since OR s.fiscal_year >= :prev)', { since, prev: year - 1 })
     .getRawMany();
 }
 

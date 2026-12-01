@@ -16,8 +16,8 @@ import {ForecastService} from './forecast.service';
         <div class="cd-fee">
           <strong>Canone</strong>
           fatturato {{ eur(fee.billed) }} · ancora da fatturare {{ eur(fee.expected) }} ·
-          annuo {{ eur(fee.annual) }} ({{ fee.manual ? 'a mano' : 'dalle fatture degli ultimi 12 mesi' }})
-          @if (fee.ended) { · <span class="cd-warn">finito: nessuna fattura da oltre 4 mesi</span> }
+          annuo {{ eur(fee.annual) }} ({{ fee.manual ? 'a mano' : 'dalle fatture' }})
+          @if (fee.ended) { · <span class="cd-warn">finito: nessuna fattura da oltre 4 mesi, le utenze sono stimate dai consumi</span> }
         </div>
       }
       @if (nonSupply > 0 || paidElsewhere > 0) {

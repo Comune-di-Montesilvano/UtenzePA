@@ -211,6 +211,19 @@ describe('ForecastService (integrazione)', () => {
     expect(Number(row!.expected)).toBeGreaterThan(0);
   });
 
+  it('canone stagionale: fatture vecchie di oltre un anno lette, non finito', async () => {
+    const f = await chapter('13510', { hard_type: 'LIGHT' });
+    const k = await commitment(f, 1, thisYear, 10000);
+    await feeInvoice(k, dayAgo(500), 1000);
+    await feeInvoice(k, dayAgo(200), 1000);
+    await service.refresh();
+    const [next] = await ds.query(
+      'SELECT fee_expected FROM chapter_forecasts WHERE budget_chapter_id_fk = ? AND fiscal_year = ?',
+      [f, thisYear + 1],
+    );
+    expect(Number(next.fee_expected)).toBe(1000);
+  });
+
   it('fattura compensata: non conta come canone', async () => {
     const f = await chapter('13506', { hard_type: 'LIGHT' });
     const k = await commitment(f, 1, thisYear, 10000);
