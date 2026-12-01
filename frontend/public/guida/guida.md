@@ -243,6 +243,7 @@ Nella scheda delle utenze elettriche, tab **Dati tecnici**, c'è anche il **Codi
 - Di default immobili dismessi, utenze cessate e utenze volturate sono nascosti: **Includi utenze cessate e volturate** li mostra. Le utenze volturate a un terzo hanno il segnaposto grigio.
 - La ricerca indirizzo cerca prima nel territorio del Comune, poi altrove. Il Comune è quello del nome dell'ente in **Impostazioni → Branding** («Comune di X»): lo stesso Comune completa l'indirizzo degli impianti quando si calcola la loro posizione.
 - Il livello **Complessi** raggruppa gli immobili di un complesso in un solo pin (vedi «Gestire i complessi»).
+- **Posizione** mostra tutti i segnaposto (**Tutte**), solo quelli con coordinate GPS (**Precise**, bordo pieno) o solo quelli ricavati dall'indirizzo (**Stimate**, bordo tratteggiato). Un'utenza senza coordinate proprie prende la precisione dell'immobile o dell'impianto collegato. Utile per trovare gli elementi a cui manca il GPS.
 
 Un'utenza compare sulla mappa con le sue coordinate. Se non le ha, usa la posizione dell'immobile collegato, poi quella dell'impianto collegato.
 
