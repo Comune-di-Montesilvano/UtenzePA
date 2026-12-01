@@ -111,6 +111,21 @@ export class ConsumptionChartComponent {
     };
     const describe = (parts: {key: BandKey | 'none'; value: number}[]) =>
       withBands && parts.length ? ' (' + parts.map(x => `${BAND_LABEL[x.key]} ${formatQty(x.value)}`).join(', ') + ')' : '';
+    // Etichette dell'asse: gennaio con l'anno, poi aprile, luglio, ottobre; il
+    // primo mese con l'anno se gennaio non è a meno di 3 barre. Mai due
+    // etichette a meno di 3 barre (si sovrappongono).
+    let lastLabel = -Infinity;
+    const axisLabel = (i: number, month: number, year: number): string | null => {
+      const name = MONTHS[month - 1];
+      const yy = String(year).slice(2);
+      let label: string | null = null;
+      if (month === 1) label = `${name} ${yy}`;
+      else if (i === 0) label = month >= 11 ? null : `${name} ${yy}`;
+      else if (month % 3 === 1) label = name;
+      if (!label || i - lastLabel < 3) return null;
+      lastLabel = i;
+      return label;
+    };
     this.bars = points.map((p, i) => {
       const [year, month] = p.month.split('-').map(Number);
       const monthName = MONTHS[month - 1];
@@ -131,7 +146,7 @@ export class ConsumptionChartComponent {
         x: i * BAR_STEP + 3,
         segments,
         partial: p.estimated === 0 && p.covered_days > 0 && p.covered_days < p.days,
-        label: month === 1 || i === 0 ? `${monthName} ${String(year).slice(2)}` : (i % 3 === 0 ? monthName : null),
+        label: axisLabel(i, month, year),
         title: `${monthName} ${year} — reale ${formatQty(p.actual, this.unit)} (${p.covered_days}/${p.days} gg)` +
           describe(actualParts) +
           (p.estimated > 0 ? `, stimato ${formatQty(p.estimated, this.unit)}` + describe(estimatedParts) : ''),
