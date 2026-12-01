@@ -1,4 +1,5 @@
 import { EntityManager } from 'typeorm';
+import { inChargeSql } from '@apis/utility/cost-status';
 import { NOT_OFFSET_SQL } from '@apis/invoices/enum/payment-status.enum';
 import { NOT_REJECTED_SQL } from '@apis/invoices/sdi-status';
 import { COMMITMENT_SPENT, commitmentYears } from '@apis/spending/spending.queries';
@@ -20,6 +21,7 @@ export function utilities(m: EntityManager): Promise<Row[]> {
     .addSelect('u.budget_chapter_code_fk', 'chapter_id')
     .addSelect('u.estimated_annual_consumption', 'estimated_annual_consumption')
     .addSelect('u.arera_category', 'arera_category')
+    .addSelect(inChargeSql('u'), 'in_charge')
     .from('utilities', 'u')
     .leftJoin('utility_types', 't', 't.id = u.utility_type_id_fk')
     .where('u.deleted = 0')

@@ -47,6 +47,8 @@ export interface FcUtility {
   lines: StatsLine[];
   consumptions: ConsumptionRecord[];
   events: SupplyEventLike[];
+  // Oggi a carico del Comune (attiva e non volturata); assente = non noto.
+  in_charge?: boolean;
 }
 
 export interface FcUtilityYear {
@@ -112,6 +114,24 @@ export function chargeIntervals(input: SupplyEventLike[]): DayInterval[] {
   );
   const active = hasActivity ? activeIntervals(events) : [{ start: null, end: null }];
   return subtractIntervals(active, holderIntervals(events));
+}
+
+// Utenza fuori dal fabbisogno: niente fatturato né previsto negli anni
+// calcolati e oggi non a carico del Comune (cessata o volturata, anche senza
+// data: la cessazione senza data non chiude i periodi di chargeIntervals) o
+// mai a carico in quegli anni. Non conta e non si elenca tra le utenze.
+export function outsideForecast(
+  u: Pick<FcUtility, 'events' | 'in_charge'>,
+  years: FcUtilityYear[],
+): boolean {
+  // Utenze di un contratto con canone: si elencano nel canone anche a zero.
+  if (years.some((y) => y.billed !== 0 || y.expected !== 0 || y.source === 'fee')) return false;
+  if (u.in_charge === false || !years.length) return true;
+  const from = toDay(`${Math.min(...years.map((y) => y.year))}-01-01`);
+  const to = toDay(`${Math.max(...years.map((y) => y.year))}-12-31`);
+  return !chargeIntervals(u.events).some(
+    (i) => (i.start === null || toDay(i.start) <= to) && (i.end === null || toDay(i.end) >= from),
+  );
 }
 
 // Utenza nuova: attivazione (effettiva, o richiesta se in sospeso) negli

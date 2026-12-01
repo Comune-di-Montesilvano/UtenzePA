@@ -341,6 +341,31 @@ describe('ForecastService (integrazione)', () => {
     expect(utility.source).toBe('fee');
   });
 
+  it('utenza cessata senza data, senza fatture né previsto: fuori dal capitolo', async () => {
+    const f = await chapter('13516', { hard_type: 'LIGHT' });
+    const active = await insertUtility(ds, {
+      utility_type_id_fk: light,
+      budget_chapter_code_fk: f,
+      supply_active: 1,
+    });
+    const ceased = await insertUtility(ds, {
+      utility_type_id_fk: light,
+      budget_chapter_code_fk: f,
+      supply_active: 0,
+    });
+    for (const type of ['ACTIVATION', 'CESSATION']) {
+      await insert(ds, 'utility_supply_events', {
+        utility_id_fk: ceased,
+        type,
+        date_unknown: 1,
+        created_by_user_id: -1,
+        updated_by_user_id: -1,
+      });
+    }
+    await service.refresh();
+    expect((await service.chapterUtilities(f)).map((u) => u.id)).toEqual([active]);
+  });
+
   it('aumento delle bollette: contratto, poi convenzione, poi tipo; prezzo della convenzione sulle unità', async () => {
     const supplier = await insertThirdParty(ds);
     const agreement = await insertConsipAgreement(ds, supplier);
