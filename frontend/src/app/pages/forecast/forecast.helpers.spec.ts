@@ -1,7 +1,7 @@
 import {
-  currentMoveRows, currentSentence, eur0, forecastXlsx, nextMoveRows, nextSentence, simulateMoves, stepText,
+  contractGroups, currentMoveRows, currentSentence, eur0, forecastXlsx, nextMoveRows, nextSentence, simulateMoves, stepText,
 } from './forecast.helpers';
-import type {CurrentRow, NextRow, TypeView} from './forecast.model';
+import type {ContractParams, CurrentRow, NextRow, TypeView} from './forecast.model';
 
 const cur = (over: Partial<CurrentRow>): CurrentRow => ({
   chapter_id: 1, label: '100/0 — Luce A', destination: null, utilities: 3, billed: 9000, to_bill: 5000, total: 14000,
@@ -157,5 +157,36 @@ describe('forecastXlsx', () => {
     expect(sheets[1].rows[4].slice(0, 4)).toEqual(['100/0 — Luce A', null, 14000, '+7.14 %']);
     expect(sheets[4].rows).toContainEqual(['Luce', 2026, 2, `Spostare ${eur0(3000)} da 200/0 a 100/0 — Luce A, riducendo l’impegno 2026/9 di ${eur0(3000)}`, 3000]);
     expect(sheets[4].rows).toContainEqual(['Luce', 2027, 3, `Chiedere ${eur0(150)} in più per 2 utenze senza capitolo`, 150]);
+  });
+});
+
+describe('contractGroups', () => {
+  const k = (id: number, label: string, agreement_id: number | null, over: Partial<ContractParams> = {}): ContractParams => ({
+    id, label, agreement_id, usage_increase_pct: null, fee: null, fee_annual: null, fee_increase_pct: null, ...over,
+  });
+  const ag = (id: number, name: string) => ({id, name, price_current: null, price_next: null, usage_increase_pct: null});
+
+  it('contratti sotto la loro convenzione, senza convenzione in fondo; canone prima, aperti se hanno parametri', () => {
+    const v = view({
+      agreements: [ag(57, 'CONSIP 23'), ag(62, 'CONSIP 22')],
+      contracts: [
+        k(1, 'A2A · CIG 1', 57),
+        k(2, 'A2A · CIG 2', 62),
+        k(3, 'A2A · CIG 3', 57, {usage_increase_pct: 5}),
+        k(10, 'Engie · CIG 7', null, {fee: {annual: 1000, manual: false, ended: false, chapter_ids: [1]}}),
+        k(11, 'Altro · CIG 8', null),
+      ],
+    });
+    const groups = contractGroups(v);
+    expect(groups.map(g => [g.agreement?.id ?? null, g.contracts.map(c => c.id), g.open])).toEqual([
+      [57, [1, 3], true],
+      [62, [2], false],
+      [null, [10, 11], true],
+    ]);
+  });
+
+  it('convenzione senza contratti del tipo: gruppo vuoto tenuto (prezzi modificabili)', () => {
+    const v = view({agreements: [ag(57, 'CONSIP 23')], contracts: []});
+    expect(contractGroups(v)).toEqual([{agreement: v.agreements[0], contracts: [], open: false}]);
   });
 });

@@ -1,6 +1,6 @@
 import type {XlsxCell, XlsxSheet} from '../../core/helpers/xlsx.helper';
 import type {
-  CurrentOutcome, CurrentRow, CurrentStep, ForecastSource, ForecastTab, NextRow, NextStep, TypeView,
+  AgreementParams, ContractParams, CurrentOutcome, CurrentRow, CurrentStep, ForecastSource, ForecastTab, NextRow, NextStep, TypeView,
 } from './forecast.model';
 
 export const TAB_LABEL: Record<ForecastTab, string> = {
@@ -262,4 +262,29 @@ export function forecastXlsx(views: TypeView[]): XlsxSheet[] {
     widths: [24, 110],
   });
   return sheets;
+}
+
+export interface ContractGroup {
+  // null = contratti senza convenzione.
+  agreement: AgreementParams | null;
+  contracts: ContractParams[];
+  // Aperto se un contratto ha un canone o parametri salvati.
+  open: boolean;
+}
+
+// Parametri: contratti raggruppati sotto la loro convenzione (nell'ordine
+// delle convenzioni), quelli senza convenzione in fondo; nel gruppo prima i
+// contratti con canone, poi nell'ordine ricevuto.
+export function contractGroups(v: TypeView): ContractGroup[] {
+  const isOpen = (k: ContractParams): boolean =>
+    !!k.fee || k.usage_increase_pct !== null || k.fee_annual !== null || k.fee_increase_pct !== null;
+  const group = (agreement: AgreementParams | null): ContractGroup => {
+    const contracts = v.contracts
+      .filter(k => (agreement ? k.agreement_id === agreement.id : !v.agreements.some(a => a.id === k.agreement_id)))
+      .sort((a, b) => Number(!!b.fee) - Number(!!a.fee));
+    return {agreement, contracts, open: contracts.some(isOpen)};
+  };
+  const groups = v.agreements.map(group);
+  const without = group(null);
+  return without.contracts.length ? [...groups, without] : groups;
 }
