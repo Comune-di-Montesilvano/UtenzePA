@@ -42,7 +42,7 @@
     "class-transformer": "^0.5.1",
     "font-awesome": "^4.7.0",
     "leaflet": "^1.9.4",
-    "leaflet.markercluster": "^1.5.3",
+    "leaflet.markercluster": "^2.0.0",
     "marked": "^18.3.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "~7.8.2",
