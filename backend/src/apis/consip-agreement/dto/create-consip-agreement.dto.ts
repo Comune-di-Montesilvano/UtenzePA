@@ -1,4 +1,13 @@
-import { IsIn, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
+import { SUPPLY_KINDS } from '../agreement-status';
 import { DateOnly } from '@/common/decorators/date-only.decorator';
 
 export class CreateConsipAgreementDto {
@@ -19,6 +28,14 @@ export class CreateConsipAgreementDto {
   @IsNotEmpty({ message: 'Il campo scadenza è obbligatorio' })
   @DateOnly()
   expiration_date: string;
+
+  @IsOptional()
+  @DateOnly()
+  activation_date?: string | null;
+
+  @ValidateIf((_o, v) => v !== null && v !== undefined)
+  @IsIn([...SUPPLY_KINDS], { message: 'Tipo di fornitura non valido' })
+  supply_kind?: string | null;
 
   @IsOptional()
   @IsInt()

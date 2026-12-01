@@ -33,6 +33,7 @@ import {ThirdPartiesService} from '../third-parties/third-parties.service';
 import {PartyRole} from '../third-parties/third-party.model';
 import {AgreementCommitments, ConsipAgreementService} from './consip-agreement.service';
 import {AgreementContract, ConsipAgreement} from './entity/consip-agreement.entity';
+import {agreementBadge, SUPPLY_KIND_LABEL, SUPPLY_KINDS} from './agreement-status';
 
 type ContractRow = {id: number; order: string; cig: string; period: string; closed: boolean; draft: boolean};
 
@@ -83,6 +84,9 @@ export class ConsipAgreementSheetComponent implements OnInit {
   private touched = false;
 
   readonly safeguardOptions = [{label: 'Sì', value: true}, {label: 'No', value: false}];
+  readonly kindOptions = SUPPLY_KINDS.map(k => ({label: SUPPLY_KIND_LABEL[k], value: k}));
+  // Tipo ricavato dai contratti, mostrato quando non è indicato.
+  readonly derivedKind = this.data.item.supply_kind ? null : (this.data.item.kind ? SUPPLY_KIND_LABEL[this.data.item.kind] : null);
 
   readonly contractColumns: LinkedColumn<ContractRow>[] = [
     {label: 'Ordine', value: r => r.order},
@@ -107,6 +111,8 @@ export class ConsipAgreementSheetComponent implements OnInit {
     name: [this.data.item.name ?? '', Validators.required],
     cig_master: [this.data.item.cig_master ?? '', [Validators.required, Validators.maxLength(10)]],
     expiration_date: [this.data.item.expiration_date ?? null, Validators.required],
+    activation_date: [this.data.item.activation_date ?? null],
+    supply_kind: [this.data.item.supply_kind ?? null],
     safeguard: [this.normalizeSafeguard(this.data.item.safeguard)],
     description: [this.data.item.description ?? ''],
     supplier_id: [this.data.item.supplier_id ?? null, Validators.required],
@@ -114,7 +120,8 @@ export class ConsipAgreementSheetComponent implements OnInit {
 
   constructor() {
     if (!this.canEdit) this.form.disable();
-    this.status = this.statusOf(this.data.item.expiration_date);
+    this.status = this.isNew ? null
+      : agreementBadge(this.data.item.status, this.data.item.activation_date, this.data.item.expiration_date);
   }
 
   ngOnInit(): void {
@@ -123,16 +130,6 @@ export class ConsipAgreementSheetComponent implements OnInit {
       this.loadContracts();
       this.loadCommitments();
     }
-  }
-
-  private statusOf(expiry: Date | string | null | undefined): StatusInfo | null {
-    if (this.isNew || !expiry) return null;
-    const d = new Date(expiry);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return d < today
-      ? {tone: 'off', label: 'Scaduta', icon: 'event_busy', tooltip: `Scaduta il ${dateIt(expiry)}`}
-      : {tone: 'ok', label: 'In corso', icon: 'event_available', tooltip: `Scade il ${dateIt(expiry)}`};
   }
 
   // Il fornitore corrente resta tra le opzioni anche se non risulta fornitore.
@@ -251,7 +248,7 @@ export class ConsipAgreementSheetComponent implements OnInit {
   }
 
   dataInvalid(): boolean {
-    return hasInvalid(this.form, 'name', 'cig_master', 'expiration_date', 'supplier_id');
+    return hasInvalid(this.form, 'name', 'cig_master', 'activation_date', 'expiration_date', 'supplier_id');
   }
 
   // safeguard è tinyint (0/1) nel backend: create() lo inizializza a 0 (= «No»).

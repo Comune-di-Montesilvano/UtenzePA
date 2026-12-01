@@ -18,3 +18,25 @@ export function utilityTypeCounts(
     .groupBy('t.hard_type')
     .getRawMany();
 }
+
+// Utenze non cancellate dei contratti non cancellati di ogni convenzione,
+// per tipo: tipo prevalente della convenzione quando non è indicato.
+export function agreementTypeCounts(
+  m: EntityManager,
+  agreementIds: number[],
+): Promise<{ agreement_id: number; hard_type: string | null; n: number | string }[]> {
+  return m
+    .createQueryBuilder()
+    .select('c.consip_agreement_id', 'agreement_id')
+    .addSelect('t.hard_type', 'hard_type')
+    .addSelect('COUNT(DISTINCT u.id)', 'n')
+    .from('contracts', 'c')
+    .innerJoin('contract_utilities', 'cu', 'cu.contract_id = c.id')
+    .innerJoin('utilities', 'u', 'u.id = cu.utility_id AND u.deleted = 0')
+    .leftJoin('utility_types', 't', 't.id = u.utility_type_id_fk')
+    .where('c.deleted = 0')
+    .andWhere('c.consip_agreement_id IN (:...agreementIds)', { agreementIds })
+    .groupBy('c.consip_agreement_id')
+    .addGroupBy('t.hard_type')
+    .getRawMany();
+}

@@ -24,6 +24,7 @@ import { SearchConsipAgreementDto } from '@apis/consip-agreement/dto/search-cons
 import { JwtAuthGuard } from '@/core/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '@/core/auth/guards/roles.guard';
 import { maskSupplierOf } from '@apis/third-parties/third-party.privacy';
+import type { Recommendation } from './agreement-status';
 
 @Controller('consip-agreement')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -37,6 +38,12 @@ export class ConsipAgreementController {
     @CurrentUser() user: ICurrentUser,
   ): Promise<ConsipAgreement[]> {
     return (await this.service.findAll(filters)).map((a) => maskSupplierOf(a, user?.role));
+  }
+
+  // Per un'utenza nuova: convenzione attiva e prossima in arrivo per tipo.
+  @Get('recommended')
+  recommended(): Promise<Recommendation[]> {
+    return this.service.recommended();
   }
 
   @Get(':id')

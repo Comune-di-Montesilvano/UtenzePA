@@ -1,3 +1,4 @@
+import type { AgreementStatus } from '../agreement-status';
 import {
   Entity,
   PrimaryGeneratedColumn,
@@ -27,6 +28,18 @@ export class ConsipAgreement {
 
   @Column({ type: 'date', nullable: true })
   expiration_date: Date | null;
+
+  // Da quando si può aderire (null = non nota: conta solo la scadenza).
+  @Column({ type: 'date', nullable: true })
+  activation_date: Date | null;
+
+  // Tipo di fornitura (SUPPLY_KINDS); null = prevalente dalle utenze dei contratti.
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  supply_kind: string | null;
+
+  // Calcolati da findAll (mai salvati): stato dalle date e tipo effettivo.
+  status?: AgreementStatus;
+  kind?: string | null;
 
   @Column({ type: 'tinyint', default: 0 })
   safeguard: boolean;
