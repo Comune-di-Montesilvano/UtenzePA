@@ -23,6 +23,7 @@ import {
 import {
   chapterFee,
   FEE_HISTORY_DAYS,
+  FEE_WINDOW_DAYS,
   type ChapterFee,
   type FeeShare,
 } from '@apis/spending/chapter-fee';
@@ -432,7 +433,9 @@ export class ForecastService {
       const inFee =
         !!fee &&
         !fee.ended &&
-        !u.lines.some((l) => toDay(l.period_end ?? l.period_start ?? l.invoice_date) > today - 365);
+        !u.lines.some(
+          (l) => toDay(l.period_end ?? l.period_start ?? l.invoice_date) > today - FEE_WINDOW_DAYS,
+        );
       const ys = utilityYears(u, {
         today,
         years,

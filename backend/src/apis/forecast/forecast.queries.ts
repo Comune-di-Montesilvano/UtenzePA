@@ -179,26 +179,33 @@ export function feeShares(
     .from('invoice_lines', 'il')
     .where('il.invoice_id_fk = i.id AND il.utility_id_fk IS NOT NULL')
     .getQuery();
-  return qb
-    .select('bcm.budget_chapter_id_fk', 'chapter_id')
-    .addSelect('s.amount', 'amount')
-    .addSelect('s.fiscal_year', 'fiscal_year')
-    .addSelect(day('i.invoice_date'), 'invoice_date')
-    .from('invoice_commitment_shares', 's')
-    .innerJoin(
-      'invoices',
-      'i',
-      `i.id = s.invoice_id_fk AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND ${NOT_OFFSET_SQL('i')}`,
-    )
-    .innerJoin(
-      'budget_commitments',
-      'bcm',
-      'bcm.id = s.commitment_id_fk AND bcm.deleted = 0 AND bcm.budget_chapter_id_fk IS NOT NULL',
-    )
-    .where(`NOT EXISTS ${withLines}`)
-    .andWhere('i.invoice_date <= :cutoff', { cutoff })
-    .andWhere('(i.invoice_date >= :since OR s.fiscal_year >= :prev)', { since, prev: year - 1 })
-    .getRawMany();
+  return (
+    qb
+      .select('bcm.budget_chapter_id_fk', 'chapter_id')
+      .addSelect('s.amount', 'amount')
+      .addSelect('s.fiscal_year', 'fiscal_year')
+      .addSelect(day('i.invoice_date'), 'invoice_date')
+      .from('invoice_commitment_shares', 's')
+      .innerJoin(
+        'invoices',
+        'i',
+        `i.id = s.invoice_id_fk AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND ${NOT_OFFSET_SQL('i')}`,
+      )
+      .innerJoin(
+        'budget_commitments',
+        'bcm',
+        'bcm.id = s.commitment_id_fk AND bcm.deleted = 0 AND bcm.budget_chapter_id_fk IS NOT NULL',
+      )
+      .where(`NOT EXISTS ${withLines}`)
+      // Solo fatture di un contratto di fornitura (con utenze): lavori e servizi
+      // una tantum senza contratto di fornitura non sono un canone.
+      .andWhere(
+        'EXISTS (SELECT 1 FROM contract_utilities cu WHERE cu.contract_id = i.contratto_id_fk)',
+      )
+      .andWhere('i.invoice_date <= :cutoff', { cutoff })
+      .andWhere('(i.invoice_date >= :since OR s.fiscal_year >= :prev)', { since, prev: year - 1 })
+      .getRawMany()
+  );
 }
 
 // Tipi delle utenze dei contratti collegati agli impegni di ogni capitolo:

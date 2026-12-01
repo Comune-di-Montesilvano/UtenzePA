@@ -1,6 +1,6 @@
 # UtenzePA – Guida per gli operatori
 
-_Ultimo aggiornamento: 2026-11-30_
+_Ultimo aggiornamento: 2026-12-01_
 
 ## Cos'è e chi lo usa
 
@@ -146,7 +146,7 @@ Sotto il tipo ci sono due schede, **quest'anno** e **anno prossimo**. Ognuna ha 
 5. **Provare gli spostamenti senza alcuni capitoli** (in fondo alla scheda): togli la spunta ai capitoli che non devono cedere (per esempio perché il loro avanzo serve ad altro) e vedi gli spostamenti e quanto resta da chiedere. È una prova: non si salva e non cambia i passi.
 6. **Excel** scarica per ogni tipo un foglio per quest'anno e uno per l'anno prossimo (es. «Luce 2026», «Luce 2027») con le stesse colonne, il foglio **Cosa fare** con tutti i passi e la **Legenda**.
 
-**I canoni.** Alcuni capitoli pagano un canone fisso (per esempio il servizio luce): fatture senza righe per utenza. L'app legge il canone annuo dalle fatture: il maggiore tra gli ultimi 12 mesi e l'anno prima; quest'anno resta da fatturare il canone annuo meno quanto già fatturato, l'anno prossimo serve il canone annuo con il suo aumento. Le utenze del capitolo senza fatture proprie negli ultimi 12 mesi sono **nel canone** e non si stimano a parte. Se il fornitore non manda fatture da più di 4 mesi il canone è considerato **finito** (segnato in **Parametri**) e le utenze tornano stimate dai consumi, a meno che un anno fa nello stesso periodo non ci fosse lo stesso vuoto: un canone diviso per periodo tra più capitoli (es. febbraio–giugno su uno, il resto su un altro) non è finito. Gli impegni di un capitolo con canone non vengono mai ridotti per spostare soldi ad altri capitoli.
+**I canoni.** Alcuni capitoli pagano un canone fisso (per esempio il servizio luce): fatture di un contratto di fornitura senza righe per utenza. Le fatture senza contratto di fornitura (lavori, servizi una tantum) non sono un canone. L'app legge il canone annuo dalle fatture: il maggiore tra gli ultimi 12 mesi e l'anno prima; quest'anno resta da fatturare il canone annuo meno quanto già fatturato, l'anno prossimo serve il canone annuo con il suo aumento. Le utenze del capitolo senza fatture proprie negli ultimi 12 mesi sono **nel canone** e non si stimano a parte. Se il fornitore non manda fatture da più di 4 mesi il canone è considerato **finito** (segnato in **Parametri**) e le utenze tornano stimate dai consumi, a meno che un anno fa nello stesso periodo non ci fosse lo stesso vuoto: un canone diviso per periodo tra più capitoli (es. febbraio–giugno su uno, il resto su un altro) non è finito. Gli impegni di un capitolo con canone non vengono mai ridotti per spostare soldi ad altri capitoli.
 
 **L'anno prossimo** si calcola da quest'anno: la spesa stimata dell'anno (fatturato + ancora da fatturare) portata ai giorni dell'anno prossimo, con l'**aumento delle bollette** del tipo; il canone con l'**aumento del canone**. Nessun altro andamento dei consumi viene aggiunto.
 
@@ -154,7 +154,7 @@ Sotto il tipo ci sono due schede, **quest'anno** e **anno prossimo**. Ognuna ha 
 
 - **Costo unitario a mano**: l'app propone il costo medio tutto incluso delle fatture del tipo degli ultimi tre mesi (**Dalle bollette**); per le utenze con consumi in fattura usa il loro. Se conosci un prezzo diverso scrivilo qui: vale per tutte le utenze del tipo finché non premi **Torna al proposto**. Se c'è un costo copiato dalla vecchia convenzione, premi **Torna al proposto**: le stime useranno le bollette vere.
 - **Aumento bollette anno prossimo (%)**: solo per la scheda anno prossimo.
-- Per ogni capitolo con canone: **Canone annuo a mano** (vuoto = dalle fatture) e **Aumento canone (%)** comunicato dal fornitore. L'aumento del canone si cambia anche direttamente nella tabella dell'anno prossimo.
+- Per ogni capitolo con canone: **Canone annuo a mano** (vuoto = dalle fatture, 0 = canone finito) e **Aumento canone (%)** comunicato dal fornitore. L'aumento del canone si cambia anche direttamente nella tabella dell'anno prossimo.
 
 In fondo alle tabelle, **Utenze senza capitolo** conta le utenze del tipo che non hanno un capitolo di spesa: la loro spesa entra nella frase e nel totale (mancano soldi per pagarle), ma non nelle variazioni dei capitoli; il passo **Assegnare un capitolo** (o la destinazione dell'immobile) le fa contare sul capitolo giusto.
 

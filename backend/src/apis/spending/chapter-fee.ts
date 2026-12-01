@@ -73,7 +73,10 @@ export function chapterFee(
     days.some((d) => d > yearAgo && d <= today) &&
     days.some((d) => d <= yearAgo - FEE_ENDED_DAYS) &&
     !days.some((d) => d > yearAgo - FEE_ENDED_DAYS && d <= yearAgo);
-  const ended = !manual && (last === null || (today - last > FEE_ENDED_DAYS && !seasonal));
+  // Canone a mano 0 = finito; a mano > 0 = attivo anche senza fatture recenti.
+  const ended = manual
+    ? annual === 0
+    : last === null || (today - last > FEE_ENDED_DAYS && !seasonal);
   const increase = setting?.fee_increase_pct ?? null;
   billed = round2(billed);
   return {
@@ -83,7 +86,8 @@ export function chapterFee(
     ended,
     expected: ended ? 0 : round2(Math.max(annual - billed, 0)),
     next: ended ? 0 : round2(annual * (1 + (increase ?? 0) / 100)),
-    has_fee: annual > 0 || billed > 0,
+    // Anche a mano 0: resta visibile nei Parametri per poterlo togliere.
+    has_fee: annual > 0 || billed > 0 || manual,
     increase_pct: increase,
   };
 }

@@ -102,6 +102,17 @@ describe('chapterFee', () => {
     expect(f.expected).toBe(11000);
   });
 
+  it('canone a mano 0: finito (utenze di nuovo stimate), ma resta un canone da mostrare', () => {
+    const f = chapterFee(monthly, { fee_annual: 0, fee_increase_pct: null }, TODAY, 2026);
+    expect(f.ended).toBe(true);
+    expect(f.expected).toBe(0);
+    expect(f.next).toBe(0);
+    expect(f.has_fee).toBe(true);
+    expect(chapterFee([], { fee_annual: 0, fee_increase_pct: null }, TODAY, 2026).has_fee).toBe(
+      true,
+    );
+  });
+
   it('aumento del canone sull’anno dopo', () => {
     const f = chapterFee(monthly, { fee_annual: null, fee_increase_pct: 35 }, TODAY, 2026);
     expect(f.next).toBeCloseTo(16200, 2);

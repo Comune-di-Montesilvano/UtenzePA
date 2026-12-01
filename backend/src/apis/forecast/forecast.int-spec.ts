@@ -157,9 +157,27 @@ describe('ForecastService (integrazione)', () => {
     return d.toISOString().slice(0, 10);
   };
   const thisYear = new Date().getUTCFullYear();
+  // Contratto di fornitura (con utenze) delle fatture di canone.
+  const supplyContract = async () => {
+    const c = await insertContract(ds);
+    const u = await insertUtility(ds, { utility_type_id_fk: light, deleted: 1 });
+    await insert(ds, 'contract_utilities', { contract_id: c, utility_id: u });
+    return c;
+  };
   // Fattura del contratto senza righe sulle utenze, con la quota sull'impegno.
-  const feeInvoice = async (commitmentId: number, date: string, amount: number, over = {}) => {
-    const invoice = await insertInvoice(ds, { invoice_date: date, total_amount: amount, ...over });
+  const feeInvoice = async (
+    commitmentId: number,
+    date: string,
+    amount: number,
+    over: Record<string, unknown> = {},
+  ) => {
+    const contract = 'contratto_id_fk' in over ? over.contratto_id_fk : await supplyContract();
+    const invoice = await insertInvoice(ds, {
+      invoice_date: date,
+      total_amount: amount,
+      contratto_id_fk: contract,
+      ...over,
+    });
     await insert(ds, 'invoice_commitment_shares', {
       invoice_id_fk: invoice,
       commitment_id_fk: commitmentId,
@@ -222,6 +240,15 @@ describe('ForecastService (integrazione)', () => {
       [f, thisYear + 1],
     );
     expect(Number(next.fee_expected)).toBe(1000);
+  });
+
+  it('fattura senza contratto di fornitura (lavori, servizi una tantum): non è canone', async () => {
+    const f = await chapter('13511', { hard_type: 'LIGHT' });
+    const k = await commitment(f, 1, thisYear, 10000);
+    await feeInvoice(k, dayAgo(10), 1000, { contratto_id_fk: null });
+    await feeInvoice(k, dayAgo(20), 500, { contratto_id_fk: await insertContract(ds) });
+    await service.refresh();
+    expect(Number((await cacheRow(f))?.has_fee ?? 0)).toBe(0);
   });
 
   it('fattura compensata: non conta come canone', async () => {
