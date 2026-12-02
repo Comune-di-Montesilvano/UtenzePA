@@ -2,6 +2,7 @@ import {
   buildNavGroups,
   DEFAULT_OPEN_GROUPS,
   groupForUrl,
+  groupToOpen,
   loadOpenGroups,
   saveOpenGroups,
   SIDEBAR_GROUPS_KEY,
@@ -40,6 +41,24 @@ describe('groupForUrl', () => {
   it('returns null outside the groups', () => {
     expect(groupForUrl(groups, '/dashboard')).toBeNull();
     expect(groupForUrl(groups, '/utilities-x')).toBeNull();
+  });
+});
+
+describe('groupToOpen', () => {
+  const groups = buildNavGroups(true);
+
+  it('opens the group on first load and when the path changes', () => {
+    expect(groupToOpen(groups, null, '/forecast?type=LIGHT')).toBe('bilancio');
+    expect(groupToOpen(groups, '/utilities', '/forecast')).toBe('bilancio');
+  });
+
+  it('does not reopen on query-only changes of the same page', () => {
+    expect(groupToOpen(groups, '/forecast?type=LIGHT', '/forecast?type=GAS')).toBeNull();
+    expect(groupToOpen(groups, '/invoice-import', '/invoice-import?tab=pattern')).toBeNull();
+  });
+
+  it('nothing outside the groups', () => {
+    expect(groupToOpen(groups, '/utilities', '/dashboard')).toBeNull();
   });
 });
 

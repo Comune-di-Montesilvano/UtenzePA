@@ -84,10 +84,24 @@ export function buildNavGroups(isAdmin: boolean): NavGroup[] {
 }
 
 export function groupForUrl(groups: NavGroup[], url: string): string | null {
-  const path = url.split(/[?#]/)[0];
+  const path = pathOf(url);
   const group = groups.find(g => g.sections.some(s => s.links.some(
     l => path === l.route || path.startsWith(l.route + '/'))));
   return group?.id ?? null;
+}
+
+// Gruppo da aprire dopo una navigazione: solo se cambia la pagina (path),
+// non sui cambi di query della stessa pagina (tab, filtri), così un gruppo
+// chiuso a mano resta chiuso mentre si lavora sulla pagina.
+export function groupToOpen(groups: NavGroup[], prevUrl: string | null, url: string): string | null {
+  if (prevUrl !== null && pathOf(prevUrl) === pathOf(url)) {
+    return null;
+  }
+  return groupForUrl(groups, url);
+}
+
+function pathOf(url: string): string {
+  return url.split(/[?#]/)[0];
 }
 
 export function loadOpenGroups(storage: Pick<Storage, 'getItem'> | null): Set<string> {

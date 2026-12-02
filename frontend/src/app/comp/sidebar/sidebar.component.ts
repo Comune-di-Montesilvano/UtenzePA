@@ -11,6 +11,7 @@ import {
   BOTTOM_LINKS,
   buildNavGroups,
   groupForUrl,
+  groupToOpen,
   loadOpenGroups,
   NavGroup,
   saveOpenGroups,
@@ -63,6 +64,7 @@ export class SidebarComponent implements OnInit {
   // apre da solo a ogni navigazione verso una sua pagina.
   openGroups = loadOpenGroups(this.storage);
   activeGroupId: string | null = null;
+  private lastUrl: string | null = null;
 
   // rif. publiccode.yml "url" — non letto a runtime dal frontend (file
   // servito solo per compliance AGID), duplicato qui come costante.
@@ -91,8 +93,10 @@ export class SidebarComponent implements OnInit {
 
   private onNavigated(url: string): void {
     this.activeGroupId = groupForUrl(this.groups, url);
-    if (this.activeGroupId && !this.openGroups.has(this.activeGroupId)) {
-      this.openGroups.add(this.activeGroupId);
+    const toOpen = groupToOpen(this.groups, this.lastUrl, url);
+    this.lastUrl = url;
+    if (toOpen && !this.openGroups.has(toOpen)) {
+      this.openGroups.add(toOpen);
       saveOpenGroups(this.storage, this.openGroups);
     }
   }
