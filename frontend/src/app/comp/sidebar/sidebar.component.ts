@@ -3,10 +3,8 @@ import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {NavigationEnd, Router, RouterModule} from '@angular/router';
 import {filter} from 'rxjs';
 import {MatIconModule} from '@angular/material/icon';
-import {MatMenuModule} from '@angular/material/menu';
 import {AuthService} from '../../services/auth.service';
 import {VersionService} from '../../services/version.service';
-import {ThemePreference, ThemeService} from '../../core/services/theme.service';
 import {
   BOTTOM_LINKS,
   buildNavGroups,
@@ -30,7 +28,7 @@ function safeLocalStorage(): Storage | null {
 @Component({
              selector: 'app-sidebar',
              standalone: true,
-             imports: [RouterModule, MatIconModule, MatMenuModule],
+             imports: [RouterModule, MatIconModule],
              templateUrl: './sidebar.component.html',
              changeDetection: ChangeDetectionStrategy.Eager,
              styleUrls: ['./sidebar.components.scss']
@@ -45,17 +43,6 @@ export class SidebarComponent implements OnInit {
   private readonly injector = inject(Injector);
   private readonly storage = safeLocalStorage();
 
-  readonly theme = inject(ThemeService);
-
-  readonly themeOptions: {value: ThemePreference; label: string; icon: string}[] = [
-    {value: 'light', label: 'Chiaro', icon: 'light_mode'},
-    {value: 'dark', label: 'Scuro', icon: 'dark_mode'},
-    {value: 'system', label: 'Sistema', icon: 'contrast'},
-  ];
-
-  get themeIcon(): string {
-    return this.themeOptions.find(o => o.value === this.theme.preference())!.icon;
-  }
 
   readonly topLinks = TOP_LINKS;
   readonly bottomLinks = BOTTOM_LINKS;
@@ -117,8 +104,4 @@ export class SidebarComponent implements OnInit {
     }
   }
 
-  logout() {
-    this.authService.logout('LOGOUT');
-    this.router.navigate(['/login']);
-  }
 }

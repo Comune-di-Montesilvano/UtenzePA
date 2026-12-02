@@ -1,68 +1,71 @@
-import {ChangeDetectionStrategy, Component, inject, OnInit} from '@angular/core';
+import {ChangeDetectionStrategy, Component, inject, OnInit, QueryList, ViewChildren} from '@angular/core';
 import {Router} from '@angular/router';
-import {MatCardModule} from '@angular/material/card';
-import {MatButtonModule} from '@angular/material/button';
 import {MatIconModule} from '@angular/material/icon';
+import {map, Observable} from 'rxjs';
 import {PlantService} from '../plants/plant.service';
-import {PLANT_TYPE_ICON, PLANT_TYPE_LABEL, PlantSummary, PlantType} from '../plants/plant.model';
+import {PlantSummary} from '../plants/plant.model';
+import {EntityNavigatorService} from '../../core/services/entity-navigator.service';
+import {AlertItem, DashboardAlertRowComponent} from './dashboard-alert-row.component';
+
+type InspectionAlert = 'overdue' | 'due_soon';
 
 @Component({
   selector: 'app-plant-inspections-card',
   standalone: true,
-  imports: [MatCardModule, MatButtonModule, MatIconModule],
+  imports: [MatIconModule, DashboardAlertRowComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
-    <mat-card>
-      <mat-card-header style="padding: 1.25rem;">
-        <mat-card-title style="font-size: 1.1rem;">Verifiche impianti</mat-card-title>
-        <mat-card-subtitle>Verifiche periodiche scadute o in scadenza entro 60 giorni</mat-card-subtitle>
-      </mat-card-header>
-      <mat-card-content>
-        @if (s) {
-          <div style="display:flex; flex-wrap:wrap; gap:0.75rem;">
-            <button mat-stroked-button (click)="open('overdue')" [disabled]="s.inspections_overdue === 0"
-                    [style.color]="s.inspections_overdue > 0 ? 'var(--app-error)' : null">
-              {{ s.inspections_overdue }} impianti con verifiche scadute
-            </button>
-            <button mat-stroked-button (click)="open('due_soon')" [disabled]="s.inspections_due_soon === 0"
-                    [style.color]="s.inspections_due_soon > 0 ? 'var(--tone-warn-fg)' : null">
-              {{ s.inspections_due_soon }} in scadenza entro 60 giorni
-            </button>
-          </div>
-          <div style="display:flex; flex-wrap:wrap; gap:1rem; margin-top:1rem; color:light-dark(#4b5563, #b4b4bb); font-size:0.9rem;">
-            @for (t of topTypes(); track t.type) {
-              <span><mat-icon style="vertical-align: middle; font-size: 18px; height: 18px; width: 18px;">{{ icon[t.type] }}</mat-icon>
-                {{ t.count }} {{ label[t.type].toLowerCase() }}</span>
-            }
-          </div>
-        }
-      </mat-card-content>
-    </mat-card>
+    <section class="dz-card">
+      <h3 class="dz-title"><mat-icon aria-hidden="true">fact_check</mat-icon>Verifiche impianti</h3>
+      @if (s) {
+        <app-dashboard-alert-row [count]="s.inspections_overdue" label="impianti con verifiche scadute"
+                                 [loader]="loaders.overdue" (item)="openPlant($event)" (view)="view('overdue')"
+                                 viewLabel="Apri l'elenco impianti"></app-dashboard-alert-row>
+        <app-dashboard-alert-row [count]="s.inspections_due_soon" [warn]="true" label="impianti con verifiche in scadenza entro 60 giorni"
+                                 [loader]="loaders.due_soon" (item)="openPlant($event)" (view)="view('due_soon')"
+                                 viewLabel="Apri l'elenco impianti"></app-dashboard-alert-row>
+      }
+    </section>
   `,
 })
 export class PlantInspectionsCardComponent implements OnInit {
   private service = inject(PlantService);
   private router = inject(Router);
+  private navigator = inject(EntityNavigatorService);
+  @ViewChildren(DashboardAlertRowComponent) rows!: QueryList<DashboardAlertRowComponent>;
 
-  readonly icon = PLANT_TYPE_ICON;
-  readonly label = PLANT_TYPE_LABEL;
   s: PlantSummary | null = null;
+  // Funzioni stabili per riga: il binding non cambia a ogni giro di change detection.
+  readonly loaders: Record<InspectionAlert, () => Observable<AlertItem[]>> = {
+    overdue: () => this.items('overdue'),
+    due_soon: () => this.items('due_soon'),
+  };
 
   ngOnInit(): void {
+    this.load();
+  }
+
+  private load(): void {
     this.service.summary().subscribe({
       next: s => this.s = s,
       error: err => console.error('Errore riepilogo impianti:', err),
     });
   }
 
-  topTypes(): {type: PlantType; count: number}[] {
-    return Object.entries(this.s?.by_type ?? {})
-      .map(([type, count]) => ({type: type as PlantType, count: count ?? 0}))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 6);
+  private items(inspection: InspectionAlert): Observable<AlertItem[]> {
+    return this.service.list({inspection}).pipe(
+      map(list => list.map((p): AlertItem => ({id: p.id, label: p.name, sub: p.assets?.[0]?.asset_name ?? null}))),
+    );
   }
 
-  open(inspection: 'overdue' | 'due_soon'): void {
+  openPlant(id: number): void {
+    this.navigator.openPlant(id).subscribe(() => {
+      this.load();
+      this.rows?.forEach(r => r.reset());
+    });
+  }
+
+  view(inspection: InspectionAlert): void {
     this.router.navigate(['/plants'], {queryParams: {inspection}});
   }
 }

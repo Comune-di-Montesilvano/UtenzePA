@@ -15,7 +15,35 @@
       <a class="header-help" routerLink="/guida" [fragment]="guidaFragment" title="Guida" aria-label="Guida">
         <mat-icon>help_outline</mat-icon>
       </a>
-      <span class="user-initials">{{ userInitials }}</span>
+      <!-- Menu dell'utente: tema e uscita (prima in fondo al menu laterale). -->
+      <button type="button" class="user-menu-trigger" [matMenuTriggerFor]="userMenu" aria-label="Menu utente: tema ed esci"
+              [title]="userName">
+        <span class="user-initials">{{ userInitials }}</span>
+        <mat-icon aria-hidden="true">expand_more</mat-icon>
+      </button>
+      <mat-menu #userMenu="matMenu" xPosition="before">
+        @if (userName) {
+          <div class="user-menu-name" (click)="$event.stopPropagation()">{{ userName }}</div>
+        }
+        <div class="user-menu-section" (click)="$event.stopPropagation()">Tema</div>
+        @for (opt of themeOptions; track opt.value) {
+          <button mat-menu-item type="button" role="menuitemradio"
+                  [attr.aria-checked]="theme.preference() === opt.value"
+                  (click)="theme.set(opt.value)">
+            <mat-icon>{{ opt.icon }}</mat-icon>
+            <span>{{ opt.label }}</span>
+            <!-- span e non mat-icon: mat-menu-item proietta ogni mat-icon nello slot iniziale -->
+            @if (theme.preference() === opt.value) {
+              <span class="material-icons user-menu-check" aria-hidden="true">check</span>
+            }
+          </button>
+        }
+        <mat-divider></mat-divider>
+        <button mat-menu-item type="button" class="user-menu-logout" (click)="logout()">
+          <mat-icon>logout</mat-icon>
+          <span>Esci</span>
+        </button>
+      </mat-menu>
     </div> 
   </header>
 

@@ -18,9 +18,22 @@ Ogni elemento ha una scheda con i suoi collegamenti: da un immobile si arriva al
 
 ## Operazioni frequenti
 
+### Usare la dashboard
+
+La dashboard mostra solo ciò su cui l'ente deve intervenire.
+
+- **Da fare**: contratti di fornitura che scadono entro 4 mesi e non hanno ancora un contratto successivo per tutte le utenze, verifiche degli impianti scadute o in scadenza, contratti immobiliari (disdette da inviare, scaduti ancora attivi, in scadenza) e utenze in salvaguardia.
+- **Dati da sistemare**: le segnalazioni sui dati, divise per area (Utenze, Contratti e soggetti, Patrimonio e impianti, Bilancio, Fatture). Il numero è rosso per quelle urgenti, arancione per i dati da completare; un'area senza segnalazioni non compare.
+
+Ogni riga funziona allo stesso modo:
+
+1. Un clic sulla riga mostra sotto gli elementi interessati.
+2. Un clic su un elemento ne apre la scheda sopra la dashboard: non cambi pagina e, dopo un salvataggio, i numeri si aggiornano.
+3. L'icona ↗ apre l'elenco completo già filtrato su quella segnalazione (per esempio **Utenze** con la segnalazione «Attive senza posizione»). Nei contratti di fornitura in scadenza fa lo stesso il link **Apri l'elenco**.
+
 ### Trovare un elemento negli elenchi
 
-Le voci del menu laterale sono raccolte in quattro categorie: **Patrimonio**, **Utenze e forniture**, **Bilancio** e **Impostazioni**; **Dashboard**, **Mappa** e **Guida** restano sempre visibili. Un clic sul nome di una categoria la apre o la chiude, e il menu ricorda le categorie aperte anche dopo aver ricaricato la pagina. La categoria della pagina che stai guardando si apre da sola; se la chiudi, un pallino accanto al nome ricorda che la pagina aperta è lì dentro. La voce della pagina aperta è evidenziata in azzurro, con una barra a sinistra, e il menu scorre da solo per mostrarla.
+Le voci del menu laterale sono raccolte in quattro categorie: **Patrimonio**, **Utenze e forniture**, **Bilancio** e **Impostazioni**; **Dashboard**, **Mappa** e **Guida** restano sempre visibili. Un clic sul nome di una categoria la apre o la chiude, e il menu ricorda le categorie aperte anche dopo aver ricaricato la pagina. La categoria della pagina che stai guardando si apre da sola; se la chiudi, un pallino accanto al nome ricorda che la pagina aperta è lì dentro. La voce della pagina aperta è evidenziata in azzurro, con una barra a sinistra, e il menu scorre da solo per mostrarla. Il tema (chiaro, scuro o come il sistema) e **Esci** sono nel menu che si apre con le tue iniziali, in alto a destra.
 
 Ogni voce del menu (Immobili, Utenze, Impianti, Fatture…) apre un elenco. Tutti gli elenchi sono fatti allo stesso modo: in alto una sola barra con ricerca, filtri, segnalazioni, scelta delle colonne, export e il pulsante per creare un elemento nuovo; sotto la tabella, che scorre da sola mentre la pagina resta ferma, e in fondo il cambio pagina.
 
@@ -252,7 +265,7 @@ Tutte e due si filtrano nell'elenco utenze (Filtri avanzati → Caratteristiche 
 
 ### Consultare la mappa
 
-**Mappa** mostra immobili, utenze e impianti con livelli separati.
+**Mappa** mostra immobili, utenze e impianti con livelli separati. La mappa occupa tutta la pagina: in alto a sinistra la ricerca (immobile o indirizzo) e il pulsante **Livelli e filtri**, che apre il riquadro con livelli, filtri, posizione e l'elenco dei non geolocalizzati; con il riquadro chiuso, il numero sul pulsante conta i filtri diversi dal predefinito. In basso a destra **Legenda** spiega i colori dei tipi di utenza e i simboli. Riquadro e legenda partono chiusi e restano come li hai lasciati.
 
 - Tipologia e funzione dell'immobile filtrano anche utenze e impianti; lo stato filtra solo gli immobili.
 - Di default immobili dismessi, utenze cessate e utenze volturate sono nascosti: **Includi utenze cessate e volturate** li mostra. Le utenze volturate a un terzo hanno il segnaposto grigio.

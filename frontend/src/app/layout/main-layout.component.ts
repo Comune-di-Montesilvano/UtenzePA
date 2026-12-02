@@ -1,6 +1,9 @@
 import { Component, ChangeDetectionStrategy, inject } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { MatMenuModule } from '@angular/material/menu';
+import { MatDividerModule } from '@angular/material/divider';
+import { ThemePreference, ThemeService } from '../core/services/theme.service';
 import { GUIDA_PER_PAGINA } from '../pages/guida/guida';
 import { SidebarComponent } from '../comp/sidebar/sidebar.component';
 import { AuthService } from '../services/auth.service';
@@ -9,7 +12,7 @@ import { BrandingService } from '../services/branding.service';
 @Component({
   selector: 'app-main-layout',
   standalone: true,
-  imports: [RouterModule, MatIconModule, SidebarComponent],
+  imports: [RouterModule, MatIconModule, MatMenuModule, MatDividerModule, SidebarComponent],
   templateUrl: './main-layout.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./main-layout.component.scss']
@@ -17,6 +20,13 @@ import { BrandingService } from '../services/branding.service';
 export class MainLayoutComponent {
 
   userInitials: string = '';
+  userName = '';
+  readonly theme = inject(ThemeService);
+  readonly themeOptions: {value: ThemePreference; label: string; icon: string}[] = [
+    {value: 'light', label: 'Chiaro', icon: 'light_mode'},
+    {value: 'dark', label: 'Scuro', icon: 'dark_mode'},
+    {value: 'system', label: 'Sistema', icon: 'contrast'},
+  ];
   entityName = inject(BrandingService).current().entity_name;
   logo = inject(BrandingService).current().logo;
 
@@ -32,13 +42,21 @@ export class MainLayoutComponent {
 
   ngOnInit() {
     const user = this.authService.getCurrentUser();
-    if (user) {
-      this.userInitials = this.getInitials(user.firstName, user.lastName);
-    }
+    if (user) this.setUser(user.firstName, user.lastName);
 
     this.authService.currentUser$.subscribe(u => {
-      if (u) this.userInitials = this.getInitials(u.firstName, u.lastName);
+      if (u) this.setUser(u.firstName, u.lastName);
     });
+  }
+
+  private setUser(firstName: string, lastName: string): void {
+    this.userInitials = this.getInitials(firstName, lastName);
+    this.userName = [firstName, lastName].filter(Boolean).join(' ');
+  }
+
+  logout(): void {
+    this.authService.logout('LOGOUT');
+    this.router.navigate(['/login']);
   }
 
   private getInitials(firstName: string, lastName: string): string {
