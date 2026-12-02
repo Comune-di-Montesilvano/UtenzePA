@@ -31,6 +31,9 @@
   min-height: 0;
   width: 100%;
   background-color: var(--app-surface);
+  // Colori del testo e dell'hover delle voci, comuni a voci, categorie e Tema.
+  --sidebar-text: light-dark(#000, #e7e7ea);
+  --sidebar-hover: light-dark(#f5f5f5, #26262a);
   display: flex;
   flex-direction: column;
   font-family: 'Inter', sans-serif;
@@ -61,7 +64,7 @@
     cursor: pointer;
     font-weight: 500;
     font-size: 14px;
-    color: light-dark(#000, #e7e7ea);
+    color: var(--sidebar-text);
     text-decoration: none;
 
     mat-icon {
@@ -88,7 +91,7 @@
     font: inherit;
     font-weight: 600;
     font-size: 14px;
-    color: light-dark(#000, #e7e7ea);
+    color: var(--sidebar-text);
     text-align: left;
 
     mat-icon {
@@ -100,7 +103,7 @@
     }
 
     &:hover {
-      background-color: light-dark(#f5f5f5, #26262a);
+      background-color: var(--sidebar-hover);
     }
 
     &:focus-visible {
@@ -128,6 +131,16 @@
     background-color: var(--app-link);
   }
 
+  // Testo solo per i lettori di schermo.
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   .group-item {
     padding: 8px 16px 8px 28px;
     font-size: 13px;
@@ -143,13 +156,13 @@
     }
   }
 
-  // Sottotitolo di sezione dentro un gruppo (Anagrafiche, Sistema) — solo
-  // visivo, non cliccabile.
   .sidebar-divider {
     margin: 12px 16px;
     border-top: 1px solid light-dark(#e0e0e0, #34343a);
   }
 
+  // Sottotitolo di sezione dentro un gruppo (Anagrafiche, Sistema) — solo
+  // visivo, non cliccabile.
   .sidebar-group-label {
     padding: 14px 16px 4px;
     font-size: 11px;
@@ -170,7 +183,7 @@
     cursor: pointer;
     font: inherit;
     font-size: 14px;
-    color: light-dark(#000, #e7e7ea);
+    color: var(--sidebar-text);
     text-align: left;
 
     mat-icon {
@@ -218,7 +231,7 @@
       }
 
       &:hover {
-        color: light-dark(#000, #e7e7ea);
+        color: var(--sidebar-text);
       }
     }
 
@@ -234,10 +247,10 @@
 
 .menu-item.active-link {
   font-weight: 700 !important;
-  color: light-dark(#000, #e7e7ea) !important;
+  color: var(--sidebar-text) !important;
 }
 .menu-item:hover {
-  background-color: light-dark(#f5f5f5, #26262a);
+  background-color: var(--sidebar-hover);
 }
 
 // Spunta sulla preferenza attiva nel menu "Tema" (le voci sono dichiarate in

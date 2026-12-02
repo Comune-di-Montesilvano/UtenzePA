@@ -24,26 +24,26 @@
             <span class="group-label">{{ group.label }}</span>
             @if (!isOpen(group.id) && activeGroupId === group.id) {
               <span class="group-active-dot" aria-hidden="true" title="Contiene la pagina aperta"></span>
+              <span class="sr-only">, contiene la pagina aperta</span>
             }
             <mat-icon class="group-chevron" aria-hidden="true">expand_more</mat-icon>
           </button>
-          @if (isOpen(group.id)) {
-            <ul class="group-items" [id]="'nav-' + group.id">
-              @for (section of group.sections; track $index) {
-                @if (section.label) {
-                  <li class="sidebar-group-label">{{ section.label }}</li>
-                }
-                @for (link of section.links; track link.route) {
-                  <li>
-                    <a class="menu-item group-item" [routerLink]="link.route" routerLinkActive="active-link">
-                      <mat-icon>{{ link.icon }}</mat-icon>
-                      {{ link.label }}
-                    </a>
-                  </li>
-                }
+          <!-- sempre nel DOM (hidden): aria-controls deve puntare a un elemento esistente -->
+          <ul class="group-items" [id]="'nav-' + group.id" [hidden]="!isOpen(group.id)">
+            @for (section of group.sections; track $index) {
+              @if (section.label) {
+                <li class="sidebar-group-label">{{ section.label }}</li>
               }
-            </ul>
-          }
+              @for (link of section.links; track link.route) {
+                <li>
+                  <a class="menu-item group-item" [routerLink]="link.route" routerLinkActive="active-link">
+                    <mat-icon>{{ link.icon }}</mat-icon>
+                    {{ link.label }}
+                  </a>
+                </li>
+              }
+            }
+          </ul>
         </li>
       }
 
