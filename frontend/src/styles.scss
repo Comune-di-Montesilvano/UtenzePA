@@ -156,6 +156,141 @@ li a {
   white-space: nowrap;
 }
 
+// Menu dell'utente nell'intestazione (overlay di mat-menu: stili globali).
+.user-menu-name {
+  padding: 10px 16px 4px;
+  font-weight: 600;
+}
+
+.user-menu-section {
+  padding: 8px 16px 2px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--app-muted);
+}
+
+.user-menu-check {
+  margin-left: 16px;
+  font-size: 18px;
+  vertical-align: middle;
+}
+
+.user-menu-logout,
+.user-menu-logout .mat-icon {
+  color: light-dark(#e7000b, #f87171) !important;
+}
+
+// Dashboard: riquadri «cosa richiede attenzione» (scadenze e anomalie per area).
+.dz-section {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.dz-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.dz-card {
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--app-surface);
+}
+
+.dz-wide {
+  grid-column: 1 / -1;
+}
+
+.dz-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  border-bottom: 1px solid var(--app-border);
+
+  > mat-icon {
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+    color: var(--app-muted);
+  }
+
+  .dz-hint {
+    font-weight: 400;
+    font-size: 0.8rem;
+    color: var(--app-muted);
+  }
+
+  .dz-link {
+    margin-left: auto;
+    font-weight: 500;
+    font-size: 0.8rem;
+  }
+}
+
+// Riga cliccabile: numero colorato per gravità + testo (come le anomalie).
+.dz-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--app-surface-2);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--app-surface-2);
+  }
+
+  &:disabled {
+    cursor: default;
+    color: var(--app-muted);
+  }
+}
+
+.dz-count {
+  display: inline-block;
+  min-width: 2.5rem;
+  padding: 1px 8px;
+  border-radius: 10px;
+  text-align: center;
+  font-weight: 600;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-fg);
+
+  &.warn {
+    background: var(--tone-warn-bg);
+    color: var(--tone-warn-fg);
+  }
+
+  &.zero {
+    background: var(--tone-ok-bg);
+    color: var(--tone-ok-fg);
+  }
+}
+
 // Tabelle HTML semplici (anagrafiche piccole: tipi di atto, destinazioni):
 // stesso aspetto degli elenchi, senza mat-table.
 table.app-simple-table {

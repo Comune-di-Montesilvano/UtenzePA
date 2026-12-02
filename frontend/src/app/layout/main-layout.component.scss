@@ -61,12 +61,40 @@
         color: inherit;
       }
 
+      .user-menu-trigger {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 2px 4px 2px 2px;
+        border: 0;
+        border-radius: 24px;
+        background: none;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+
+        &:hover,
+        &[aria-expanded='true'] {
+          background: var(--tone-info-bg);
+        }
+
+        mat-icon {
+          font-size: 20px;
+          width: 20px;
+          height: 20px;
+        }
+      }
+
       .user-initials {
-        font-weight: 400;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
         background-color: #686B6F;
         color: white;
-        padding: 11px;
-        border-radius: 50%;
+        font-weight: 400;
       }
     }
   }

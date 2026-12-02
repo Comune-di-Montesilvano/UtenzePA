@@ -1,197 +1,69 @@
-<div style="padding: 1rem;">
-  <div>
+<div class="dz-page">
+  <div class="app-list-head">
     <h1>Dashboard</h1>
-    <p style="color: light-dark(#6a7282, #9a9aa3);">Panoramica generale del sistema di gestione utenze</p>
+    <p class="list-subtitle">Cosa richiede un intervento dell’ente: prima le scadenze da gestire, poi i dati da completare o correggere.</p>
   </div>
 
-  <div style="display: flex; flex-direction: column">
-    <div style="display: flex; gap: 1rem; align-items: center;">
-      <div style="display:flex; flex-direction: row; align-self: flex-start; gap: 1rem; width: 100%;">
-        <!-- COUNTERS -->
-        <div style="flex: 1">
-          <mat-card>
-            <mat-card-content style="display: flex; justify-content: space-between; align-items: center; gap: 1rem;">
-              <mat-icon style="font-size: 2rem; width: 2rem; height: 2rem; color: light-dark(#6a7282, #9a9aa3);">local_shipping</mat-icon>
-              <div>
-                <p style="margin: 0; font-size: 0.85rem; color: light-dark(#6a7282, #9a9aa3);">Fornitori</p>
-                <p style="margin: 0; font-size: 1.75rem; font-weight: 700; color: light-dark(#1e293b, #e7e7ea);">{{ suppliersCount }}</p>
-              </div>
-            </mat-card-content>
-          </mat-card>
-        </div>
+  <h2 class="dz-section">Da fare</h2>
+  <div class="dz-grid">
+    <section class="dz-card dz-wide">
+      <h3 class="dz-title">
+        <mat-icon aria-hidden="true">description</mat-icon>Contratti di fornitura in scadenza
+        <span class="dz-hint">entro {{ expireMonths }} mesi, senza un contratto successivo per tutte le utenze</span>
+        <a href="" class="dz-link" (click)="$event.preventDefault(); navigateToExpiringContracts()">Apri l’elenco</a>
+      </h3>
+      @if (expiringContracts.length) {
+        <table class="app-simple-table">
+          <thead>
+            <tr><th>Contratto</th><th>Fornitore</th><th>Scadenza</th><th>Utenze</th></tr>
+          </thead>
+          <tbody>
+            @for (item of expiringContracts; track item.contract.id) {
+              <tr class="clickable" (click)="openContract(item.contract.id)">
+                <td>
+                  <span class="cell-title">{{ item.contract.cig_contract ? 'CIG ' + item.contract.cig_contract : '#' + item.contract.id }}</span>
+                  @if (!item.contract.cig_contract && !noCigLabel(item.contract.contract_kind)) {
+                    <app-status-badge size="sm" [info]="{tone: 'danger', label: 'CIG mancante', icon: 'error'}"></app-status-badge>
+                  }
+                  @if (item.contract.consip_order) { <span class="cell-sub">Ordine CONSIP {{ item.contract.consip_order }}</span> }
+                </td>
+                <td>
+                  {{ partyName(item.contract.supplier) || '—' }}
+                  @if (item.contract.consipAgreement?.name) { <span class="cell-sub">{{ item.contract.consipAgreement?.name }}</span> }
+                </td>
+                <td>
+                  {{ item.contract.supply_expiry_date | date: 'dd/MM/yyyy' }}
+                  <app-status-badge size="sm" [info]="daysTag(item.days)"></app-status-badge>
+                </td>
+                <td>
+                  {{ item.contract.utilities?.length ?? 0 }}
+                  @if (item.uncovered < (item.contract.utilities?.length ?? 0)) { · {{ item.uncovered }} senza contratto successivo }
+                  <span class="cell-sub">{{ utilitiesPreview(item.contract) }}</span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <p class="dz-empty">Nessun contratto in scadenza nei prossimi {{ expireMonths }} mesi.</p>
+      }
+    </section>
 
-        <div style="flex: 1">
-          <mat-card>
-            <mat-card-content style="display: flex; justify-content: space-between; align-items: center; gap: 1rem;">
-              <mat-icon style="font-size: 2rem; width: 2rem; height: 2rem; color: light-dark(#6a7282, #9a9aa3);">bolt</mat-icon>
-              <div>
-                <p style="margin: 0; font-size: 0.85rem; color: light-dark(#6a7282, #9a9aa3);">Utenze</p>
-                <p style="margin: 0; font-size: 1.75rem; font-weight: 700; color: light-dark(#1e293b, #e7e7ea);">{{ utilitiesCount }}</p>
-              </div>
-            </mat-card-content>
-          </mat-card>
-        </div>
+    <app-plant-inspections-card></app-plant-inspections-card>
+    <app-real-estate-contracts-card></app-real-estate-contracts-card>
 
-        <div style="flex: 1">
-          <mat-card>
-            <mat-card-content style="display: flex; justify-content: space-between; align-items: center; gap: 1rem;">
-              <mat-icon style="font-size: 2rem; width: 2rem; height: 2rem; color: light-dark(#6a7282, #9a9aa3);">apartment</mat-icon>
-              <div>
-                <p style="margin: 0; font-size: 0.85rem; color: light-dark(#6a7282, #9a9aa3);">Immobili</p>
-                <p style="margin: 0; font-size: 1.75rem; font-weight: 700; color: light-dark(#1e293b, #e7e7ea);">{{ assetsCount }}</p>
-              </div>
-            </mat-card-content>
-          </mat-card>
-        </div>
-
-        <div style="flex: 1">
-          <mat-card (click)="scroll(consip)" style="cursor: pointer;">
-            <mat-card-content style="display: flex; justify-content: space-between; align-items: center; gap: 1rem;">
-              <mat-icon style="font-size: 2rem; width: 2rem; height: 2rem; color: light-dark(#6a7282, #9a9aa3);">handshake</mat-icon>
-              <div>
-                <p style="margin: 0; font-size: 0.85rem; color: light-dark(#6a7282, #9a9aa3);">Salvaguardia</p>
-                <p style="margin: 0; font-size: 1.75rem; font-weight: 700; color: light-dark(#1e293b, #e7e7ea);">{{ safeGuardedUtilitiesList.length }}</p>
-              </div>
-            </mat-card-content>
-          </mat-card>
-        </div>
-
-      </div>
-    </div>
+    @if (safeGuardedUtilitiesList.length) {
+      <section class="dz-card">
+        <h3 class="dz-title">
+          <mat-icon aria-hidden="true">handshake</mat-icon>Utenze in salvaguardia
+        </h3>
+        <app-dashboard-alert-row [count]="safeGuardedUtilitiesList.length" label="utenze fuori convenzione CONSIP, da far aderire a una convenzione attiva"
+                                 [loader]="safeguardItems" (item)="openUtility($event)" (view)="navigateToSafeguard()"
+                                 viewLabel="Apri l'elenco utenze"></app-dashboard-alert-row>
+      </section>
+    }
   </div>
 
-  <div
-    style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 1rem; margin-top: 1rem; align-items: flex-start; width: 100%;">
-    <div style="width: 100%;">
-      <app-anomalies-card></app-anomalies-card>
-    </div>
-    <div style="width: 100%;">
-      <mat-card>
-        <mat-card-header style="display: flex; flex-direction: row; padding: 1.25rem 1.25rem;">
-          <div style="display: flex; flex-direction: column; gap: 0.5rem;">
-            <mat-card-title style="font-size: 1.1rem;">Contratti di fornitura in scadenza</mat-card-title>
-            <mat-card-subtitle>Contratti di fornitura in scadenza nei prossimi {{ expireMonths }} mesi, senza un contratto successivo per tutte le utenze.</mat-card-subtitle>
-          </div>
-          <div style="display: flex; flex-direction: row; gap: 1rem; align-items: center; margin-left: auto;">
-            <button mat-stroked-button (click)="navigateToExpiringContracts()">
-              Vedi tutti i contratti di fornitura in scadenza
-            </button>
-          </div>
-        </mat-card-header>
-
-        <mat-card-content>
-          <div style="overflow-x: auto; max-height: 50vh; overflow-y: auto;">
-            <table style="width: 100%; min-width: 50rem; border-collapse: collapse;">
-              <thead>
-                <tr>
-                  <th style="text-align: left; padding: 0.5rem;">Contratto</th>
-                  <th style="text-align: left; padding: 0.5rem;">Fornitore</th>
-                  <th style="text-align: left; padding: 0.5rem;">Scadenza</th>
-                  <th style="text-align: left; padding: 0.5rem;">Giorni Rimanenti</th>
-                  <th style="text-align: left; padding: 0.5rem;">Utenze collegate</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (item of expiringContracts; track item.contract.id) {
-                  <tr style="cursor: pointer;" (click)="openContract(item.contract.id)">
-                    <td style="padding: 0.5rem;">
-                      @if (item.contract.cig_contract) {
-                        CIG {{ item.contract.cig_contract }}
-                      } @else if (noCigLabel(item.contract.contract_kind)) {
-                        #{{ item.contract.id }} ({{ noCigLabel(item.contract.contract_kind) | lowercase }})
-                      } @else {
-                        #{{ item.contract.id }} <span class="badge severity-danger">CIG mancante</span>
-                      }
-                      @if (item.contract.consip_order) {
-                        <div style="font-size: 0.8rem; color: var(--app-muted);">Ordine CONSIP {{ item.contract.consip_order }}</div>
-                      }
-                    </td>
-                    <td style="padding: 0.5rem;">
-                      {{ partyName(item.contract.supplier) || '—' }}
-                      @if (item.contract.consipAgreement?.name) {
-                        <div style="font-size: 0.8rem; color: var(--app-muted);">{{ item.contract.consipAgreement?.name }}</div>
-                      }
-                    </td>
-                    <td style="padding: 0.5rem;">{{ item.contract.supply_expiry_date | date: 'dd/MM/yyyy' }}</td>
-                    <td style="padding: 0.5rem;">
-                      <span class="badge" [class]="'severity-' + getSeverity(item.days)">{{ item.days }} giorni</span>
-                    </td>
-                    <td style="padding: 0.5rem;">
-                      <strong>{{ item.contract.utilities?.length ?? 0 }}</strong>
-                      @if (item.uncovered < (item.contract.utilities?.length ?? 0)) {
-                        · {{ item.uncovered }} senza contratto successivo
-                      }
-                      <div style="font-size: 0.8rem; color: var(--app-muted);">{{ utilitiesPreview(item.contract) }}</div>
-                    </td>
-                  </tr>
-                } @empty {
-                  <tr>
-                    <td colspan="5" style="text-align: center; padding: 1rem;">Nessun contratto di fornitura in scadenza nei prossimi {{ expireMonths }} mesi.</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </mat-card-content>
-      </mat-card>
-    </div>
-    <div style="width: 100%;">
-      <app-real-estate-contracts-card></app-real-estate-contracts-card>
-    </div>
-    <div style="width: 100%;">
-      <app-plant-inspections-card></app-plant-inspections-card>
-    </div>
-  </div>
-
-
-  <!-- SAFEGUARDER UTILITIES-->
-
-  <div
-    style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 1rem; margin-top: 1rem; align-items: flex-start; width: 100%;"
-    #consip>
-    <div style="width: 100%;">
-      <mat-card>
-        <mat-card-header style="display: flex; flex-direction: row; padding: 1.25rem 1.25rem;">
-          <div style="display: flex; flex-direction: column; gap: 0.5rem;">
-            <mat-card-title style="font-size: 1.1rem;">Convenzioni CONSIP</mat-card-title>
-            <mat-card-subtitle>Utenze in salvaguardia</mat-card-subtitle>
-          </div>
-          <div style="display: flex; flex-direction: row; gap: 1rem; align-items: center; margin-left: auto;">
-            <button mat-stroked-button (click)="navigateToSafeguard()">
-              Vedi tutte le utenze in salvaguardia
-            </button>
-          </div>
-        </mat-card-header>
-        <mat-card-content>
-          <div style="overflow-x: auto; max-height: 50vh; overflow-y: auto;">
-            <table style="width: 100%; min-width: 50rem; border-collapse: collapse;">
-              <thead>
-                <tr>
-                  <th style="text-align: left; padding: 0.5rem;">Codice</th>
-                  <th style="text-align: left; padding: 0.5rem;">Tipo Utenza</th>
-                  <th style="text-align: left; padding: 0.5rem;">Convezione CONSIP</th>
-                  <th style="text-align: left; padding: 0.5rem;">Scadenza</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (item of safeGuardedUtilitiesList; track item.utility_id) {
-                  <tr>
-                    <td style="padding: 0.5rem;">{{ item.utility_id }}</td>
-                    <td style="padding: 0.5rem;">{{ item.utilityType?.name }}</td>
-                    <td style="padding: 0.5rem;">{{ item.consipAgreement?.name }}</td>
-                    <td style="padding: 0.5rem;">{{ $safeNavigationMigration(item.consipAgreement?.expiration_date) | date: 'dd/MM/yyyy' }}</td>
-                  </tr>
-                } @empty {
-                  <tr>
-                    <td colspan="4" style="text-align: center; padding: 1rem;">Nessuna utenza.</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </mat-card-content>
-      </mat-card>
-    </div>
-  </div>
-
+  <h2 class="dz-section">Dati da sistemare</h2>
+  <app-anomalies-card></app-anomalies-card>
 </div>

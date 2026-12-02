@@ -1,4 +1,5 @@
 import {ChangeDetectionStrategy, Component, EventEmitter, inject, Input, OnChanges, Output, SimpleChanges} from '@angular/core';
+import {ActivatedRoute} from '@angular/router';
 import {MatButtonModule} from '@angular/material/button';
 import {MatMenuModule} from '@angular/material/menu';
 import {MatTooltipModule} from '@angular/material/tooltip';
@@ -80,6 +81,8 @@ export class ListSignalsComponent implements OnChanges {
     this.selected.emit({key: r.id, label: r.def.label, ids: r.ids});
   }
 
+  private routeKey: string | null = inject(ActivatedRoute, {optional: true})?.snapshot.queryParamMap.get('signal') ?? null;
+
   private load(): void {
     this.service.get().subscribe({
       next: data => {
@@ -92,9 +95,12 @@ export class ListSignalsComponent implements OnChanges {
           .filter(r => r.count > 0);
         // Segnalazione attiva: id aggiornati dopo un salvataggio.
         // Se non ha più record (tutti sistemati) l'elenco filtrato resta vuoto.
-        if (this.activeKey) {
-          const active = this.withRecords.find(r => r.id === this.activeKey);
-          const def = this.signals.find(d => signalId(d) === this.activeKey);
+        // Link dalla dashboard (?signal=<chiave>): vale solo al primo caricamento.
+        const key = this.activeKey ?? this.routeKey;
+        this.routeKey = null;
+        if (key) {
+          const active = this.withRecords.find(r => r.id === key);
+          const def = this.signals.find(d => signalId(d) === key);
           if (active) this.pick(active);
           else if (def) this.selected.emit({key: signalId(def), label: def.label, ids: new Set()});
         }

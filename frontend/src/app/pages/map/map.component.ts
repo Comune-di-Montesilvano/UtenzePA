@@ -91,6 +91,24 @@ const COMPLEX_LINK_STYLE_HL: L.PolylineOptions = { ...COMPLEX_LINK_STYLE, weight
 
 const SAFE_DEFAULT_CENTER: L.LatLngExpression = [42.5083, 14.15];
 
+// Pannello e legenda sopra la mappa: chiusi di default, scelta ricordata.
+const LEGEND_KEY = 'map-legend-open';
+const PANEL_KEY = 'map-panel-open';
+const readOpen = (key: string): boolean => {
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+};
+const saveOpen = (key: string, open: boolean): void => {
+  try {
+    localStorage.setItem(key, open ? '1' : '0');
+  } catch {
+    // storage non disponibile: vale solo per questa visita
+  }
+};
+
 @Component({
   selector: 'app-map',
   standalone: true,
@@ -171,7 +189,8 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
   // Ultimo testo digitato (il controllo può contenere l'id dell'opzione scelta).
   searchText = '';
   // Pannello e livelli (sezioni aperte), conteggi dei punti visibili per livello.
-  panelOpen = true;
+  // Livelli e filtri: chiuso di default, scelta ricordata come per la legenda.
+  panelOpen = readOpen(PANEL_KEY);
   expanded: Record<'asset' | 'utility' | 'plant', boolean> = { asset: false, utility: false, plant: false };
   layerCounts: Record<'asset' | 'utility' | 'plant' | 'complex', number> = { asset: 0, utility: 0, plant: 0, complex: 0 };
   // Ultima risposta del server e complessi aperti col clic (vedi visiblePoints).
@@ -189,6 +208,27 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
   ungeolocated: UngeolocatedItem[] = [];
   reasonLabels = UNGEOLOCATED_REASON_LABELS;
   hardTypeLegend = HardType.items();
+  // Legenda sulla mappa: aperta o chiusa, ricordato tra le visite.
+  legendOpen = readOpen(LEGEND_KEY);
+  readonly pinColor = (t: HardType): string => HardTypePinColor[t];
+
+  toggleLegend(): void {
+    this.legendOpen = !this.legendOpen;
+    saveOpen(LEGEND_KEY, this.legendOpen);
+  }
+
+  togglePanel(): void {
+    this.panelOpen = !this.panelOpen;
+    saveOpen(PANEL_KEY, this.panelOpen);
+  }
+
+  // Filtri diversi dal predefinito, contati sul pulsante quando il pannello è chiuso:
+  // livelli spenti, filtri dei livelli, posizione diversa da «Tutte».
+  filtersBadge(): number {
+    const layersOff = [this.showAssets, this.showUtilities, this.showPlants, this.showComplexes].filter((c) => !c.value).length;
+    const position = this.positionFilter.value !== this.positionOptions[0].value ? 1 : 0;
+    return layersOff + position + this.activeFilters('asset') + this.activeFilters('utility') + this.activeFilters('plant');
+  }
 
   // Popolata a ogni renderPoints() — usata solo per la ricerca "vai a edificio",
   // per centrare la mappa su un asset anche se raggruppato in un cluster (i

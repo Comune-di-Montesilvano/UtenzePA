@@ -1,34 +1,29 @@
 import {noCigLabel} from '../contracts/contract-kind';
 import {Component, Inject, OnInit, ChangeDetectionStrategy} from '@angular/core';
 import {CommonModule} from '@angular/common';
-import {MatCardModule} from '@angular/material/card';
 import {MatButtonModule} from '@angular/material/button';
 import {MatIconModule} from '@angular/material/icon';
 import {UtilityService} from '../utilities/utility.service';
 import {Router} from '@angular/router';
-import {AssetService} from '../assets/asset.service';
 import {Utility} from '../utilities/entity/utility.entity';
-import {ThirdPartiesService} from '../third-parties/third-parties.service';
-import {PartyRole} from '../third-parties/third-party.model';
 import {partyName} from '../../core/helpers/party-name.helper';
-import {InvoicesService} from '../invoices/invoices.service';
-import {UtilityType} from '../utility-types/entity/utility-type.entity';
-import {HardType} from '../utility-types/enum/hard-type.enum';
 import {AnomaliesCardComponent} from './anomalies-card.component';
+import {StatusBadgeComponent} from '../../core/components/entity-sheet/status-badge.component';
+import type {StatusInfo} from '../../core/helpers/entity-status';
 import {RealEstateContractsCardComponent} from './real-estate-contracts-card.component';
 import {PlantInspectionsCardComponent} from './plant-inspections-card.component';
 import {ContractsService} from '../contracts/contract.service';
 import {Contract} from '../contracts/entity/contract.entity';
-import {forkJoin} from 'rxjs';
+import {forkJoin, of} from 'rxjs';
+import {DashboardAlertRowComponent} from './dashboard-alert-row.component';
 import {uncoveredUtilityIds} from './expiring-contracts';
+import {EntityNavigatorService} from '../../core/services/entity-navigator.service';
 
-/** Colore badge/tag: mappato su classi CSS locali (vedi dashboard.component.css), non più sulle severity PrimeNG. */
-type Severity = 'info' | 'success' | 'warn' | 'danger' | 'secondary' | 'contrast';
 
 @Component({
              selector: 'app-dashboard',
              standalone: true,
-             imports: [CommonModule, MatCardModule, MatButtonModule, MatIconModule, AnomaliesCardComponent, RealEstateContractsCardComponent, PlantInspectionsCardComponent],
+             imports: [CommonModule, MatButtonModule, MatIconModule, AnomaliesCardComponent, RealEstateContractsCardComponent, PlantInspectionsCardComponent, StatusBadgeComponent, DashboardAlertRowComponent],
              templateUrl: './dashboard.component.html',
              changeDetection: ChangeDetectionStrategy.Eager,
              styleUrls: ['./dashboard.component.css']
@@ -45,24 +40,13 @@ export class DashboardComponent implements OnInit {
   // Alert contratti in scadenza: finestra di 4 mesi di calendario.
   readonly expireMonths = 4;
   futureDate: Date | null = null;
-  suppliersCount: number = 0;
-  utilitiesCount: number = 0;
-  assetsCount: number = 0;
   safeGuardedUtilitiesList: Utility[] = [];
-  invoiceCosts: number = 0;
-
-  scroll(el: HTMLElement) {
-    el.scrollIntoView({behavior: 'smooth'});
-  }
 
   constructor(
     @Inject(UtilityService) private utilityService: UtilityService,
     private router: Router,
-    private readonly thirdPartiesService: ThirdPartiesService,
-    private readonly assetService: AssetService,
-    private readonly invoiceService: InvoicesService,
-    private utilitiesService: UtilityService,
     private readonly contractsService: ContractsService,
+    private readonly navigator: EntityNavigatorService,
   ) {
   }
 
@@ -98,30 +82,30 @@ export class DashboardComponent implements OnInit {
     return codes.length > 3 ? `${codes.slice(0, 3).join(', ')} e altre ${codes.length - 3}` : codes.join(', ');
   }
 
+  readonly safeguardItems = () => of(this.safeGuardedUtilitiesList.map(u => ({
+    id: u.id as number, label: u.utility_id ?? `#${u.id}`, sub: u.consipAgreement?.name ?? u.utilityType?.name ?? null,
+  })));
+
+  openUtility(id: number): void {
+    this.navigator.openUtility(id).subscribe(saved => {
+      if (saved) this.utilityService.getSafeGuardedUtilities().subscribe(list => this.safeGuardedUtilitiesList = list);
+    });
+  }
+
+  // Scheda sopra la dashboard: si resta qui; dopo un salvataggio si ricalcola.
   openContract(id: number): void {
-    this.router.navigate(['/contracts'], {queryParams: {selectedId: id}});
+    this.navigator.openSupplyContract(id).subscribe(saved => {
+      if (saved) this.loadExpiringContracts();
+    });
   }
 
 
 
-  // deadlines: Scadenza[] = [];
-  cols: any[] = [];
 
   ngOnInit() {
 
     this.loadExpiringContracts();
-    this.thirdPartiesService.search({roles: PartyRole.SUPPLIER} as never).subscribe(list => this.suppliersCount = list.length);
-    this.utilityService.count().subscribe(c => this.utilitiesCount = c);
-    this.assetService.count().subscribe(c => this.assetsCount = c);
     this.utilityService.getSafeGuardedUtilities().subscribe(utilities => this.safeGuardedUtilitiesList = utilities);
-    this.invoiceService.getMonthlyCosts().subscribe(costs => this.invoiceCosts = costs);
-
-    this.cols = [
-      {field: 'codice', header: 'Codice'},
-      {field: 'tipo', header: 'Tipo Utenza'},
-      {field: 'dataScadenza', header: 'Scadenza'},
-      {field: 'giorniRimanenti', header: 'Giorni'}
-    ];
   }
 
   private expiryWindowEnd(): Date {
@@ -130,10 +114,10 @@ export class DashboardComponent implements OnInit {
     return end;
   }
 
-  getSeverity(giorni: number): Severity {
-    if (giorni <= 30) return 'danger';
-    if (giorni <= 60) return 'warn';
-    return 'success';
+  // Giorni alla scadenza: rosso entro 30, arancione entro 60.
+  daysTag(days: number): StatusInfo {
+    const tone = days <= 30 ? 'danger' : days <= 60 ? 'warn' : 'info';
+    return {tone, label: days === 1 ? '1 giorno' : `${days} giorni`, icon: 'schedule'};
   }
 
   navigateToSafeguard() {
@@ -147,19 +131,4 @@ export class DashboardComponent implements OnInit {
     });
   }
 
-
-  getUtenzaSeverity(type: UtilityType): Severity {
-    switch (type.hard_type) {
-      case HardType.GAS:
-        return 'info';
-      case HardType.INTERNET:
-        return 'success';
-      case HardType.LIGHT:
-        return 'warn';
-      case HardType.WATER:
-        return 'secondary';
-      default:
-        return 'contrast';
-    }
-  }
 }

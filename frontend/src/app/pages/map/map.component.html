@@ -1,144 +1,157 @@
 <div class="map-page">
-  @if (panelOpen) {
-    <aside class="map-panel">
-      <div class="mp-head">
-        <h2>Mappa</h2>
-        <button mat-icon-button type="button" (click)="panelOpen = false" matTooltip="Chiudi pannello" aria-label="Chiudi pannello">
-          <mat-icon>chevron_left</mat-icon>
+  <div class="map-wrap">
+    <div id="map-canvas" class="map-canvas"></div>
+
+    <!-- Comandi sopra la mappa: ricerca sempre visibile, livelli e filtri richiudibili. -->
+    <div class="map-float">
+      <div class="mf-bar">
+        <button mat-flat-button type="button" class="mf-open" (click)="togglePanel()" [attr.aria-expanded]="panelOpen">
+          <mat-icon>{{ panelOpen ? 'close' : 'tune' }}</mat-icon> Livelli e filtri
+          @if (filtersBadge(); as n) { <span class="mf-badge" [attr.aria-label]="n + ' filtri attivi'">{{ n }}</span> }
         </button>
-      </div>
-
-      <mat-form-field class="mp-search" subscriptSizing="dynamic">
-        <mat-icon matIconPrefix>search</mat-icon>
-        <input matInput placeholder="Immobile o indirizzo..." [formControl]="search" [matAutocomplete]="searchAuto"
-               (keyup.enter)="searchAddress()">
-        <mat-autocomplete #searchAuto="matAutocomplete" (optionSelected)="onSearchSelected($event)">
-          @for (o of searchMatches; track o.value) {
-            <mat-option [value]="o.value"><span><mat-icon>apartment</mat-icon>{{ o.label }}</span></mat-option>
-          }
-          @if (searchText.length >= 3) {
-            <mat-option [value]="null"><span><mat-icon>place</mat-icon>Cerca indirizzo «{{ searchText }}»</span></mat-option>
-          }
-        </mat-autocomplete>
-      </mat-form-field>
-
-      <div class="mp-section">Livelli</div>
-
-      <!-- Immobili -->
-      <div class="mp-layer" [class.off]="!showAssets.value">
-        <div class="mp-layer-row">
-          <mat-checkbox [formControl]="showAssets" aria-label="Mostra immobili"></mat-checkbox>
-          <span class="map-pin mp-sample" style="background:#37474f"><span class="material-icons">apartment</span></span>
-          <span class="mp-name">Immobili</span>
-          <span class="mp-count" matTooltip="Elementi del livello, compresi quelli raggruppati nei complessi">{{ layerCounts.asset }}</span>
-          <button mat-icon-button type="button" class="mp-toggle" (click)="expanded.asset = !expanded.asset"
-                  [attr.aria-expanded]="expanded.asset" aria-label="Filtri immobili">
-            <mat-icon [class.mp-filtered]="activeFilters('asset')">{{ expanded.asset ? 'expand_less' : 'tune' }}</mat-icon>
-          </button>
-        </div>
-        @if (expanded.asset) {
-          <div class="mp-filters">
-            <p class="mp-hint">Tipologia e funzione valgono anche per utenze e impianti collegati.</p>
-            <app-multi-select label="Tipologia" [options]="natureOptions" [formControl]="natureIds"></app-multi-select>
-            <app-multi-select label="Funzione" [options]="functionOptions" [formControl]="functionIds"></app-multi-select>
-            <app-multi-select label="Stato" [options]="statusOptions" [formControl]="statuses"></app-multi-select>
-          </div>
-        }
-      </div>
-
-      <!-- Utenze -->
-      <div class="mp-layer" [class.off]="!showUtilities.value">
-        <div class="mp-layer-row">
-          <mat-checkbox [formControl]="showUtilities" aria-label="Mostra utenze"></mat-checkbox>
-          <span class="mp-samples">
-            @for (t of hardTypeLegend; track t.value) {
-              <span class="map-pin mp-sample mp-sample--small" [style.background]="t.color" [matTooltip]="t.label"><i [class]="t.icon"></i></span>
+        <mat-form-field class="mp-search lf-bar" appearance="outline" subscriptSizing="dynamic">
+          <mat-icon matIconPrefix>search</mat-icon>
+          <input matInput placeholder="Immobile o indirizzo..." [formControl]="search" [matAutocomplete]="searchAuto"
+                 (keyup.enter)="searchAddress()">
+          <mat-autocomplete #searchAuto="matAutocomplete" (optionSelected)="onSearchSelected($event)">
+            @for (o of searchMatches; track o.value) {
+              <mat-option [value]="o.value"><span><mat-icon>apartment</mat-icon>{{ o.label }}</span></mat-option>
             }
-          </span>
-          <span class="mp-name">Utenze</span>
-          <span class="mp-count" matTooltip="Elementi del livello, compresi quelli raggruppati nei complessi">{{ layerCounts.utility }}</span>
-          <button mat-icon-button type="button" class="mp-toggle" (click)="expanded.utility = !expanded.utility"
-                  [attr.aria-expanded]="expanded.utility" aria-label="Filtri utenze">
-            <mat-icon [class.mp-filtered]="activeFilters('utility')">{{ expanded.utility ? 'expand_less' : 'tune' }}</mat-icon>
-          </button>
-        </div>
-        @if (expanded.utility) {
-          <div class="mp-filters">
-            <app-multi-select label="Tipo utenza" [options]="utilityTypeOptions" [formControl]="utilityTypeIds"></app-multi-select>
-            <mat-checkbox [formControl]="includeInactiveUtilities">Includi utenze cessate e volturate</mat-checkbox>
+            @if (searchText.length >= 3) {
+              <mat-option [value]="null"><span><mat-icon>place</mat-icon>Cerca indirizzo «{{ searchText }}»</span></mat-option>
+            }
+          </mat-autocomplete>
+        </mat-form-field>
+      </div>
+      @if (panelOpen) {
+        <aside class="map-panel">
+          <div class="mp-section">Livelli</div>
+
+          <!-- Immobili -->
+          <div class="mp-layer" [class.off]="!showAssets.value">
+            <div class="mp-layer-row">
+              <mat-checkbox [formControl]="showAssets" aria-label="Mostra immobili"></mat-checkbox>
+              <span class="map-pin mp-sample" style="background:#37474f"><span class="material-icons">apartment</span></span>
+              <span class="mp-name">Immobili</span>
+              <span class="mp-count" matTooltip="Elementi del livello, compresi quelli raggruppati nei complessi">{{ layerCounts.asset }}</span>
+              <button mat-icon-button type="button" class="mp-toggle" (click)="expanded.asset = !expanded.asset"
+                      [attr.aria-expanded]="expanded.asset" aria-label="Filtri immobili">
+                <mat-icon [class.mp-filtered]="activeFilters('asset')">{{ expanded.asset ? 'expand_less' : 'tune' }}</mat-icon>
+              </button>
+            </div>
+            @if (expanded.asset) {
+              <div class="mp-filters">
+                <p class="mp-hint">Tipologia e funzione valgono anche per utenze e impianti collegati.</p>
+                <app-multi-select label="Tipologia" [options]="natureOptions" [formControl]="natureIds"></app-multi-select>
+                <app-multi-select label="Funzione" [options]="functionOptions" [formControl]="functionIds"></app-multi-select>
+                <app-multi-select label="Stato" [options]="statusOptions" [formControl]="statuses"></app-multi-select>
+              </div>
+            }
           </div>
-        }
-      </div>
 
-      <!-- Impianti -->
-      <div class="mp-layer" [class.off]="!showPlants.value">
-        <div class="mp-layer-row">
-          <mat-checkbox [formControl]="showPlants" aria-label="Mostra impianti"></mat-checkbox>
-          <span class="map-pin mp-sample" style="background:#0f766e"><span class="material-icons">settings_input_component</span></span>
-          <span class="mp-name">Impianti</span>
-          <span class="mp-count" matTooltip="Elementi del livello, compresi quelli raggruppati nei complessi">{{ layerCounts.plant }}</span>
-          <button mat-icon-button type="button" class="mp-toggle" (click)="expanded.plant = !expanded.plant"
-                  [attr.aria-expanded]="expanded.plant" aria-label="Filtri impianti">
-            <mat-icon [class.mp-filtered]="activeFilters('plant')">{{ expanded.plant ? 'expand_less' : 'tune' }}</mat-icon>
-          </button>
-        </div>
-        @if (expanded.plant) {
-          <div class="mp-filters">
-            <app-multi-select label="Tipo impianto" [options]="plantTypeOptions" [formControl]="plantTypes"></app-multi-select>
-            <app-multi-select label="Stato" [options]="plantStatusOptions" [formControl]="plantStatuses"></app-multi-select>
+          <!-- Utenze -->
+          <div class="mp-layer" [class.off]="!showUtilities.value">
+            <div class="mp-layer-row">
+              <mat-checkbox [formControl]="showUtilities" aria-label="Mostra utenze"></mat-checkbox>
+              <span class="map-pin mp-sample" style="background:#546e7a"><span class="material-icons">bolt</span></span>
+              <span class="mp-name">Utenze</span>
+              <span class="mp-count" matTooltip="Elementi del livello, compresi quelli raggruppati nei complessi">{{ layerCounts.utility }}</span>
+              <button mat-icon-button type="button" class="mp-toggle" (click)="expanded.utility = !expanded.utility"
+                      [attr.aria-expanded]="expanded.utility" aria-label="Filtri utenze">
+                <mat-icon [class.mp-filtered]="activeFilters('utility')">{{ expanded.utility ? 'expand_less' : 'tune' }}</mat-icon>
+              </button>
+            </div>
+            @if (expanded.utility) {
+              <div class="mp-filters">
+                <app-multi-select label="Tipo utenza" [options]="utilityTypeOptions" [formControl]="utilityTypeIds"></app-multi-select>
+                <mat-checkbox [formControl]="includeInactiveUtilities">Includi utenze cessate e volturate</mat-checkbox>
+              </div>
+            }
           </div>
-        }
-      </div>
 
-      <!-- Complessi -->
-      <div class="mp-layer" [class.off]="!showComplexes.value">
-        <div class="mp-layer-row">
-          <mat-checkbox [formControl]="showComplexes" aria-label="Mostra complessi"></mat-checkbox>
-          <span class="map-pin mp-sample" style="background: var(--entity-complex)"><span class="material-icons">domain</span></span>
-          <span class="mp-name">Complessi</span>
-          <span class="mp-count" matTooltip="Elementi del livello, compresi quelli raggruppati nei complessi">{{ layerCounts.complex }}</span>
-        </div>
-      </div>
+          <!-- Impianti -->
+          <div class="mp-layer" [class.off]="!showPlants.value">
+            <div class="mp-layer-row">
+              <mat-checkbox [formControl]="showPlants" aria-label="Mostra impianti"></mat-checkbox>
+              <span class="map-pin mp-sample" style="background:#0f766e"><span class="material-icons">settings_input_component</span></span>
+              <span class="mp-name">Impianti</span>
+              <span class="mp-count" matTooltip="Elementi del livello, compresi quelli raggruppati nei complessi">{{ layerCounts.plant }}</span>
+              <button mat-icon-button type="button" class="mp-toggle" (click)="expanded.plant = !expanded.plant"
+                      [attr.aria-expanded]="expanded.plant" aria-label="Filtri impianti">
+                <mat-icon [class.mp-filtered]="activeFilters('plant')">{{ expanded.plant ? 'expand_less' : 'tune' }}</mat-icon>
+              </button>
+            </div>
+            @if (expanded.plant) {
+              <div class="mp-filters">
+                <app-multi-select label="Tipo impianto" [options]="plantTypeOptions" [formControl]="plantTypes"></app-multi-select>
+                <app-multi-select label="Stato" [options]="plantStatusOptions" [formControl]="plantStatuses"></app-multi-select>
+              </div>
+            }
+          </div>
 
-      <div class="mp-section">Posizione</div>
-      <mat-button-toggle-group class="mp-position" [formControl]="positionFilter" aria-label="Posizione"
-                               hideSingleSelectionIndicator>
-        @for (o of positionOptions; track o.value) {
-          <mat-button-toggle [value]="o.value">{{ o.label }}</mat-button-toggle>
-        }
-      </mat-button-toggle-group>
+          <!-- Complessi -->
+          <div class="mp-layer" [class.off]="!showComplexes.value">
+            <div class="mp-layer-row">
+              <mat-checkbox [formControl]="showComplexes" aria-label="Mostra complessi"></mat-checkbox>
+              <span class="map-pin mp-sample" style="background: var(--entity-complex)"><span class="material-icons">domain</span></span>
+              <span class="mp-name">Complessi</span>
+              <span class="mp-count" matTooltip="Elementi del livello, compresi quelli raggruppati nei complessi">{{ layerCounts.complex }}</span>
+            </div>
+          </div>
 
-      <div class="mp-section">Simboli</div>
-      <ul class="mp-legend">
-        <li><span class="map-pin mp-sample mp-sample--small mp-neutral" style="border-style:solid"></span>Posizione GPS</li>
-        <li><span class="map-pin mp-sample mp-sample--small mp-neutral" style="border-style:dashed"></span>Stimata da indirizzo</li>
-        <li><span class="map-pin mp-sample mp-sample--small" style="background:#7c3aed"><span class="material-icons">layers</span></span>Più elementi nello stesso punto</li>
-        <li><span class="map-pin mp-sample mp-sample--small mp-neutral map-pin--inactive"></span>Dismesso o cessato</li>
-        <li><span class="map-pin mp-sample mp-sample--small map-pin--transferred" style="background: var(--map-pin-transferred)"></span>Utenza volturata a un terzo</li>
-        <li><span class="mp-line"></span>Collegamento a un altro punto</li>
-      </ul>
+          <div class="mp-section">Posizione</div>
+          <mat-button-toggle-group class="mp-position" [formControl]="positionFilter" aria-label="Posizione"
+                                   hideSingleSelectionIndicator>
+            @for (o of positionOptions; track o.value) {
+              <mat-button-toggle [value]="o.value">{{ o.label }}</mat-button-toggle>
+            }
+          </mat-button-toggle-group>
 
-      @if (ungeolocated.length > 0) {
-        <mat-expansion-panel class="mp-ungeo">
-          <mat-expansion-panel-header>
-            <mat-panel-title><mat-icon class="mp-warn">location_off</mat-icon>Non geolocalizzati ({{ ungeolocated.length }})</mat-panel-title>
-          </mat-expansion-panel-header>
-          <ul class="map-ungeolocated-list">
-            @for (item of ungeolocated; track item.id + item.type) {
-              <li (click)="openDetail(item)">
-                {{ item.name }}
-                <span class="map-reason">{{ reasonLabels[item.reason] }}</span>
-              </li>
+          @if (ungeolocated.length > 0) {
+            <mat-expansion-panel class="mp-ungeo">
+              <mat-expansion-panel-header>
+                <mat-panel-title><mat-icon class="mp-warn">location_off</mat-icon>Non geolocalizzati ({{ ungeolocated.length }})</mat-panel-title>
+              </mat-expansion-panel-header>
+              <ul class="map-ungeolocated-list">
+                @for (item of ungeolocated; track item.id + item.type) {
+                  <li (click)="openDetail(item)">
+                    {{ item.name }}
+                    <span class="map-reason">{{ reasonLabels[item.reason] }}</span>
+                  </li>
+                }
+              </ul>
+            </mat-expansion-panel>
+          }
+        </aside>
+      }
+    </div>
+
+    <!-- Legenda sopra la mappa, richiudibile (scelta ricordata). -->
+    <div class="map-legend" [class.open]="legendOpen">
+      <button type="button" class="ml-toggle" (click)="toggleLegend()" [attr.aria-expanded]="legendOpen">
+        <mat-icon>{{ legendOpen ? 'expand_more' : 'info_outline' }}</mat-icon>
+        <span>Legenda</span>
+      </button>
+      @if (legendOpen) {
+        <div class="ml-body">
+          <div class="ml-section">Tipi di utenza</div>
+          <ul class="ml-list ml-list--grid">
+            @for (t of hardTypeLegend; track t.value) {
+              <li><span class="map-pin mp-sample mp-sample--small" [style.background]="pinColor(t.value)"><i [class]="t.icon"></i></span>{{ t.label }}</li>
             }
           </ul>
-        </mat-expansion-panel>
+          <div class="ml-section">Simboli</div>
+          <ul class="ml-list">
+            <li><span class="map-pin mp-sample mp-sample--small mp-neutral" style="border-style:solid"></span>Posizione GPS</li>
+            <li><span class="map-pin mp-sample mp-sample--small mp-neutral" style="border-style:dashed"></span>Stimata da indirizzo</li>
+            <li><span class="map-pin mp-sample mp-sample--small" style="background:#7c3aed"><span class="material-icons">layers</span></span>Più elementi nello stesso punto</li>
+            <li><span class="ml-cluster">12</span>Punti vicini: clic per avvicinarti</li>
+            <li><span class="map-pin mp-sample mp-sample--small mp-neutral map-pin--inactive"></span>Dismesso o cessato</li>
+            <li><span class="map-pin mp-sample mp-sample--small map-pin--transferred" style="background: var(--map-pin-transferred)"></span>Utenza volturata a un terzo</li>
+            <li><span class="mp-line"></span>Collegamento a un altro punto</li>
+          </ul>
+        </div>
       }
-    </aside>
-  } @else {
-    <button mat-flat-button type="button" class="mp-open" (click)="panelOpen = true">
-      <mat-icon>tune</mat-icon> Livelli e filtri
-    </button>
-  }
-
-  <div id="map-canvas" class="map-canvas"></div>
+    </div>
+  </div>
 </div>
