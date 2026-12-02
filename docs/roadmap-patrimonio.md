@@ -541,6 +541,14 @@ Emerso dal piano a lungo termine (2026-11-11, fase 4): nella scheda immobile il 
 
 Emerso dal piano a lungo termine (2026-11-11, fase 5): consumo e costo per metro quadro e per funzione, confronto tra edifici simili, consumi fuori norma, produzione del fotovoltaico. Base: `buildDailyConsumption` e le statistiche delle utenze del capitolo (v1.52.0). Servono le superfici degli immobili (voce 2). Da approfondire: dati esterni (gradi giorno, APE), perimetro degli edifici confrontabili.
 
+## 31. Togliere la «Tipologia uso contatore»
+
+Decisione dell'utente (2026-12-02): l'anagrafica `utility_types` non serve, la finalità di un'utenza si legge dall'immobile o dall'impianto collegato. Resta solo il tipo contatore (`hard_type`: acqua, luce, gas, internet, fisso nel codice, con colori e icone fissi) come colonna dell'utenza.
+
+- Migration: `utilities.hard_type` dal tipo collegato, poi via `utility_type_id_fk`, `utility_types` e `budget_chapter_utility_types` (i capitoli filtrano per `hard_type`, che `budget_chapters.hard_type` già ha).
+- Da rivedere: ~48 file backend (fabbisogno per tipo, anomalie, spesa, import PEC, contabilità, mappa) e ~36 frontend (filtro Tipo utenza, chip, pagina «Tipi utenza» e voce di menu, schede capitolo e utenza), backup/restore.
+- Installazione nuova: la migration `DefaultUtilityTypes` non serve più.
+
 ## Riunione di presentazione all'ufficio (2026-10-21)
 
 Presentazione del software ai colleghi dei lavori pubblici. Accesso per ora in sola lettura per tutti (credenziali del PC, dal Cruscotto); chi inserisce cosa lo decide il dirigente in una riunione successiva. Principio condiviso: l'app diventa la fonte di verità e chi lavora su un immobile o un impianto carica i dati che recupera.

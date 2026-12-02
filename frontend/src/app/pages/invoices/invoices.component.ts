@@ -1,4 +1,5 @@
 import {Component, ChangeDetectionStrategy, inject, ViewChild} from '@angular/core';
+import {NgTemplateOutlet} from '@angular/common';
 import {Observable} from 'rxjs';
 import {ActivatedRoute} from '@angular/router';
 import type {FilterValues} from '../../core/components/list/filter-def';
@@ -13,7 +14,7 @@ import {Invoice} from './entity/invoice.entity';
 @Component({
   selector: 'app-invoices',
   standalone: true,
-  imports: [DataTableInvoicesComponent, ListFiltersComponent, ListSignalsComponent],
+  imports: [NgTemplateOutlet, DataTableInvoicesComponent, ListFiltersComponent, ListSignalsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './invoices.component.html'
 })

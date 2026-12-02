@@ -1,12 +1,16 @@
-<div style="padding: 1rem;">
-  <h1>Soggetti terzi</h1>
-  <p class="list-subtitle">Persone fisiche e giuridiche: fornitori e parti dei contratti immobiliari.</p>
+<div class="app-list-page">
+  <div class="app-list-head">
+    <h1>Soggetti terzi</h1>
+    <p class="list-subtitle">Persone fisiche e giuridiche: fornitori e parti dei contratti immobiliari.</p>
+  </div>
+
   <app-list-filters [defs]="filterDefs" [values]="filterValues" placeholder="Cerca nome, P.IVA, codice fiscale..."
                     (valuesChange)="onFiltersChange($event)" (quickSearch)="onQuickSearch($event)"
-                    [extraChips]="signalChips" (extraChipRemoved)="clearSignal()"></app-list-filters>
-  <app-list-signals [signals]="signals" [reloadToken]="signalsToken" [activeKey]="signal?.key ?? null"
-                    (selected)="onSignal($event)"></app-list-signals>
-  <div style="margin-top: 1rem;">
+                    [extraChips]="signalChips" (extraChipRemoved)="clearSignal()">
+    <app-list-signals [signals]="signals" [reloadToken]="signalsToken" [activeKey]="signal?.key ?? null" (selected)="onSignal($event)"></app-list-signals>
+    <ng-container [ngTemplateOutlet]="dataTable.toolbarTpl"></ng-container>
+  </app-list-filters>
+  <div class="app-list-body">
     <app-data-table-third-parties
       #dataTable
       [data]="list"

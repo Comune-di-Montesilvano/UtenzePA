@@ -125,8 +125,13 @@
       // fa crescere .content oltre lo spazio disponibile invece di clampare
       // e scrollare, con pagine dal contenuto lungo (tabelle con molte righe).
       min-height: 0;
+      // Senza, il floor min-width:auto allarga .content quanto la tabella più
+      // larga e la pagina esce a destra (pulsanti tagliati) invece di far
+      // scorrere la tabella nel suo contenitore.
+      min-width: 0;
       padding: 1rem;
       overflow-y: auto;
+      scrollbar-width: thin;
       // Stesso bug di .body (vedi commento sopra): senza border-box, il
       // padding si aggiunge SOPRA l'altezza calcolata da flex:1 invece di
       // rientrarci — pagine che usano height:100% di .content (es. Mappa,

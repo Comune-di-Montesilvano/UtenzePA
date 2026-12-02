@@ -1,5 +1,6 @@
 import {ChangeDetectionStrategy, Component, Input, OnChanges} from '@angular/core';
 import {MatTooltipModule} from '@angular/material/tooltip';
+import {formatEuro} from '../helpers/number-format';
 
 export type BarTone = 'spent' | 'left' | 'free' | 'over';
 export interface BarSegment {
@@ -71,7 +72,7 @@ export class StackedBarComponent implements OnChanges {
   ariaLabel = '';
 
   eur(v: number): string {
-    return Number(v ?? 0).toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
+    return formatEuro(Number(v ?? 0));
   }
 
   ngOnChanges(): void {

@@ -9,7 +9,11 @@ import {MatIconModule} from '@angular/material/icon';
 import {MatTooltipModule} from '@angular/material/tooltip';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
 import {HttpErrorResponse} from '@angular/common/http';
-import {HasRoleDirective} from '../../core/directives/has-role.directive';
+import {ListRowDirective} from '../../core/components/list/list-row.directive';
+import {RowMenuComponent} from '../../core/components/list/row-menu.component';
+import {StatusBadgeComponent} from '../../core/components/entity-sheet/status-badge.component';
+import {deletedStatus} from '../../core/helpers/entity-status';
+import {listSortData, readSavedSort, saveSort} from '../../core/helpers/list-sort';
 import {ConfirmDialogComponent, ConfirmDialogData} from '../../core/components/confirm-dialog.component';
 import {openSheet} from '../../core/components/entity-sheet/sheet-utils';
 import {ListFiltersComponent} from '../../core/components/list/list-filters.component';
@@ -55,76 +59,81 @@ const dateIt = (iso: string | null): string => (iso ? iso.slice(0, 10).split('-'
   standalone: true,
   imports: [
     MatTableModule, MatSortModule, MatPaginatorModule, MatButtonModule, MatIconModule, MatTooltipModule,
-    MatProgressBarModule, HasRoleDirective, ListFiltersComponent, ListToolbarComponent,
+    MatProgressBarModule, ListFiltersComponent, ListToolbarComponent, ListRowDirective, RowMenuComponent,
+    StatusBadgeComponent,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
-    <div style="padding: 1rem;">
-      <h1>Atti</h1>
-      <p class="list-subtitle">Delibere, determine, decreti, atti notarili e altri atti ufficiali, con o senza il testo.</p>
-      <app-list-filters [defs]="filterDefs" [values]="filterValues" placeholder="Cerca numero, oggetto, emesso da..."
-                        (valuesChange)="onFilters($event)" (quickSearch)="query = $event; applyFilter()"></app-list-filters>
+    <div class="app-list-page">
+      <div class="app-list-head">
+        <h1>Atti</h1>
+        <p class="list-subtitle">Delibere, determine, decreti, atti notarili e altri atti ufficiali, con o senza il testo.</p>
+      </div>
 
-      <div style="margin-top: 1rem;">
-        <app-list-toolbar [count]="dataSource.filteredData.length" createLabel="Nuovo atto"
+      <app-list-filters [defs]="filterDefs" [values]="filterValues" placeholder="Cerca numero, oggetto, emesso da..."
+                        (valuesChange)="onFilters($event)" (quickSearch)="query = $event; applyFilter()" [items]="dataSource.filteredData">
+        <app-list-toolbar [count]="dataSource.filteredData.length" [inline]="true" createLabel="Nuovo atto"
                           [columns]="allColumns" [selectedColumns]="selectedColumns"
                           (selectedColumnsChange)="onColumnsChange($event)"
                           [exportable]="true" (export)="exportCsv()" (create)="openDialog()"></app-list-toolbar>
-      </div>
+      </app-list-filters>
 
-      @if (loading) {
-        <mat-progress-bar mode="indeterminate"></mat-progress-bar>
-      }
-      <div style="margin-top: 0.75rem; overflow-x: auto;">
-        <table mat-table [dataSource]="dataSource" matSort style="width: 100%; min-width: 900px;">
-          <ng-container matColumnDef="actions">
-            <th mat-header-cell *matHeaderCellDef style="width: 110px;">Azioni</th>
-            <td mat-cell *matCellDef="let item" style="white-space: nowrap;">
-              @if (!item.deleted) {
-                <button mat-icon-button (click)="openDialog(item)" matTooltip="Dettaglio atto" aria-label="Dettaglio atto"><mat-icon>edit</mat-icon></button>
-                <button mat-icon-button (click)="remove(item)" [appHasRole]="['Admin','Operatore']" matTooltip="Elimina" aria-label="Elimina"><mat-icon>delete</mat-icon></button>
-              } @else {
-                <button mat-icon-button (click)="restore(item)" [appHasRole]="['Admin','Operatore']" matTooltip="Ripristina" aria-label="Ripristina"><mat-icon>restore_from_trash</mat-icon></button>
-              }
-            </td>
-          </ng-container>
-          <ng-container matColumnDef="type">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Tipo</th>
-            <td mat-cell *matCellDef="let item">{{ item.actType?.name }}</td>
-          </ng-container>
-          <ng-container matColumnDef="number">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Numero</th>
-            <td mat-cell *matCellDef="let item">{{ item.number }}</td>
-          </ng-container>
-          <ng-container matColumnDef="act_date">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Data</th>
-            <td mat-cell *matCellDef="let item">{{ date(item.act_date) }}</td>
-          </ng-container>
-          <ng-container matColumnDef="subject">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Oggetto</th>
-            <td mat-cell *matCellDef="let item">{{ item.subject }}</td>
-          </ng-container>
-          <ng-container matColumnDef="issuer">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Emesso da</th>
-            <td mat-cell *matCellDef="let item">{{ item.issuer }}</td>
-          </ng-container>
-          <ng-container matColumnDef="file_count">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>File</th>
-            <td mat-cell *matCellDef="let item">{{ item.file_count }}</td>
-          </ng-container>
-          <ng-container matColumnDef="link_count">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Collegamenti</th>
-            <td mat-cell *matCellDef="let item">{{ item.link_count }}</td>
-          </ng-container>
+      <div class="app-list-body">
+        @if (loading) {
+          <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+        }
+        <div class="app-list-scroll">
+          <table mat-table [dataSource]="dataSource" matSort [matSortActive]="savedSort.active" [matSortDirection]="savedSort.direction" class="app-list-table">
+            <ng-container matColumnDef="actions" stickyEnd>
+              <th mat-header-cell *matHeaderCellDef class="col-actions"><span class="cdk-visually-hidden">Azioni</span></th>
+              <td mat-cell *matCellDef="let item" class="col-actions">
+                <app-row-menu [deleted]="item.deleted" (open)="item.deleted || openDialog(item)" (remove)="remove(item)" (restore)="restore(item)"></app-row-menu>
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="number">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Numero</th>
+              <td mat-cell *matCellDef="let item">
+                <span class="cell-title">{{ item.number }}</span>
+                @if (item.deleted) { <app-status-badge size="sm" [info]="deletedTag"></app-status-badge> }
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="type">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Tipo</th>
+              <td mat-cell *matCellDef="let item">{{ item.actType?.name }}</td>
+            </ng-container>
+            <ng-container matColumnDef="act_date">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Data</th>
+              <td mat-cell *matCellDef="let item">{{ date(item.act_date) }}</td>
+            </ng-container>
+            <ng-container matColumnDef="subject">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header class="cell-grow">Oggetto</th>
+              <td mat-cell *matCellDef="let item" class="cell-long">
+                <span class="clamp" [matTooltip]="item.subject ?? ''" matTooltipShowDelay="400">{{ item.subject }}</span>
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="issuer">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Emesso da</th>
+              <td mat-cell *matCellDef="let item" class="cell-long">@if (item.issuer) {<span class="clamp">{{ item.issuer }}</span>}</td>
+            </ng-container>
+            <ng-container matColumnDef="file_count">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header class="num">File</th>
+              <td mat-cell *matCellDef="let item" class="num">{{ item.file_count || '' }}</td>
+            </ng-container>
+            <ng-container matColumnDef="link_count">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Collegamenti</th>
+              <td mat-cell *matCellDef="let item" class="num">{{ item.link_count || '' }}</td>
+            </ng-container>
 
-          <tr mat-header-row *matHeaderRowDef="columns; sticky: true"></tr>
-          <tr mat-row *matRowDef="let row; columns: columns;"></tr>
-          <tr class="mat-row" *matNoDataRow>
-            <td class="mat-cell" [attr.colspan]="columns.length" style="padding: 1rem; color: var(--app-muted);">Nessun atto trovato.</td>
-          </tr>
-        </table>
+            <tr mat-header-row *matHeaderRowDef="columns; sticky: true"></tr>
+            <tr mat-row *matRowDef="let row; columns: columns;" [class.row-deleted]="row.deleted"
+                (appListRow)="row.deleted || openDialog(row)" [appListRowLink]="'/acts?selectedId=' + row.id" [appListRowLastOpened]="row.id === lastOpenedId"></tr>
+            <tr class="mat-row" *matNoDataRow>
+              <td class="mat-cell" [attr.colspan]="columns.length">Nessun atto trovato.</td>
+            </tr>
+          </table>
+        </div>
+        <mat-paginator [pageSizeOptions]="[25, 50, 100]" [pageSize]="pageSize" showFirstLastButtons (page)="onPage($event)"></mat-paginator>
       </div>
-      <mat-paginator [pageSizeOptions]="[25, 50, 100]" [pageSize]="pageSize" showFirstLastButtons (page)="onPage($event)"></mat-paginator>
     </div>
   `,
 })
@@ -138,15 +147,19 @@ export class ActsComponent implements OnInit, AfterViewInit {
   @ViewChild(MatPaginator) paginator!: MatPaginator;
 
   readonly allColumns: IColumnDef[] = [
-    {field: 'type', header: 'Tipo'}, {field: 'number', header: 'Numero'}, {field: 'act_date', header: 'Data'},
+    {field: 'number', header: 'Numero'}, {field: 'type', header: 'Tipo'}, {field: 'act_date', header: 'Data'},
     {field: 'subject', header: 'Oggetto'}, {field: 'issuer', header: 'Emesso da'},
     {field: 'file_count', header: 'File'}, {field: 'link_count', header: 'Collegamenti'},
   ];
   selectedColumns: IColumnDef[] = readColumns(this.allColumns);
 
   get columns(): string[] {
-    return ['actions', ...this.selectedColumns.map(c => c.field)];
+    return [...this.selectedColumns.map(c => c.field), 'actions'];
   }
+
+  readonly savedSort = readSavedSort('Atti');
+  readonly deletedTag = deletedStatus();
+  lastOpenedId: number | null = null;
 
   dataSource = new MatTableDataSource<Act>([]);
   loading = false;
@@ -168,6 +181,7 @@ export class ActsComponent implements OnInit, AfterViewInit {
         default: return (a.subject ?? '').toLowerCase();
       }
     };
+    this.dataSource.sortData = listSortData<Act>((a, column) => this.dataSource.sortingDataAccessor(a, column));
     this.dataSource.filterPredicate = (a, q) => {
       if (!q) return true;
       return [a.actType?.name, a.number, a.subject, a.issuer, a.protocol_number, a.notes]
@@ -181,6 +195,7 @@ export class ActsComponent implements OnInit, AfterViewInit {
 
   ngAfterViewInit(): void {
     this.dataSource.sort = this.sort;
+    this.sort.sortChange.subscribe(sort => saveSort('Atti', sort));
     this.dataSource.paginator = this.paginator;
   }
 
@@ -199,6 +214,7 @@ export class ActsComponent implements OnInit, AfterViewInit {
   }
 
   openDialog(item?: Act, actId?: number): void {
+    this.lastOpenedId = item?.id ?? actId ?? null;
     openSheet<ActEditDialogComponent, ActEditDialogData, Act | null>(this.dialog, ActEditDialogComponent, {
       actId: item?.id ?? actId ?? null,
     }).afterClosed().subscribe(saved => {

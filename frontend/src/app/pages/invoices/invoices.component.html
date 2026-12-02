@@ -1,14 +1,18 @@
-<div style="padding: 1rem;">
-  <h1>Fatture</h1>
-  <p class="list-subtitle">Fatture dei fornitori, righe per utenza e impegni.</p>
+<div class="app-list-page">
+  <div class="app-list-head">
+    <h1>Fatture</h1>
+    <p class="list-subtitle">Fatture dei fornitori, righe per utenza e impegni.</p>
+  </div>
+
 
   <app-list-filters [defs]="filterDefs" [values]="filterValues" placeholder="Cerca numero, protocollo, note..."
                     (valuesChange)="onFiltersChange($event)" (quickSearch)="onQuickSearch($event)"
-                    [extraChips]="signalChips" (extraChipRemoved)="clearSignal()"></app-list-filters>
-  <app-list-signals [signals]="signals" [reloadToken]="signalsToken" [activeKey]="signal?.key ?? null"
-                    (selected)="onSignal($event)"></app-list-signals>
+                    [extraChips]="signalChips" (extraChipRemoved)="clearSignal()">
+    <app-list-signals [signals]="signals" [reloadToken]="signalsToken" [activeKey]="signal?.key ?? null" (selected)="onSignal($event)"></app-list-signals>
+    <ng-container [ngTemplateOutlet]="dataTable.toolbarTpl"></ng-container>
+  </app-list-filters>
 
-  <div style="margin-top: 1rem;">
+  <div class="app-list-body">
     <app-data-table-invoices
       #dataTable
       [data]="list"

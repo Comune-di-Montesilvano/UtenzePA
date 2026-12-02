@@ -45,6 +45,7 @@ import {
   documentTypeLabel,
   type ReadingTable,
 } from './pattern-rules.model';
+import {formatNumber} from '../../core/helpers/number-format';
 
 interface FieldOption {
   value: string;
@@ -629,7 +630,7 @@ export class PatternEditorComponent implements OnInit, OnDestroy {
       const unit = t.cells.unit ? ` in ${t.cells.unit}` : '';
       const bands = t.cells.bands ? ' con le fasce' : '';
       const k = t.cells.constants?.find(c => c !== null);
-      const constant = k ? `, costante × ${k.toLocaleString('it-IT')}` : '';
+      const constant = k ? `, costante × ${formatNumber(k, 0, 3)}` : '';
       const first = t.cells.dates[0] ? `, dal ${day(t.cells.dates[0])}` : '';
       const table: ReadingTable = {layout: t.layout, label: t.label, occurrence: t.occurrence};
       return {key: tableKey(table), label: `${where}${occurrence}: ${n === 1 ? '1 lettura' : `${n} letture`}${unit}${bands}${constant}${first}`, table};
@@ -1028,11 +1029,11 @@ export class PatternEditorComponent implements OnInit, OnDestroy {
   }
 
   eur(n: number | null): string {
-    return n === null ? '—' : n.toLocaleString('it-IT', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    return n === null ? '—' : formatNumber(n, 2, 2);
   }
 
   qty(n: number): string {
-    return n.toLocaleString('it-IT', {maximumFractionDigits: 6});
+    return formatNumber(n, 0, 6);
   }
 
   // Fasce lette sulla riga, per l'anteprima («F1 60 · F2 25 · F3 38»).

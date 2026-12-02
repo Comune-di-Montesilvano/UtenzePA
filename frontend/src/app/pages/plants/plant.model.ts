@@ -368,7 +368,7 @@ export interface Plant extends Omit<PlantPayload, 'utility_ids' | 'asset_ids' | 
   geocoded_latitude: string | null;
   geocoded_longitude: string | null;
   assets: {id: number; asset_name: string; associated_building?: string | null; address?: string | null}[];
-  utilities: {id: number; utility_id: string}[];
+  utilities: {id: number; utility_id: string; utilityType?: {hard_type?: string | null} | null}[];
   thermal: PlantThermalData | null;
   elevator: PlantElevatorData | null;
   electrical: PlantElectricalData | null;

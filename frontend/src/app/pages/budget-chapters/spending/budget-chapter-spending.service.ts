@@ -22,10 +22,8 @@ export interface BudgetChapterSpendingPayload {
   notes: string | null;
 }
 
-export const formatEuro = (value: number | null | undefined): string =>
-  value === null || value === undefined
-    ? ''
-    : Number(value).toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
+// Formato unico dell'app: core/helpers/number-format.ts.
+export {formatEuro} from '../../../core/helpers/number-format';
 
 // Non estende AbstractService (route annidate): header Authorization messo
 // a mano, nessun interceptor lo aggiunge (vedi CLAUDE.md, bug BrandingService).

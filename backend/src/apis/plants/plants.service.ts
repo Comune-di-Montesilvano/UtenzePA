@@ -87,7 +87,8 @@ const SEVERITY = [
 
 const RELATIONS = {
   assets: true,
-  utilities: true,
+  // Tipo delle utenze: l'elenco le conta per tipo contatore.
+  utilities: { utilityType: true },
   thermal: true,
   elevator: true,
   electrical: true,

@@ -1,4 +1,8 @@
-import {Component, Type, ChangeDetectionStrategy} from '@angular/core';
+import {Component, Type, ChangeDetectionStrategy, TemplateRef, ViewChild} from '@angular/core';
+import {deletedStatus} from '../../core/helpers/entity-status';
+import {TypeChipComponent} from '../../core/components/type-chip.component';
+import {RowMenuComponent} from '../../core/components/list/row-menu.component';
+import {ListRowDirective} from '../../core/components/list/list-row.directive';
 import {DatePipe} from '@angular/common';
 import {MatTableModule} from '@angular/material/table';
 import {MatSortModule} from '@angular/material/sort';
@@ -7,7 +11,6 @@ import {MatButtonModule} from '@angular/material/button';
 import {MatIconModule} from '@angular/material/icon';
 import {MatTooltipModule} from '@angular/material/tooltip';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
-import {HasRoleDirective} from '../../core/directives/has-role.directive';
 import {ScreenSizeService} from '../../services/screen-size.service';
 import {ConsipAgreement} from './entity/consip-agreement.entity';
 import {ListToolbarComponent} from '../../core/components/list/list-toolbar.component';
@@ -23,7 +26,7 @@ import {agreementBadge, SUPPLY_KIND_LABEL} from './agreement-status';
 @Component({
   selector: 'app-data-table-consip-agreement',
   standalone: true,
-  imports: [ListToolbarComponent, 
+  imports: [TypeChipComponent, ListRowDirective, RowMenuComponent, ListToolbarComponent, 
     DatePipe,
     MatTableModule,
     MatSortModule,
@@ -32,7 +35,6 @@ import {agreementBadge, SUPPLY_KIND_LABEL} from './agreement-status';
     MatIconModule,
     MatTooltipModule,
     MatProgressBarModule,
-    HasRoleDirective,
     BooleanYesNoPipe,
     StatusBadgeComponent,
   ],
@@ -40,6 +42,8 @@ import {agreementBadge, SUPPLY_KIND_LABEL} from './agreement-status';
   templateUrl: './data-table-consip-agreement.component.html'
 })
 export class DataTableConsipAgreementComponent extends AbstractDataTableComponent<ConsipAgreement> {
+  @ViewChild('toolbar', {static: true}) toolbarTpl!: TemplateRef<unknown>;
+  readonly deletedTag = deletedStatus();
   readonly partyName = partyName;
   readonly badge = agreementBadge;
   readonly kindLabel = SUPPLY_KIND_LABEL;
@@ -47,9 +51,8 @@ export class DataTableConsipAgreementComponent extends AbstractDataTableComponen
   private static readonly STORAGE_KEY = 'columns:consip-agreement';
 
   readonly allColumns: IColumnDef[] = [
-    {field: 'id', header: 'ID'},
-    {field: 'status', header: 'Stato'},
     {field: 'name', header: 'Nome'},
+    {field: 'status', header: 'Stato'},
     {field: 'kind', header: 'Tipo'},
     {field: 'supplier', header: 'Fornitore'},
     {field: 'cig_master', header: 'CIG Master'},
@@ -59,11 +62,11 @@ export class DataTableConsipAgreementComponent extends AbstractDataTableComponen
   ];
 
   selectedColumns: IColumnDef[] = this.loadColumnSelection(
-    DataTableConsipAgreementComponent.STORAGE_KEY, this.allColumns, new Set(['status', 'name', 'kind', 'supplier', 'cig_master', 'activation_date', 'expiration_date'])
+    DataTableConsipAgreementComponent.STORAGE_KEY, this.allColumns, new Set(['name', 'status', 'kind', 'supplier', 'cig_master', 'activation_date', 'expiration_date'])
   );
 
   get displayedColumns(): string[] {
-    return ['actions', ...this.selectedColumns.map(c => c.field)];
+    return [...this.selectedColumns.map(c => c.field), 'actions'];
   }
 
   compareColumns = (a: IColumnDef, b: IColumnDef): boolean => a?.field === b?.field;
@@ -74,6 +77,8 @@ export class DataTableConsipAgreementComponent extends AbstractDataTableComponen
 
   constructor(screen: ScreenSizeService) {
     super(screen);
+    this.dataSource.sortingDataAccessor = (a: ConsipAgreement, column: string): string | number =>
+      column === 'supplier' ? partyName(a.supplier) : (this.getNestedValue(a, column) ?? '') as string | number;
   }
 
   override itemInstance(): ConsipAgreement {

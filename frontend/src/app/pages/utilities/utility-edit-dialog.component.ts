@@ -770,8 +770,8 @@ export class UtilityEditDialogComponent implements OnInit {
     if (item.supply_pending?.type === 'ACTIVATION') return {text: 'In attivazione', tone: 'warn'};
     if (item.supply_pending?.type === 'CESSATION') return {text: 'In cessazione', tone: 'warn'};
     if (item.cost_info?.pending) return {text: 'In sospeso', tone: 'warn'};
-    if (isTransferredUtility(item)) return {text: 'Volturata', tone: 'off'};
-    return item.supply_active ? {text: 'Attiva', tone: 'ok'} : {text: 'Cessata', tone: 'off'};
+    const supply = utilityStatus(item);
+    return {text: supply.label, tone: supply.tone};
   }
 
   // null se volturata: l'intestatario è già nel testo della fornitura.

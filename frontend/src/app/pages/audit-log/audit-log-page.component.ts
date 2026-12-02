@@ -60,6 +60,11 @@ const ENTITY_OPTIONS: TOption[] = [
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './audit-log-page.component.html',
+  styles: [`
+    .audit-entity { flex: 0 1 260px; min-width: 180px; }
+    .audit-user { flex: 0 1 140px; min-width: 110px; }
+    .lf-bar mat-form-field { --mat-form-field-outlined-container-shape: 8px; }
+  `],
 })
 export class AuditLogPageComponent implements OnInit {
   private fb = inject(FormBuilder);
@@ -110,6 +115,12 @@ export class AuditLogPageComponent implements OnInit {
 
   isAccess(entry: AuditLogEntry): boolean {
     return entry.entity_name === 'access';
+  }
+
+  // Cognome e nome; l'utente di sistema ha solo il nome («UtenzePA (automatico)»).
+  userName(entry: AuditLogEntry): string {
+    if (!entry.user) return String(entry.user_id ?? '');
+    return [entry.user.lastName, entry.user.firstName].filter(Boolean).join(' ');
   }
 
   summary(entry: AuditLogEntry): string {

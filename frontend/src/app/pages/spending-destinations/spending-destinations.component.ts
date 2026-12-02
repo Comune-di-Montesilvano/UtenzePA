@@ -10,6 +10,8 @@ import {MatInputModule} from '@angular/material/input';
 import {MatTabsModule} from '@angular/material/tabs';
 import {MatCheckboxModule} from '@angular/material/checkbox';
 import {HasRoleDirective} from '../../core/directives/has-role.directive';
+import {RowMenuComponent} from '../../core/components/list/row-menu.component';
+import {AuthService} from '../../services/auth.service';
 import {ConfirmDialogComponent, ConfirmDialogData} from '../../core/components/confirm-dialog.component';
 import {ToastService} from '../../core/services/toast.service';
 import {DestinationSuggestion, SpendingDestination, SpendingDestinationService} from './spending-destination.service';
@@ -20,13 +22,13 @@ import {DestinationSuggestion, SpendingDestination, SpendingDestinationService} 
   selector: 'app-spending-destinations',
   standalone: true,
   imports: [ReactiveFormsModule, MatButtonModule, MatIconModule, MatTooltipModule, MatFormFieldModule, MatInputModule,
-    MatTabsModule, MatCheckboxModule, HasRoleDirective],
+    MatTabsModule, MatCheckboxModule, HasRoleDirective, RowMenuComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
-    <div style="padding: 1rem; max-width: 1000px;">
-      <h1>Destinazioni di spesa</h1>
-      <p class="list-subtitle">Ogni immobile (o impianto) è battezzato con una destinazione; ogni capitolo indica destinazione e
-        natura (luce, gas, acqua). Il capitolo delle utenze si ricava da qui. Una destinazione in uso non si può eliminare.</p>
+    <div style="max-width: 1000px;">
+      <div class="app-list-head"><h1>Destinazioni di spesa</h1>
+        <p class="list-subtitle">Ogni immobile (o impianto) è battezzato con una destinazione; ogni capitolo indica destinazione e
+        natura (luce, gas, acqua). Il capitolo delle utenze si ricava da qui. Una destinazione in uso non si può eliminare.</p></div>
 
       <mat-tab-group animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
         <mat-tab label="Destinazioni" aria-label="Destinazioni">
@@ -57,33 +59,32 @@ import {DestinationSuggestion, SpendingDestination, SpendingDestinationService} 
               </form>
             }
 
-            <div style="overflow-x: auto;">
-              <table style="width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.875rem;">
+            <div class="app-list-scroll">
+              <table class="app-simple-table">
                 <thead>
-                  <tr style="text-align: left; border-bottom: 1px solid var(--app-border);">
-                    <th style="padding: 6px;">Nome</th>
-                    <th style="padding: 6px;">Immobili</th>
-                    <th style="padding: 6px;">Impianti</th>
-                    <th style="padding: 6px;">Capitoli</th>
-                    <th style="padding: 6px;">Utenze</th>
-                    <th style="padding: 6px; width: 110px;"></th>
+                  <tr>
+                    <th>Nome</th>
+                    <th class="num">Immobili</th>
+                    <th class="num">Impianti</th>
+                    <th class="num">Capitoli</th>
+                    <th class="num">Utenze</th>
+                    <th class="num"><span class="cdk-visually-hidden">Azioni</span></th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (d of destinations; track d.id) {
-                    <tr style="border-bottom: 1px solid var(--app-surface-2);">
-                      <td style="padding: 6px;">{{ d.name }}@if (d.notes) {<div class="sheet-hint">{{ d.notes }}</div>}</td>
-                      <td style="padding: 6px;">{{ d.assets }}</td>
-                      <td style="padding: 6px;">{{ d.plants }}</td>
-                      <td style="padding: 6px;">{{ d.chapters }}</td>
-                      <td style="padding: 6px;">{{ d.utilities }}</td>
-                      <td style="padding: 6px; text-align: right; white-space: nowrap;">
-                        <button mat-icon-button type="button" (click)="startEdit(d)" matTooltip="Modifica" aria-label="Modifica" [appHasRole]="['Admin']"><mat-icon>edit</mat-icon></button>
-                        <button mat-icon-button type="button" (click)="remove(d)" matTooltip="Elimina" aria-label="Elimina" [appHasRole]="['Admin']"><mat-icon>delete</mat-icon></button>
+                    <tr class="clickable" (click)="canEdit && startEdit(d)">
+                      <td><span class="cell-title">{{ d.name }}</span>@if (d.notes) {<span class="cell-sub">{{ d.notes }}</span>}</td>
+                      <td class="num">{{ d.assets || '' }}</td>
+                      <td class="num">{{ d.plants || '' }}</td>
+                      <td class="num">{{ d.chapters || '' }}</td>
+                      <td class="num">{{ d.utilities || '' }}</td>
+                      <td class="col-actions" (click)="$event.stopPropagation()">
+                        <app-row-menu [roles]="['Admin']" (open)="startEdit(d)" (remove)="remove(d)"></app-row-menu>
                       </td>
                     </tr>
                   } @empty {
-                    <tr><td colspan="6" style="padding: 1rem; color: var(--app-muted);">Nessuna destinazione.</td></tr>
+                    <tr><td colspan="6" class="cell-empty">Nessuna destinazione.</td></tr>
                   }
                 </tbody>
               </table>
@@ -100,32 +101,32 @@ import {DestinationSuggestion, SpendingDestination, SpendingDestinationService} 
                 <mat-icon>done_all</mat-icon> Assegna le proposte selezionate ({{ selected.size }})
               </button>
             </div>
-            <div style="overflow-x: auto;">
-              <table style="width: 100%; border-collapse: collapse; font-size: 0.875rem;">
+            <div class="app-list-scroll">
+              <table class="app-simple-table">
                 <thead>
-                  <tr style="text-align: left; border-bottom: 1px solid var(--app-border);">
-                    <th style="padding: 6px; width: 40px;">
+                  <tr>
+                    <th>
                       <mat-checkbox [checked]="allSelected" [indeterminate]="selected.size > 0 && !allSelected"
                                     (change)="toggleAll($event.checked)" aria-label="Seleziona tutti"></mat-checkbox>
                     </th>
-                    <th style="padding: 6px;">Immobile</th>
-                    <th style="padding: 6px;">Proposta</th>
-                    <th style="padding: 6px;">Utenze</th>
+                    <th>Immobile</th>
+                    <th>Proposta</th>
+                    <th class="num">Utenze</th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (s of suggestions; track s.asset_id) {
-                    <tr style="border-bottom: 1px solid var(--app-surface-2);">
-                      <td style="padding: 6px;">
+                    <tr>
+                      <td>
                         <mat-checkbox [checked]="selected.has(s.asset_id)" (change)="toggle(s.asset_id, $event.checked)"
                                       [attr.aria-label]="'Seleziona ' + s.label"></mat-checkbox>
                       </td>
-                      <td style="padding: 6px;">{{ s.label }}</td>
-                      <td style="padding: 6px;">{{ nameOf(s.destination_id) }}</td>
-                      <td style="padding: 6px;">{{ s.utilities }}</td>
+                      <td>{{ s.label }}</td>
+                      <td>{{ nameOf(s.destination_id) }}</td>
+                      <td class="num">{{ s.utilities }}</td>
                     </tr>
                   } @empty {
-                    <tr><td colspan="4" style="padding: 1rem; color: var(--app-muted);">Nessuna proposta.</td></tr>
+                    <tr><td colspan="4" class="cell-empty">Nessuna proposta.</td></tr>
                   }
                 </tbody>
               </table>
@@ -141,6 +142,8 @@ export class SpendingDestinationsComponent implements OnInit {
   private service = inject(SpendingDestinationService);
   private dialog = inject(MatDialog);
   private toast = inject(ToastService);
+  // Solo gli Admin modificano: per gli altri la riga non si apre.
+  readonly canEdit = inject(AuthService).getCurrentUser()?.role === 'Admin';
 
   destinations: SpendingDestination[] = [];
   suggestions: DestinationSuggestion[] = [];

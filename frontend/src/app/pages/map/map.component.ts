@@ -33,7 +33,7 @@ import { Asset } from '../assets/entity/asset.entity';
 import { Utility } from '../utilities/entity/utility.entity';
 import { UtilityType } from '../utility-types/entity/utility-type.entity';
 import { TOption } from '../../core/types/option.interface';
-import { HardType, HardTypeIcon, HardTypeColor } from '../utility-types/enum/hard-type.enum';
+import { HardType, HardTypeIcon, HardTypePinColor } from '../utility-types/enum/hard-type.enum';
 import { BrandingService } from '../../services/branding.service';
 import { AuthService } from '../../services/auth.service';
 import { ICON_FALLBACK } from '../../core/helpers/material-icons';
@@ -907,7 +907,7 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
       return { iconHtml: `<span class="material-icons">${icon}</span>`, color: PLANT_COLOR };
     }
     const isAsset = point.type === 'asset';
-    const color = isAsset ? ASSET_COLOR : (point.hardType ? HardTypeColor[point.hardType] : UNKNOWN_UTILITY_COLOR);
+    const color = isAsset ? ASSET_COLOR : (point.hardType ? HardTypePinColor[point.hardType] : UNKNOWN_UTILITY_COLOR);
     // Gli immobili usano l'icona Material della funzione (personalizzabile
     // in anagrafica funzioni); le
     // utenze restano su Font Awesome (HardTypeIcon), invariato.

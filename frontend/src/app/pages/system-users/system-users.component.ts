@@ -1,4 +1,5 @@
 import {Component, ChangeDetectionStrategy} from '@angular/core';
+import {NgTemplateOutlet} from '@angular/common';
 import {SystemUsersService} from './system-users.service';
 import {DataTableUsersComponent} from './data-table-users.component';
 import {ListFiltersComponent} from '../../core/components/list/list-filters.component';
@@ -9,7 +10,7 @@ import {AbstractComponent} from '../../core/components/abstract.component';
 @Component({
   selector: 'app-systemUsers',
   standalone: true,
-  imports: [
+  imports: [NgTemplateOutlet, 
     DataTableUsersComponent,
     ListFiltersComponent,
   ],

@@ -9,7 +9,9 @@ import {MatIconModule} from '@angular/material/icon';
 import {MatTooltipModule} from '@angular/material/tooltip';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
 import {HttpErrorResponse} from '@angular/common/http';
-import {HasRoleDirective} from '../../core/directives/has-role.directive';
+import {ListRowDirective} from '../../core/components/list/list-row.directive';
+import {RowMenuComponent} from '../../core/components/list/row-menu.component';
+import {listSortData, readSavedSort, saveSort} from '../../core/helpers/list-sort';
 import {ConfirmDialogComponent, ConfirmDialogData} from '../../core/components/confirm-dialog.component';
 import {openSheet} from '../../core/components/entity-sheet/sheet-utils';
 import {ListFiltersComponent} from '../../core/components/list/list-filters.component';
@@ -53,68 +55,71 @@ const readPageSize = (): number => {
   standalone: true,
   imports: [
     MatTableModule, MatSortModule, MatPaginatorModule, MatButtonModule, MatIconModule, MatTooltipModule,
-    MatProgressBarModule, HasRoleDirective, ListFiltersComponent, ListToolbarComponent,
+    MatProgressBarModule, ListFiltersComponent, ListToolbarComponent, ListRowDirective, RowMenuComponent,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
-    <div style="padding: 1rem;">
-      <h1>Complessi</h1>
-      <p class="list-subtitle">Immobili gestiti o censiti come un insieme: palazzine, plessi scolastici, impianti sportivi.</p>
-      <app-list-filters [defs]="filterDefs" [values]="filterValues" placeholder="Cerca nome, indirizzo..."
-                        (valuesChange)="onFilters($event)" (quickSearch)="query = $event; applyFilter()"></app-list-filters>
+    <div class="app-list-page">
+      <div class="app-list-head">
+        <h1>Complessi</h1>
+        <p class="list-subtitle">Immobili gestiti o censiti come un insieme: palazzine, plessi scolastici, impianti sportivi.</p>
+      </div>
 
-      <div style="margin-top: 1rem;">
-        <app-list-toolbar [count]="dataSource.filteredData.length" createLabel="Nuovo complesso"
+      <app-list-filters [defs]="filterDefs" [values]="filterValues" placeholder="Cerca nome, indirizzo..."
+                        (valuesChange)="onFilters($event)" (quickSearch)="query = $event; applyFilter()" [items]="dataSource.filteredData">
+        <app-list-toolbar [count]="dataSource.filteredData.length" [inline]="true" createLabel="Nuovo complesso"
                           [columns]="allColumns" [selectedColumns]="selectedColumns"
                           (selectedColumnsChange)="onColumnsChange($event)"
                           [exportable]="true" (export)="exportCsv()" (create)="openDialog()"></app-list-toolbar>
-      </div>
+      </app-list-filters>
 
-      @if (loading) {
-        <mat-progress-bar mode="indeterminate"></mat-progress-bar>
-      }
-      <div style="margin-top: 0.75rem; overflow-x: auto;">
-        <table mat-table [dataSource]="dataSource" matSort style="width: 100%; min-width: 900px;">
-          <ng-container matColumnDef="actions">
-            <th mat-header-cell *matHeaderCellDef style="width: 110px;">Azioni</th>
-            <td mat-cell *matCellDef="let item" style="white-space: nowrap;">
-              <button mat-icon-button (click)="openDialog(item)" matTooltip="Dettaglio complesso"><mat-icon>edit</mat-icon></button>
-              <button mat-icon-button (click)="remove(item)" [appHasRole]="['Admin','Operatore']" matTooltip="Elimina"><mat-icon>delete</mat-icon></button>
-            </td>
-          </ng-container>
-          <ng-container matColumnDef="name">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Nome</th>
-            <td mat-cell *matCellDef="let item">{{ item.name }}</td>
-          </ng-container>
-          <ng-container matColumnDef="type">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Tipo</th>
-            <td mat-cell *matCellDef="let item">{{ typeText(item) }}</td>
-          </ng-container>
-          <ng-container matColumnDef="address">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Indirizzo</th>
-            <td mat-cell *matCellDef="let item">{{ addressText(item) }}</td>
-          </ng-container>
-          <ng-container matColumnDef="asset_count">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Immobili</th>
-            <td mat-cell *matCellDef="let item">{{ item.asset_count }}</td>
-          </ng-container>
-          <ng-container matColumnDef="utility_count">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Utenze</th>
-            <td mat-cell *matCellDef="let item">{{ item.utility_count }}</td>
-          </ng-container>
-          <ng-container matColumnDef="active_grant_count">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Contratti attivi</th>
-            <td mat-cell *matCellDef="let item">{{ item.active_grant_count }}</td>
-          </ng-container>
+      <div class="app-list-body">
+        @if (loading) {
+          <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+        }
+        <div class="app-list-scroll">
+          <table mat-table [dataSource]="dataSource" matSort [matSortActive]="savedSort.active" [matSortDirection]="savedSort.direction" class="app-list-table">
+            <ng-container matColumnDef="actions" stickyEnd>
+              <th mat-header-cell *matHeaderCellDef class="col-actions"><span class="cdk-visually-hidden">Azioni</span></th>
+              <td mat-cell *matCellDef="let item" class="col-actions">
+                <app-row-menu (open)="openDialog(item)" (remove)="remove(item)"></app-row-menu>
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="name">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header class="cell-grow">Nome</th>
+              <td mat-cell *matCellDef="let item" class="cell-grow"><span class="cell-title">{{ item.name }}</span></td>
+            </ng-container>
+            <ng-container matColumnDef="type">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Tipo</th>
+              <td mat-cell *matCellDef="let item">{{ typeText(item) }}</td>
+            </ng-container>
+            <ng-container matColumnDef="address">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Indirizzo</th>
+              <td mat-cell *matCellDef="let item" class="cell-long"><span class="clamp">{{ addressText(item) }}</span></td>
+            </ng-container>
+            <ng-container matColumnDef="asset_count">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Immobili</th>
+              <td mat-cell *matCellDef="let item" class="num">{{ item.asset_count || '' }}</td>
+            </ng-container>
+            <ng-container matColumnDef="utility_count">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Utenze</th>
+              <td mat-cell *matCellDef="let item" class="num">{{ item.utility_count || '' }}</td>
+            </ng-container>
+            <ng-container matColumnDef="active_grant_count">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Contratti attivi</th>
+              <td mat-cell *matCellDef="let item" class="num">{{ item.active_grant_count || '' }}</td>
+            </ng-container>
 
-          <tr mat-header-row *matHeaderRowDef="columns; sticky: true"></tr>
-          <tr mat-row *matRowDef="let row; columns: columns;"></tr>
-          <tr class="mat-row" *matNoDataRow>
-            <td class="mat-cell" [attr.colspan]="columns.length" style="padding: 1rem; color: var(--app-muted);">Nessun complesso trovato.</td>
-          </tr>
-        </table>
+            <tr mat-header-row *matHeaderRowDef="columns; sticky: true"></tr>
+            <tr mat-row *matRowDef="let row; columns: columns;"
+                (appListRow)="openDialog(row)" [appListRowLink]="'/complexes?selectedId=' + row.id" [appListRowLastOpened]="row.id === lastOpenedId"></tr>
+            <tr class="mat-row" *matNoDataRow>
+              <td class="mat-cell" [attr.colspan]="columns.length">Nessun complesso trovato.</td>
+            </tr>
+          </table>
+        </div>
+        <mat-paginator [pageSizeOptions]="[25, 50, 100]" [pageSize]="pageSize" showFirstLastButtons (page)="onPage($event)"></mat-paginator>
       </div>
-      <mat-paginator [pageSizeOptions]="[25, 50, 100]" [pageSize]="pageSize" showFirstLastButtons (page)="onPage($event)"></mat-paginator>
     </div>
   `,
 })
@@ -135,8 +140,11 @@ export class ComplexesComponent implements OnInit, AfterViewInit {
   selectedColumns: IColumnDef[] = readColumns(this.allColumns);
 
   get columns(): string[] {
-    return ['actions', ...this.selectedColumns.map(c => c.field)];
+    return [...this.selectedColumns.map(c => c.field), 'actions'];
   }
+
+  readonly savedSort = readSavedSort('Complessi');
+  lastOpenedId: number | null = null;
 
   dataSource = new MatTableDataSource<Complex>([]);
   loading = false;
@@ -156,6 +164,7 @@ export class ComplexesComponent implements OnInit, AfterViewInit {
         default: return (c.name ?? '').toLowerCase();
       }
     };
+    this.dataSource.sortData = listSortData<Complex>((c, column) => this.dataSource.sortingDataAccessor(c, column));
     this.dataSource.filterPredicate = (c, q) => {
       if (!q) return true;
       return [c.name, c.address, c.toponym, c.notes].join(' ').toLowerCase().includes(q);
@@ -168,6 +177,7 @@ export class ComplexesComponent implements OnInit, AfterViewInit {
 
   ngAfterViewInit(): void {
     this.dataSource.sort = this.sort;
+    this.sort.sortChange.subscribe(sort => saveSort('Complessi', sort));
     this.dataSource.paginator = this.paginator;
   }
 
@@ -195,6 +205,7 @@ export class ComplexesComponent implements OnInit, AfterViewInit {
   }
 
   openDialog(item?: Complex, complexId?: number): void {
+    this.lastOpenedId = item?.id ?? complexId ?? null;
     openSheet<ComplexEditDialogComponent, ComplexEditDialogData, Complex | null>(this.dialog, ComplexEditDialogComponent, {
       complexId: item?.id ?? complexId ?? null,
     }).afterClosed().subscribe(saved => {

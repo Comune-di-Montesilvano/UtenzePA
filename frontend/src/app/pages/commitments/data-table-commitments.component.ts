@@ -1,4 +1,8 @@
-import {ChangeDetectionStrategy, Component, inject, Type} from '@angular/core';
+import {ChangeDetectionStrategy, Component, inject, Type, TemplateRef, ViewChild} from '@angular/core';
+import {deletedStatus} from '../../core/helpers/entity-status';
+import {StatusBadgeComponent} from '../../core/components/entity-sheet/status-badge.component';
+import {RowMenuComponent} from '../../core/components/list/row-menu.component';
+import {ListRowDirective} from '../../core/components/list/list-row.directive';
 import {ACCOUNTING_SOURCE, AccountingStateService} from '../../core/services/accounting-state.service';
 import {MatTableModule} from '@angular/material/table';
 import {MatSortModule} from '@angular/material/sort';
@@ -7,7 +11,6 @@ import {MatButtonModule} from '@angular/material/button';
 import {MatIconModule} from '@angular/material/icon';
 import {MatTooltipModule} from '@angular/material/tooltip';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
-import {HasRoleDirective} from '../../core/directives/has-role.directive';
 import {ScreenSizeService} from '../../services/screen-size.service';
 import {ListToolbarComponent} from '../../core/components/list/list-toolbar.component';
 import {AbstractDataTableComponent} from '../../core/components/abstract-data-table.component';
@@ -20,14 +23,16 @@ import type {IColumnDef} from '../../core/interfaces/column-def.interface';
 @Component({
   selector: 'app-data-table-commitments',
   standalone: true,
-  imports: [
+  imports: [StatusBadgeComponent, ListRowDirective, RowMenuComponent, 
     ListToolbarComponent, MatTableModule, MatSortModule, MatPaginatorModule, MatButtonModule, MatIconModule,
-    MatTooltipModule, MatProgressBarModule, HasRoleDirective,
+    MatTooltipModule, MatProgressBarModule,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './data-table-commitments.component.html',
 })
 export class DataTableCommitmentsComponent extends AbstractDataTableComponent<Commitment> {
+  @ViewChild('toolbar', {static: true}) toolbarTpl!: TemplateRef<unknown>;
+  readonly deletedTag = deletedStatus();
   private static readonly STORAGE_KEY = 'columns:commitments';
 
   readonly allColumns: IColumnDef[] = [
@@ -54,7 +59,7 @@ export class DataTableCommitmentsComponent extends AbstractDataTableComponent<Co
   );
 
   get displayedColumns(): string[] {
-    return ['actions', ...this.selectedColumns.map(c => c.field)];
+    return [...this.selectedColumns.map(c => c.field), 'actions'];
   }
 
   compareColumns = (a: IColumnDef, b: IColumnDef): boolean => a?.field === b?.field;
@@ -105,5 +110,9 @@ export class DataTableCommitmentsComponent extends AbstractDataTableComponent<Co
     }).afterClosed().subscribe(confirmed => {
       if (confirmed) this.onRestore.emit(entity);
     });
+  }
+
+  protected override sheetRoute(): string {
+    return '/commitments';
   }
 }

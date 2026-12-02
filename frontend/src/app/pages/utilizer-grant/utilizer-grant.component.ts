@@ -1,4 +1,5 @@
 import {Component, ChangeDetectionStrategy, ViewChild} from '@angular/core';
+import {NgTemplateOutlet} from '@angular/common';
 import {ActivatedRoute} from '@angular/router';
 import {DataTableUtilizerGrantComponent} from './data-table-utilizer-grant.component';
 import {ListFiltersComponent} from '../../core/components/list/list-filters.component';
@@ -12,7 +13,7 @@ import {formatEuro} from './real-estate-contract.model';
 @Component({
   selector: 'app-utilizer-grant',
   standalone: true,
-  imports: [
+  imports: [NgTemplateOutlet, 
     DataTableUtilizerGrantComponent,
     ListFiltersComponent, ListSignalsComponent
   ],

@@ -1,4 +1,5 @@
 import {Component, ViewChild, ChangeDetectionStrategy} from '@angular/core';
+import {NgTemplateOutlet} from '@angular/common';
 import {ActivatedRoute} from '@angular/router';
 import {UtilityService} from './utility.service';
 import {DataTableUtilitiesComponent} from './data-table-utilities.component';
@@ -11,7 +12,7 @@ import {Utility} from './entity/utility.entity';
 @Component({
   selector: 'app-utilities',
   standalone: true,
-  imports: [DataTableUtilitiesComponent, ListFiltersComponent, ListSignalsComponent],
+  imports: [DataTableUtilitiesComponent, ListFiltersComponent, ListSignalsComponent, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './utilities.component.html'
 })

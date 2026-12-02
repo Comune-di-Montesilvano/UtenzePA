@@ -1,4 +1,4 @@
-import {Component, Type, ChangeDetectionStrategy, EventEmitter, inject, Output} from '@angular/core';
+import {Component, Type, ChangeDetectionStrategy, EventEmitter, inject, Output, TemplateRef, ViewChild} from '@angular/core';
 import {DatePipe} from '@angular/common';
 import {MatTableModule} from '@angular/material/table';
 import {MatSort, MatSortModule} from '@angular/material/sort';
@@ -10,7 +10,6 @@ import {MatProgressBarModule} from '@angular/material/progress-bar';
 import {MatSelectModule} from '@angular/material/select';
 import {MatFormFieldModule} from '@angular/material/form-field';
 import {FormsModule} from '@angular/forms';
-import {HasRoleDirective} from '../../core/directives/has-role.directive';
 import {ScreenSizeService} from '../../services/screen-size.service';
 import {Utility} from './entity/utility.entity';
 import {ListToolbarComponent} from '../../core/components/list/list-toolbar.component';
@@ -20,10 +19,19 @@ import {ConfirmDialogComponent} from '../../core/components/confirm-dialog.compo
 import {EntityNavigatorService} from '../../core/services/entity-navigator.service';
 import {ExpireState} from './enum/expire-state.enum';
 import {ExportHelper} from '../../core/helpers/export.helper';
-import {TruncatePipe} from '../../core/pipes/truncate.pipe';
 import {FormatAmountPipe} from '../../core/pipes/format-amount.pipe';
 import {partyName} from '../../core/helpers/party-name.helper';
-import {costStatus, isTransferredUtility, maintenanceStatus} from '../../core/helpers/entity-status';
+import {
+  costStatus, deletedStatus, disconnectableStatus, expiryStatus, isTransferredUtility, maintenanceStatus,
+  METER_REMOVED_STATUS,
+} from '../../core/helpers/entity-status';
+import {ListRowDirective} from '../../core/components/list/list-row.directive';
+import {RowMenuComponent} from '../../core/components/list/row-menu.component';
+import {formatNumber} from '../../core/helpers/number-format';
+import {compareSortValues} from '../../core/helpers/list-sort';
+import {areraLabel, GAS_USE_CATEGORY_LABEL} from './arera-category';
+import {INTERNET_TECHNOLOGY_LABEL} from './internet-technology';
+import {TypeChipComponent} from '../../core/components/type-chip.component';
 import {StatusBadgeComponent} from '../../core/components/entity-sheet/status-badge.component';
 import type {IColumnDef} from '../../core/interfaces/column-def.interface';
 
@@ -33,66 +41,71 @@ import type {IColumnDef} from '../../core/interfaces/column-def.interface';
   imports: [ListToolbarComponent, 
     MatTableModule, MatSortModule, MatPaginatorModule, MatButtonModule, MatIconModule,
     MatTooltipModule, MatProgressBarModule, MatSelectModule, MatFormFieldModule, FormsModule,
-    HasRoleDirective, TruncatePipe, FormatAmountPipe, DatePipe, StatusBadgeComponent
+    ListRowDirective, RowMenuComponent, TypeChipComponent, FormatAmountPipe, DatePipe, StatusBadgeComponent
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
-  styles: ['.next-supplier { font-size: 12px; color: var(--app-muted); }'],
   templateUrl: './data-table-utilities.component.html'
 })
 export class DataTableUtilitiesComponent extends AbstractDataTableComponent<Utility> {
   // Una scheda collegata (es. immobile) salvata dalla riga: l'elenco va ricaricato.
   @Output() changed = new EventEmitter<void>();
+  // Pulsanti dell'elenco (colonne, esporta, nuova): la pagina li mette nella barra dei filtri.
+  @ViewChild('toolbar', {static: true}) toolbarTpl!: TemplateRef<unknown>;
   readonly partyName = partyName;
+  readonly areraLabel = areraLabel;
   readonly costStatus = costStatus;
   readonly isTransferred = isTransferredUtility;
   readonly maintenanceStatus = maintenanceStatus;
   private navigator = inject(EntityNavigatorService);
 
-  maxDescLength = 50;
-
   readonly allColumns: IColumnDef[] = [
-    {field: 'id', header: 'ID', minWidth: '50px'},
-    {field: 'utility_id', header: 'Codice (POD/PDR/Matricola)', minWidth: '180px'},
+    {field: 'utility_id', header: 'POD/PDR', minWidth: '180px'},
     {field: 'utilityType.name', header: 'Tipo Utenza', minWidth: '150px'},
     {field: 'supplier', header: 'Fornitore', minWidth: '150px'},
     {field: 'asset.asset_name', header: 'Fabbricato Associato', minWidth: '150px'},
+    {field: 'plants', header: 'Impianto', minWidth: '150px'},
     {field: 'cost_info', header: 'A carico di', minWidth: '170px'},
     {field: 'meter_number', header: 'Numero Contatore', minWidth: '120px'},
     {field: 'utility_code', header: 'Codice cliente fornitore', minWidth: '150px'},
     {field: 'supplier_address', header: 'Indirizzo Fornitura', minWidth: '150px'},
-    {field: 'utilityType.description', header: 'Tipo Uso Contatore', minWidth: '120px'},
     {field: 'consipAgreement.name', header: 'Convenzione CONSIP', minWidth: '120px'},
-    {field: 'consip_order', header: 'Numero ordine (ODA)', minWidth: '120px'},
     {field: 'cig_contract', header: 'CIG Contratto', minWidth: '150px'},
-    {field: 'wbs_gas_element', header: 'Elemento WBS Gas', minWidth: '120px'},
+    {field: 'arera_category', header: 'Tipologia ARERA', minWidth: '160px'},
+    {field: 'internet_technology', header: 'Tecnologia internet', minWidth: '140px'},
     {field: 'power_kw_electric', header: 'Potenza (kW)', minWidth: '100px'},
     {field: 'voltage_kw_electric', header: 'Tensione (V / kV)', minWidth: '100px'},
     {field: 'supplier_plant_code', header: 'Codice impianto fornitore', minWidth: '150px'},
     {field: 'phase_type_electric', header: 'Tipo Fase', minWidth: '100px'},
     {field: 'estimated_annual_consumption', header: 'Consumo annuo presunto', minWidth: '150px'},
-    {field: 'reported_consumption_year', header: 'Consumo annuo comunicato', minWidth: '150px'},
     {field: 'actual_consumption', header: 'Consumo effettivo', minWidth: '150px'},
     {field: 'security_deposit', header: 'Deposito Cauzionale', minWidth: '120px'},
-    {field: 'supply_active', header: 'Fornitura Attiva', minWidth: '120px'},
-    {field: 'meter_removed', header: 'Contatore Rimosso', minWidth: '120px'},
+    {field: 'disconnectable', header: 'Disalimentabilità', minWidth: '120px'},
+    {field: 'maintenance_info', header: 'Manutenzione', minWidth: '150px'},
+    {field: 'budgetChapter.description', header: 'Capitolo di Spesa', minWidth: '200px'},
+    {field: 'asset.parties', header: 'Controparti', minWidth: '180px'},
+    {field: 'notes', header: 'Note', minWidth: '200px'},
+  ];
+
+  // Colonne non più in tabella (vuote o ripetute) ma ancora nel CSV: l'export resta completo.
+  private readonly exportOnlyColumns: IColumnDef[] = [
+    {field: 'utilityType.description', header: 'Tipo Uso Contatore', minWidth: '120px'},
+    {field: 'consip_order', header: 'Numero ordine (ODA)', minWidth: '120px'},
+    {field: 'wbs_gas_element', header: 'Elemento WBS Gas', minWidth: '120px'},
     {field: 'water_concession', header: 'Concessione acqua', minWidth: '120px'},
+    {field: 'supply_active', header: 'Fornitura Attiva', minWidth: '120px'},
     {field: 'supply_start_date', header: 'Decorrenza fornitura', minWidth: '120px'},
     {field: 'supply_expiry_date', header: 'Scadenza affidamento', minWidth: '120px'},
     {field: 'management_expiry_date', header: 'Scadenza Gestione', minWidth: '120px'},
     {field: 'takeover_termination_date', header: 'Data voltura/cessazione', minWidth: '120px'},
-    {field: 'disconnectable', header: 'Disalimentabilità', minWidth: '120px'},
-    {field: 'maintenance_info', header: 'Manutenzione', minWidth: '150px'},
-    {field: 'budgetChapter.description', header: 'Capitolo di Spesa', minWidth: '200px'},
     {field: 'latitude', header: 'Latitudine', minWidth: '100px'},
     {field: 'longitude', header: 'Longitudine', minWidth: '100px'},
-    {field: 'asset.parties', header: 'Controparti', minWidth: '180px'},
-    {field: 'notes', header: 'Note', minWidth: '200px'},
+    {field: 'reported_consumption_year', header: 'Consumo annuo comunicato', minWidth: '150px'},
     {field: 'expiryStatus', header: 'Stato', minWidth: '120px'},
   ];
 
   private readonly defaultVisibleFields = new Set([
-    'id', 'utility_id', 'utilityType.name', 'supplier',
-    'asset.asset_name', 'cost_info', 'supply_active', 'supply_expiry_date', 'expiryStatus',
+    'utility_id', 'utilityType.name', 'supplier',
+    'asset.asset_name', 'plants', 'cost_info',
   ]);
 
   private static readonly STORAGE_KEY = 'columns:utilities';
@@ -102,7 +115,7 @@ export class DataTableUtilitiesComponent extends AbstractDataTableComponent<Util
   );
 
   get displayedColumns(): string[] {
-    return ['actions', ...this.selectedColumns.map(c => c.field)];
+    return [...this.selectedColumns.map(c => c.field), 'actions'];
   }
 
   compareColumns = (a: IColumnDef, b: IColumnDef): boolean => a?.field === b?.field;
@@ -126,6 +139,12 @@ export class DataTableUtilitiesComponent extends AbstractDataTableComponent<Util
       const direction = sort.direction;
       if (!active || direction === '') return data;
       const order = direction === 'asc' ? 1 : -1;
+
+      if (active === 'plants') {
+        return [...data].sort((a, b) =>
+          order * this.plantNames(a).toLowerCase().localeCompare(this.plantNames(b).toLowerCase(), 'it')
+        );
+      }
 
       if (active === 'asset.asset_name') {
         return [...data].sort((a, b) =>
@@ -155,19 +174,7 @@ export class DataTableUtilitiesComponent extends AbstractDataTableComponent<Util
       const getVal = (obj: any, path: string): any => path === 'supplier'
         ? partyName(obj.supplier) || null
         : path.split('.').reduce((acc: any, key: string) => acc?.[key], obj);
-      return [...data].sort((a, b) => {
-        const v1 = getVal(a, active);
-        const v2 = getVal(b, active);
-        if (v1 == null && v2 == null) return 0;
-        if (v1 == null) return order;
-        if (v2 == null) return -order;
-        if (typeof v1 === 'string' && typeof v2 === 'string') {
-          return order * v1.localeCompare(v2, 'it');
-        }
-        const n1 = Number(v1), n2 = Number(v2);
-        if (!isNaN(n1) && !isNaN(n2)) return order * (n1 - n2);
-        return order * String(v1).localeCompare(String(v2), 'it');
-      });
+      return [...data].sort((a, b) => compareSortValues(getVal(a, active), getVal(b, active), order));
     };
   }
 
@@ -214,6 +221,28 @@ export class DataTableUtilitiesComponent extends AbstractDataTableComponent<Util
     return (utility.assets ?? []).map(a => a.asset_name).join(', ');
   }
 
+  // Quantità: formato unico dell'app (core/helpers/number-format.ts).
+  quantity(value: number | string | null | undefined, decimals = 0): string {
+    return formatNumber(value, 0, decimals);
+  }
+
+  // Tipologia ARERA + categoria d'uso del gas (C1–C5, T1, T2).
+  areraText(utility: Utility): string {
+    const gas = utility.gas_use_category ? GAS_USE_CATEGORY_LABEL[utility.gas_use_category] : '';
+    return [areraLabel(utility.arera_category), gas].filter(Boolean).join(' · ');
+  }
+
+  // Connettività: tecnologia + velocità in download.
+  internetText(utility: Utility): string {
+    const tech = utility.internet_technology ? INTERNET_TECHNOLOGY_LABEL[utility.internet_technology] : '';
+    const speed = utility.download_mbps != null ? `${formatNumber(utility.download_mbps)} Mbit/s` : '';
+    return [tech, speed].filter(Boolean).join(' · ');
+  }
+
+  plantNames(utility: Utility): string {
+    return (utility.plants ?? []).map(p => p.name || p.code).join(', ');
+  }
+
   getPartiesNames(utility: Utility): string {
     return [...new Set((utility.assets ?? [])
       .flatMap(a => a.utilizerGrants ?? [])
@@ -222,22 +251,23 @@ export class DataTableUtilitiesComponent extends AbstractDataTableComponent<Util
       .join(', ');
   }
 
-  private readonly expireStateLabels: Record<ExpireState, string> = {
-    [ExpireState.ACTIVE]: 'Attiva',
-    [ExpireState.EXPIRING30]: 'In scadenza (30gg)',
-    [ExpireState.EXPIRING60]: 'In scadenza (60gg)',
-    [ExpireState.EXPIRING90]: 'In scadenza (90gg)',
-    [ExpireState.EXPIRING120]: 'In scadenza (120gg)',
-    [ExpireState.EXPIRED]: 'Scaduta',
-  };
+  // Colori degli stati: tutti da core/helpers/entity-status.ts.
+  readonly deletedTag = deletedStatus('Eliminata');
+  readonly meterRemovedTag = METER_REMOVED_STATUS;
+  readonly disconnectableTag = disconnectableStatus;
 
-  // CORRETTO rispetto all'originale: il vecchio getLabel() mappava solo 3 chiavi
-  // (ACTIVE/EXPIRING/EXPIRED), lasciando EXPIRING30/EXPIRING60/EXPIRING90 (3 dei 5 valori reali
-  // dell'enum ExpireState) senza etichetta — stringa vuota in tabella e in export CSV. Ora tutti
-  // e 5 i valori hanno una label.
+  // Tipo utenza: colore del tipo (--type-*), non un tono di stato.
+  // Cessata = chip del tipo spento e barrato (volturata no: lo dice «A carico di»).
+  isCeased(item: Utility): boolean {
+    return item.supply_active === false && !isTransferredUtility(item);
+  }
+
+  protected override sheetRoute(): string {
+    return '/utilities';
+  }
+
   getLabel(status: ExpireState | null | undefined): string {
-    if (!status) return '';
-    return this.expireStateLabels[status] ?? '';
+    return expiryStatus(status)?.label ?? '';
   }
 
   navigateToAsset(assetId: number | null | undefined): void {
@@ -255,8 +285,6 @@ export class DataTableUtilitiesComponent extends AbstractDataTableComponent<Util
           : partyName(utility.supplier);
       case 'supply_active':
         return isTransferredUtility(utility) ? 'Volturata' : ExportHelper.boolData(utility.supply_active);
-      case 'meter_removed':
-        return ExportHelper.boolData(utility.meter_removed);
       case 'water_concession':
         return ExportHelper.formatDate(utility.water_concession);
       case 'supply_start_date':
@@ -269,7 +297,7 @@ export class DataTableUtilitiesComponent extends AbstractDataTableComponent<Util
         return ExportHelper.formatDate(utility.takeover_termination_date);
       case 'security_deposit':
         return utility.security_deposit != null
-          ? utility.security_deposit.toLocaleString('it-IT', {minimumFractionDigits: 2, maximumFractionDigits: 2})
+          ? formatNumber(utility.security_deposit, 2)
           : '';
       case 'cost_info':
         return this.payerLabel(utility);
@@ -281,6 +309,12 @@ export class DataTableUtilitiesComponent extends AbstractDataTableComponent<Util
         return this.getPartiesNames(utility);
       case 'asset.asset_name':
         return this.assetNames(utility);
+      case 'plants':
+        return this.plantNames(utility);
+      case 'arera_category':
+        return this.areraText(utility);
+      case 'internet_technology':
+        return this.internetText(utility);
       case 'expiryStatus':
         return this.getLabel(utility.expiryStatus ?? null);
       default:
@@ -289,7 +323,7 @@ export class DataTableUtilitiesComponent extends AbstractDataTableComponent<Util
   }
 
   override exportToCSV(): void {
-    super.exportToCSV(this.allColumns, 'utenze');
+    super.exportToCSV([...this.allColumns, ...this.exportOnlyColumns], 'utenze');
   }
 
   override itemInstance(): Utility {

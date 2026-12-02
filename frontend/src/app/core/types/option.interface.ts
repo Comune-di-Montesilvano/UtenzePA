@@ -10,4 +10,6 @@ export type TOption = {
   count?: number,
   sublabel?: string,
   searchText?: string,
+  // Tipo utenza (hard_type): l'opzione si disegna come chip colorato del tipo.
+  typeChip?: string,
 };

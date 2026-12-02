@@ -1,4 +1,5 @@
 import {Pipe, PipeTransform} from '@angular/core';
+import {formatEuro} from '../helpers/number-format';
 
 @Pipe({
         name: 'formatAmount',
@@ -12,7 +13,7 @@ export class FormatAmountPipe implements PipeTransform {
       amount = Number(amount);
     }
     if (isNaN(amount)) return '0,00';
-    return amount.toLocaleString('it-IT', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' €';
+    return formatEuro(amount);
   }
 
 }

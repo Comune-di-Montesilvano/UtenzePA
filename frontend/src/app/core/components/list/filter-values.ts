@@ -114,3 +114,31 @@ export function clearKey(defs: FilterDef[], values: FilterValues, key: string): 
   if (def?.defaultValue !== undefined) next[key] = def.defaultValue; else delete next[key];
   return next;
 }
+
+// Filtri collegati: per ogni filtro con facet, se è attivo un ALTRO filtro (o la
+// ricerca, o una segnalazione) le opzioni si riducono ai valori presenti negli
+// elementi, col loro numero; il valore scelto resta sempre. Senza altri filtri:
+// tutte le opzioni come caricate. Il filtro stesso non si restringe da solo,
+// così si può cambiare scelta senza azzerarla.
+export function facetOptions(
+  defs: FilterDef[], options: Record<string, TOption[]>, values: FilterValues,
+  chips: FilterChip[], items: readonly unknown[] | null, otherNarrowing: boolean,
+): Record<string, TOption[]> {
+  const shown: Record<string, TOption[]> = {};
+  if (!items) return shown;
+  for (const d of defs) {
+    if (!d.facet || !options[d.key]) continue;
+    const othersActive = otherNarrowing || chips.some(c => c.key !== d.key);
+    if (!othersActive) continue;
+    const counts = new Map<unknown, number>();
+    for (const item of items) {
+      const v = d.facet(item);
+      if (v !== null && v !== undefined) counts.set(v, (counts.get(v) ?? 0) + 1);
+    }
+    shown[d.key] = options[d.key]
+      .filter(o => counts.has(o.value) || o.value === values[d.key])
+      .map(o => ({...o, count: counts.get(o.value)}))
+      .sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label, 'it'));
+  }
+  return shown;
+}

@@ -1,4 +1,6 @@
-import {ChangeDetectionStrategy, Component, Type} from '@angular/core';
+import {ChangeDetectionStrategy, Component, Type, TemplateRef, ViewChild} from '@angular/core';
+import {RowMenuComponent} from '../../core/components/list/row-menu.component';
+import {ListRowDirective} from '../../core/components/list/list-row.directive';
 import {MatTableModule} from '@angular/material/table';
 import {MatSortModule} from '@angular/material/sort';
 import {MatPaginatorModule} from '@angular/material/paginator';
@@ -6,13 +8,12 @@ import {MatButtonModule} from '@angular/material/button';
 import {MatIconModule} from '@angular/material/icon';
 import {MatTooltipModule} from '@angular/material/tooltip';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
-import {HasRoleDirective} from '../../core/directives/has-role.directive';
 import {ScreenSizeService} from '../../services/screen-size.service';
 import {ListToolbarComponent} from '../../core/components/list/list-toolbar.component';
 import {AbstractDataTableComponent} from '../../core/components/abstract-data-table.component';
 import {ConfirmDialogComponent} from '../../core/components/confirm-dialog.component';
 import {StatusBadgeComponent} from '../../core/components/entity-sheet/status-badge.component';
-import {partyRoleBadges} from '../../core/helpers/entity-status';
+import {deletedStatus, partyRoleBadges} from '../../core/helpers/entity-status';
 import {partyName} from '../../core/helpers/party-name.helper';
 import {ThirdParty} from './entity/third-party.entity';
 import {partyIdentifier, TYPE_LABEL} from './third-party.model';
@@ -22,7 +23,7 @@ import type {IColumnDef} from '../../core/interfaces/column-def.interface';
 @Component({
   selector: 'app-data-table-third-parties',
   standalone: true,
-  imports: [ListToolbarComponent, 
+  imports: [ListRowDirective, RowMenuComponent, ListToolbarComponent, 
     MatTableModule,
     MatSortModule,
     MatPaginatorModule,
@@ -30,13 +31,14 @@ import type {IColumnDef} from '../../core/interfaces/column-def.interface';
     MatIconModule,
     MatTooltipModule,
     MatProgressBarModule,
-    HasRoleDirective,
     StatusBadgeComponent,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './data-table-third-parties.component.html',
 })
 export class DataTableThirdPartiesComponent extends AbstractDataTableComponent<ThirdParty> {
+  @ViewChild('toolbar', {static: true}) toolbarTpl!: TemplateRef<unknown>;
+  readonly deletedTag = deletedStatus();
 
   private static readonly STORAGE_KEY = 'columns:third-parties';
 
@@ -53,7 +55,7 @@ export class DataTableThirdPartiesComponent extends AbstractDataTableComponent<T
   );
 
   get displayedColumns(): string[] {
-    return ['actions', ...this.selectedColumns.map(c => c.field)];
+    return [...this.selectedColumns.map(c => c.field), 'actions'];
   }
 
   compareColumns = (a: IColumnDef, b: IColumnDef): boolean => a?.field === b?.field;
@@ -120,5 +122,9 @@ export class DataTableThirdPartiesComponent extends AbstractDataTableComponent<T
     }).afterClosed().subscribe(confirmed => {
       if (confirmed) this.onRestore.emit(entity);
     });
+  }
+
+  protected override sheetRoute(): string {
+    return '/third-parties';
   }
 }

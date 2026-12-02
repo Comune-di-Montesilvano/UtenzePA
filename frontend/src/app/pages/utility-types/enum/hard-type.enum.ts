@@ -26,11 +26,21 @@ export const HardTypeIcon: Record<HardType, string> = {
   [HardType.INTERNET]: 'fa fa-globe',
 };
 
+// Colori dei tipi contatore: fissi, definiti una volta sola in styles.scss
+// (--type-*). Testo e icone sulla pagina: segue il tema chiaro/scuro.
 export const HardTypeColor: Record<HardType, string> = {
-  [HardType.WATER]: '#2196F3',  // blue
-  [HardType.LIGHT]: '#FFC107',  // amber
-  [HardType.GAS]: '#FF5722',    // deep orange
-  [HardType.INTERNET]: '#4CAF50', // green
+  [HardType.WATER]: 'var(--type-water)',
+  [HardType.LIGHT]: 'var(--type-light)',
+  [HardType.GAS]: 'var(--type-gas)',
+  [HardType.INTERNET]: 'var(--type-internet)',
+};
+
+// Fondo pieno con icona bianca (segnaposto della mappa): stesso colore nei due temi.
+export const HardTypePinColor: Record<HardType, string> = {
+  [HardType.WATER]: 'var(--type-water-solid)',
+  [HardType.LIGHT]: 'var(--type-light-solid)',
+  [HardType.GAS]: 'var(--type-gas-solid)',
+  [HardType.INTERNET]: 'var(--type-internet-solid)',
 };
 
 // Icone Material per il tipo utenza (schede e tabelle nuove); HardTypeIcon

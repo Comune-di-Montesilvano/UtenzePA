@@ -9,10 +9,11 @@ import {MatIconModule} from '@angular/material/icon';
 import {MatChipsModule} from '@angular/material/chips';
 import {Observable, Subject, catchError, debounceTime, forkJoin, map, of, shareReplay, tap} from 'rxjs';
 import {FilterableSelectComponent} from '../filterable-select.component';
+import {TypeChipComponent} from '../type-chip.component';
 import type {TOption} from '../../types/option.interface';
 import {BOOL_OPTIONS} from './filter-def';
 import type {FilterChip, FilterDef, FilterValues} from './filter-def';
-import {clearKey, countAdvanced, initialValues, toChips} from './filter-values';
+import {clearKey, countAdvanced, facetOptions, initialValues, toChips} from './filter-values';
 import {AdvancedFiltersData, AdvancedFiltersDialogComponent} from './advanced-filters-dialog.component';
 
 // Opzioni oltre questa soglia: select con ricerca.
@@ -23,31 +24,36 @@ const LONG_LIST = 12;
   selector: 'app-list-filters',
   standalone: true,
   imports: [FormsModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatButtonModule, MatIconModule,
-    MatChipsModule, FilterableSelectComponent],
+    MatChipsModule, FilterableSelectComponent, TypeChipComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="lf-bar">
-      <mat-form-field class="lf-search" subscriptSizing="dynamic">
+      <mat-form-field class="lf-search" appearance="outline" subscriptSizing="dynamic">
         <mat-icon matIconPrefix>search</mat-icon>
-        <input matInput [placeholder]="placeholder" [(ngModel)]="text" (ngModelChange)="text$.next($event)">
+        <input matInput [placeholder]="placeholder" [attr.aria-label]="placeholder" [(ngModel)]="text" (ngModelChange)="text$.next($event)">
       </mat-form-field>
       @for (d of inlineDefs; track d.key) {
         @if (d.type === 'select' && opts(d).length > LONG_LIST) {
-          <app-filterable-select class="lf-inline" [label]="d.label" [options]="opts(d)" subscriptSizing="dynamic"
+          <app-filterable-select class="lf-inline" label="" [placeholder]="d.label" appearance="outline" panelWidth="340px" panelClass="lf-panel" [options]="opts(d)" subscriptSizing="dynamic"
                                  [ngModel]="values[d.key] ?? null" (ngModelChange)="set(d.key, $event)"></app-filterable-select>
         } @else {
-          <mat-form-field class="lf-inline" subscriptSizing="dynamic">
-            <mat-label>{{ d.label }}</mat-label>
-            <mat-select [ngModel]="values[d.key] ?? null" (ngModelChange)="set(d.key, $event)" [multiple]="d.type === 'multi'">
+          <mat-form-field class="lf-inline" appearance="outline" subscriptSizing="dynamic">
+            <mat-select panelClass="lf-panel" [panelWidth]="null" [placeholder]="d.label" [attr.aria-label]="d.label" [ngModel]="values[d.key] ?? null" (ngModelChange)="set(d.key, $event)" [multiple]="d.type === 'multi'">
+              @if (typeOptionOf(d); as sel) {
+                <mat-select-trigger><app-type-chip [type]="sel.typeChip" [label]="sel.label"></app-type-chip></mat-select-trigger>
+              }
               @if (d.type !== 'multi' && d.defaultValue === undefined) { <mat-option [value]="null">(tutti)</mat-option> }
-              @for (o of opts(d); track o.value) { <mat-option [value]="o.value">{{ o.label }}</mat-option> }
+              @for (o of opts(d); track o.value) {
+                <mat-option [value]="o.value">@if (o.typeChip) {<app-type-chip [type]="o.typeChip" [label]="o.label"></app-type-chip>} @else {{{ o.label }}}@if (o.count != null) {<span class="lf-count">{{ o.count }}</span>}</mat-option>
+              }
             </mat-select>
           </mat-form-field>
         }
       }
       <button mat-stroked-button type="button" class="lf-adv" (click)="openAdvanced()" (mouseenter)="prefetchAdvanced()" (focus)="prefetchAdvanced()">
-        <mat-icon>filter_list</mat-icon> Filtri avanzati{{ advancedCount ? ' (' + advancedCount + ')' : '' }}
+        <mat-icon>filter_list</mat-icon> Filtri{{ advancedCount ? ' (' + advancedCount + ')' : '' }}
       </button>
+      <ng-content></ng-content>
     </div>
     @if (chips.length || extraChips.length) {
       <div class="lf-chips">
@@ -72,9 +78,10 @@ const LONG_LIST = 12;
   styles: [`
     :host { display: block; }
     .lf-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-    .lf-search { flex: 1 1 260px; }
-    .lf-inline { flex: 0 1 220px; min-width: 160px; }
-    .lf-adv { height: 56px; }
+    .lf-search { flex: 1 1 160px; min-width: 150px; }
+    .lf-count { margin-left: 8px; color: var(--app-muted); font-size: 0.85em; font-variant-numeric: tabular-nums; }
+    .lf-bar mat-form-field { --mat-form-field-outlined-container-shape: 8px; }
+    .lf-inline { flex: 0 1 150px; min-width: 120px; }
     .lf-extra { --mdc-chip-elevated-container-color: var(--tone-warn-bg); }
     .lf-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
   `],
@@ -87,6 +94,8 @@ export class ListFiltersComponent implements OnInit, OnChanges {
   @Output() quickSearch = new EventEmitter<string>();
   // Chip gestiti dalla pagina, fuori dai FilterDef (es. la segnalazione scelta).
   @Input() extraChips: FilterChip[] = [];
+  // Elementi dell'elenco già filtrati: restringono le opzioni dei filtri con facet.
+  @Input() items: readonly unknown[] | null = null;
   @Output() extraChipRemoved = new EventEmitter<string>();
 
   private dialog = inject(MatDialog);
@@ -94,6 +103,8 @@ export class ListFiltersComponent implements OnInit, OnChanges {
   readonly LONG_LIST = LONG_LIST;
   text = '';
   options: Record<string, TOption[]> = {};
+  // Opzioni mostrate dei filtri con facet (cache: stesso array finché non cambia nulla).
+  private shown: Record<string, TOption[]> = {};
   chips: FilterChip[] = [];
   advancedCount = 0;
   inlineDefs: FilterDef[] = [];
@@ -153,8 +164,15 @@ export class ListFiltersComponent implements OnInit, OnChanges {
     return pending.length ? forkJoin(pending).pipe(map(() => undefined)) : of(undefined);
   }
 
+  // Opzione scelta di un filtro di tipi utenza: nel campo lo stesso chip dell'elenco.
+  typeOptionOf(d: FilterDef): TOption | null {
+    if (d.type !== 'select') return null;
+    const o = this.opts(d).find(x => x.value === this.values[d.key]);
+    return o?.typeChip ? o : null;
+  }
+
   opts(d: FilterDef): TOption[] {
-    return this.options[d.key] ?? [];
+    return this.shown[d.key] ?? this.options[d.key] ?? [];
   }
 
   set(key: string, v: unknown): void {
@@ -193,5 +211,7 @@ export class ListFiltersComponent implements OnInit, OnChanges {
   private refresh(): void {
     this.chips = toChips(this.defs, this.values, this.options);
     this.advancedCount = countAdvanced(this.defs, this.values);
+    this.shown = facetOptions(this.defs, this.options, this.values, this.chips, this.items,
+      !!this.text.trim() || this.extraChips.length > 0);
   }
 }

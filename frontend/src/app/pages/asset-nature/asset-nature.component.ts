@@ -1,4 +1,5 @@
 import {ChangeDetectionStrategy, Component} from '@angular/core';
+import {NgTemplateOutlet} from '@angular/common';
 import {AbstractComponent} from '../../core/components/abstract.component';
 import {AssetNature} from './entity/asset-nature.entity';
 import {AssetNaturesService} from './asset-nature.service';
@@ -9,7 +10,7 @@ import {assetNatureFilters} from './asset-nature-filters';
 @Component({
   selector: 'app-asset-nature',
   standalone: true,
-  imports: [DataTableAssetNatureComponent, ListFiltersComponent],
+  imports: [NgTemplateOutlet, DataTableAssetNatureComponent, ListFiltersComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './asset-nature.component.html'
 })

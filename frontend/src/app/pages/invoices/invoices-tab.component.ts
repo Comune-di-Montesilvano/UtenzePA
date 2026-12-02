@@ -8,6 +8,7 @@ import {SDI_STATUS_LABELS, SdiStatus} from './sdi-status';
 import {EntityNavigatorService} from '../../core/services/entity-navigator.service';
 import {DateHelper} from '../../core/helpers/date.helper';
 import {groupByYear, keepOpen, SheetGroup, SheetGroupsComponent} from '../../core/components/entity-sheet/sheet-groups.component';
+import {formatEuro} from '../../core/helpers/number-format';
 
 interface Row {
   id: number;
@@ -25,7 +26,7 @@ const yearSummary = (rows: Row[]): string =>
   eur(Math.round(rows.filter(r => !r.rejected).reduce((sum, r) => sum + r.total, 0) * 100) / 100);
 
 const dateIt = (iso: string | null | undefined): string => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
-const eur = (n: number): string => n.toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
+const eur = (n: number): string => formatEuro(n);
 const isoOf = (v: Date | string | null | undefined): string =>
   !v ? '' : typeof v === 'string' ? v.slice(0, 10) : (DateHelper.toLocalIsoString(v) ?? '');
 

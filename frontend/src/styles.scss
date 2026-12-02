@@ -34,10 +34,385 @@ li a {
   color: inherit !important;
 }
 
-ul.sidebar-menu li {
-    margin-left: 14px;
-    margin-top: 4px;
-    margin-bottom: 9px;
+// Elenchi: tabella con intestazione fissa che scorre nel suo riquadro, righe
+// cliccabili (ListRowDirective), celle su una riga con i puntini, colonne di
+// testo lungo su due righe al massimo, celle vuote con «—».
+// Paginatore: riga bassa e sobria. Menu delle righe senza riquadro, frecce
+// senza bordo, numeri allineati; una linea sottile lo separa dalla tabella.
+.mat-mdc-paginator {
+  background: transparent;
+  font-size: 13px;
+  color: var(--app-muted);
+  border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+
+  .mat-mdc-paginator-container {
+    min-height: 40px;
+    padding: 0 4px;
+    justify-content: flex-end;
+  }
+
+  .mat-mdc-paginator-page-size {
+    align-items: center;
+    margin-right: 8px;
+  }
+
+  .mat-mdc-paginator-page-size-label {
+    margin: 0 4px 0 0;
+  }
+
+  .mat-mdc-paginator-page-size-select {
+    width: 64px;
+    margin: 0;
+
+    .mdc-notched-outline { display: none; }
+    .mat-mdc-text-field-wrapper { padding: 0 8px; border-radius: 6px; }
+    .mat-mdc-text-field-wrapper:hover { background: color-mix(in srgb, currentColor 6%, transparent); }
+    .mat-mdc-select-value { color: var(--app-text, inherit); font-weight: 600; }
+  }
+
+  .mat-mdc-paginator-range-label {
+    margin: 0 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mat-mdc-paginator-navigation-first,
+  .mat-mdc-paginator-navigation-previous,
+  .mat-mdc-paginator-navigation-next,
+  .mat-mdc-paginator-navigation-last {
+    --mat-icon-button-state-layer-size: 32px;
+    width: 32px;
+    height: 32px;
+    padding: 4px;
+
+    .mat-mdc-button-touch-target { display: none; }
+    .mat-mdc-paginator-icon { width: 22px; }
+  }
+}
+
+// Menu dei filtri degli elenchi: voci basse (Material le fa da 48px).
+.lf-panel .mat-mdc-option {
+  min-height: 32px;
+}
+
+// Pagina elenco: riempie l'area dei contenuti senza farla scorrere; scorre solo
+// la tabella (una sola barra verticale) e il paginatore resta in fondo.
+// Struttura: .app-list-page > filtri + .app-list-body > tabella > .app-list-scroll.
+.app-list-page {
+  // Occupa anche il margine in fondo di .content: il paginatore arriva al bordo.
+  height: calc(100% + 1rem);
+  margin-bottom: -1rem;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-list-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-top: 0.5rem;
+
+  > * {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  // Tabelle scritte nella pagina (impianti, atti, complessi): barra di
+  // caricamento e paginatore alti quanto il contenuto, scorre solo la tabella.
+  > mat-progress-bar,
+  > mat-paginator,
+  mat-paginator {
+    flex: 0 0 auto;
+  }
+}
+
+.app-list-scroll {
+  overflow: auto;
+  scrollbar-width: thin;
+  // Fuori da .app-list-page (pagine non ancora convertite): altezza massima fissa.
+  max-height: calc(100vh - 250px);
+
+  .app-list-body & {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+}
+
+// Testo solo per i lettori di schermo. Il CSS della CDK si carica solo con alcuni
+// componenti Material: la regola serve anche nelle pagine che non li usano.
+.cdk-visually-hidden {
+  border: 0;
+  clip: rect(0 0 0 0);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  width: 1px;
+  white-space: nowrap;
+}
+
+// Tabelle HTML semplici (anagrafiche piccole: tipi di atto, destinazioni):
+// stesso aspetto degli elenchi, senza mat-table.
+table.app-simple-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+
+  th {
+    text-align: left;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--app-muted);
+    padding: 10px;
+    border-bottom: 1px solid var(--app-border);
+  }
+
+  td {
+    padding: 8px 10px;
+    line-height: 1.35;
+    border-bottom: 1px solid var(--app-surface-2);
+  }
+
+  th:first-child,
+  td:first-child {
+    padding-left: 16px;
+  }
+
+  th.num,
+  td.num {
+    text-align: right;
+    width: 1%;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  td.col-actions {
+    width: 1%;
+    text-align: right;
+    padding: 0 4px;
+  }
+
+  td.cell-empty {
+    padding: 1rem 16px;
+    color: var(--app-muted);
+  }
+
+  tbody tr.clickable {
+    cursor: pointer;
+
+    &:hover {
+      background: var(--app-surface-2);
+    }
+  }
+}
+
+// Densità compatta: righe alte quanto il contenuto (una riga di testo ~36px),
+// margini laterali ridotti rispetto ai 16px di Material.
+table.app-list-table {
+  width: 100%;
+
+  tr.mat-mdc-header-row {
+    height: 40px;
+  }
+
+  tr.mat-mdc-row {
+    height: auto;
+  }
+
+  // Le intestazioni vanno a capo: non devono allargare le colonne strette.
+  th.mat-mdc-header-cell {
+    white-space: normal;
+    line-height: 1.25;
+    font-size: 12px;
+    color: var(--app-muted);
+    padding: 0 10px;
+  }
+
+  td.mat-mdc-cell {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 260px;
+    padding: 8px 10px;
+    line-height: 1.35;
+  }
+
+  th.mat-mdc-header-cell:first-child,
+  td.mat-mdc-cell:first-child {
+    padding-left: 16px;
+  }
+
+  // Colonne corte strette sul contenuto: lo spazio in più va solo alle
+  // colonne di testo (cell-grow sull'intestazione e sulla cella, o cell-long).
+  th.mat-mdc-header-cell,
+  td.mat-mdc-cell {
+    width: 1%;
+  }
+
+  th.cell-grow,
+  td.cell-grow,
+  td.cell-long {
+    width: auto;
+  }
+
+  td.mat-mdc-cell:empty::after {
+    content: '—';
+    color: var(--app-muted);
+  }
+
+  td.cell-long {
+    max-width: 360px;
+    min-width: 160px;
+    white-space: normal;
+
+    > .clamp {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      overflow: hidden;
+    }
+  }
+
+  .cell-title {
+    font-weight: 600;
+  }
+
+  // Icona + testo (tipologia, funzione): icona grigia piccola.
+  .cell-icon-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+
+    .mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+      color: var(--app-muted);
+    }
+  }
+
+  // Icona piccola accanto a un valore (rinnovo tacito) o al posto di «Sì».
+  .cell-inline-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+    vertical-align: middle;
+    color: var(--app-muted);
+  }
+
+  // Importo negativo (rimanenza sforata) e testo secondario dentro una cella.
+  .num-neg {
+    color: var(--tone-danger-fg);
+    font-weight: 600;
+  }
+
+  .cell-muted {
+    color: var(--app-muted);
+  }
+
+  // Più chip in una cella: vanno a capo tra loro.
+  td.cell-chips {
+    white-space: normal;
+    min-width: 120px;
+
+    app-type-chip {
+      display: inline-block;
+      margin: 1px 4px 1px 0;
+    }
+  }
+
+  .cell-yes {
+    color: var(--tone-ok-fg);
+  }
+
+  // Icona del tipo al posto del nome (impianti): nome nel tooltip.
+  .cell-type-icon {
+    vertical-align: middle;
+    color: var(--app-muted);
+  }
+
+  // Colonna dell'icona sola (funzioni, tipologie).
+  .col-icon .mat-icon {
+    color: var(--app-muted);
+  }
+
+  .cell-sub {
+    display: block;
+    font-size: 12px;
+    color: var(--app-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  // Riga grigia sotto un tag (es. intestatario): larga quanto il tag, con i
+  // puntini. width 0 + min-width 100% = non conta nella larghezza della colonna.
+  .cell-sub-short {
+    width: 0;
+    min-width: 100%;
+    white-space: nowrap;
+  }
+
+  th.num, td.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  th.num .mat-sort-header-container {
+    justify-content: flex-end;
+  }
+
+  .col-actions {
+    width: 48px;
+    text-align: right;
+  }
+
+  // Senza colonna cell-grow lo spazio in più va alla colonna del menu (in
+  // fondo a destra), non distribuito tra tutte le colonne.
+  &:not(:has(.cell-grow)) .col-actions {
+    width: auto;
+  }
+
+  // Pulsante ⋮ compatto: quello standard (48px) alzerebbe ogni riga.
+  td.col-actions {
+    padding-top: 0;
+    padding-bottom: 0;
+
+    .mat-mdc-icon-button {
+      --mat-icon-button-state-layer-size: 32px;
+      width: 32px;
+      height: 32px;
+      padding: 4px;
+    }
+
+    .mat-mdc-button-touch-target {
+      display: none;
+    }
+  }
+
+  tr.clickable-row {
+    cursor: pointer;
+
+    &:hover {
+      background-color: var(--app-surface-2);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--app-link);
+      outline-offset: -2px;
+    }
+  }
+
+  // Ultima riga aperta: resta segnata dopo la chiusura della scheda.
+  tr.last-opened {
+    box-shadow: inset 3px 0 0 var(--app-link);
+    background-color: var(--app-surface-2);
+  }
 }
 
 textarea,
@@ -404,6 +779,18 @@ html.theme-dark .only-dark { display: revert !important; }
   --entity-party: light-dark(#be185d, #f472b6);
   --entity-chapter: light-dark(#4d7c0f, #a3e635);
   --entity-act: light-dark(#475569, #94a3b8);
+  // Tipo contatore (hard_type): colori fissi, unica fonte per tutta l'app
+  // (HardTypeColor/HardTypePinColor li leggono da qui). -solid = fondo pieno
+  // con icona bianca (mappa), uguale nei due temi; senza suffisso = testo e
+  // icone sulla pagina, più chiaro nel tema scuro.
+  --type-water-solid: #1d4ed8;
+  --type-light-solid: #a16207;
+  --type-gas-solid: #c2410c;
+  --type-internet-solid: #15803d;
+  --type-water: light-dark(var(--type-water-solid), #60a5fa);
+  --type-light: light-dark(var(--type-light-solid), #facc15);
+  --type-gas: light-dark(var(--type-gas-solid), #fb923c);
+  --type-internet: light-dark(var(--type-internet-solid), #4ade80);
   --sheet-border: var(--app-border);
   --sheet-muted: var(--app-muted);
 }
@@ -514,6 +901,18 @@ html.theme-dark .only-dark { display: revert !important; }
 
 // Sottotitolo delle pagine elenco (sotto l'h1).
 .list-subtitle { color: light-dark(#6a7282, #9a9aa3); margin: -0.5rem 0 1rem; }
+
+// Titolo di pagina con sottotitolo: sulla stessa riga, per lasciare spazio all'elenco.
+h1:has(+ .list-subtitle) {
+  display: inline-block;
+  margin: 0 12px 12px 0;
+  font-size: 1.6rem;
+}
+
+h1 + .list-subtitle {
+  display: inline-block;
+  margin: 0 0 12px;
+}
 
 // Marker mappa di immobile/impianto dismesso o utenza cessata (inclusi dai filtri).
 .map-pin--inactive {

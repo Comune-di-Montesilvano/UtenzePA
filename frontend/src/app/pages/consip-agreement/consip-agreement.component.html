@@ -1,6 +1,9 @@
-<div style="padding: 1rem;">
-  <h1>Convenzioni CONSIP</h1>
-  <p class="list-subtitle">Convenzioni quadro CONSIP e fornitori aggiudicatari.</p>
+<div class="app-list-page">
+  <div class="app-list-head">
+    <h1>Convenzioni CONSIP</h1>
+    <p class="list-subtitle">Convenzioni quadro CONSIP e fornitori aggiudicatari.</p>
+  </div>
+
   @if (recommended.length) {
     <section class="agreement-advice" aria-label="Per un'utenza nuova">
       <h2>Per un'utenza nuova aderire a</h2>
@@ -22,9 +25,11 @@
     </section>
   }
   <app-list-filters [defs]="filterDefs" [values]="filterValues" placeholder="Cerca nome, CIG master, descrizione..."
-                    (valuesChange)="onFiltersChange($event)" (quickSearch)="onQuickSearch($event)"></app-list-filters>
-  <div style="margin-top: 1rem;">
-    <app-data-table-consip-agreement [data]="list"
+                    (valuesChange)="onFiltersChange($event)" (quickSearch)="onQuickSearch($event)">
+    <ng-container [ngTemplateOutlet]="dataTable.toolbarTpl"></ng-container>
+  </app-list-filters>
+  <div class="app-list-body">
+    <app-data-table-consip-agreement #dataTable [data]="list"
       [loading]="loading"
       (onSave)="onSave($event)"
       (onDelete)="onDelete($event)"

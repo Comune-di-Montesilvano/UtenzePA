@@ -1,4 +1,8 @@
-import {ChangeDetectionStrategy, Component, Type} from '@angular/core';
+import {ChangeDetectionStrategy, Component, Type, TemplateRef, ViewChild} from '@angular/core';
+import {deletedStatus} from '../../core/helpers/entity-status';
+import {StatusBadgeComponent} from '../../core/components/entity-sheet/status-badge.component';
+import {RowMenuComponent} from '../../core/components/list/row-menu.component';
+import {ListRowDirective} from '../../core/components/list/list-row.directive';
 import {MatTableModule} from '@angular/material/table';
 import {MatSortModule} from '@angular/material/sort';
 import {MatPaginatorModule} from '@angular/material/paginator';
@@ -6,7 +10,6 @@ import {MatButtonModule} from '@angular/material/button';
 import {MatIconModule} from '@angular/material/icon';
 import {MatTooltipModule} from '@angular/material/tooltip';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
-import {HasRoleDirective} from '../../core/directives/has-role.directive';
 import {ScreenSizeService} from '../../services/screen-size.service';
 import {ListToolbarComponent} from '../../core/components/list/list-toolbar.component';
 import {AbstractDataTableComponent} from '../../core/components/abstract-data-table.component';
@@ -18,15 +21,17 @@ import {AssetNatureEditDialogComponent} from './asset-nature-edit-dialog.compone
 @Component({
   selector: 'app-data-table-asset-nature',
   standalone: true,
-  imports: [ListToolbarComponent, 
+  imports: [StatusBadgeComponent, ListRowDirective, RowMenuComponent, ListToolbarComponent, 
     MatTableModule, MatSortModule, MatPaginatorModule, MatButtonModule, MatIconModule,
-    MatTooltipModule, MatProgressBarModule, HasRoleDirective
+    MatTooltipModule, MatProgressBarModule
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './data-table-asset-nature.component.html'
 })
 export class DataTableAssetNatureComponent extends AbstractDataTableComponent<AssetNature> {
-  displayedColumns = ['actions', 'id', 'icon', 'name', 'functions'];
+  @ViewChild('toolbar', {static: true}) toolbarTpl!: TemplateRef<unknown>;
+  readonly deletedTag = deletedStatus();
+  displayedColumns = ['icon', 'name', 'functions', 'actions'];
   iconFallback = ICON_FALLBACK;
 
   constructor(screen: ScreenSizeService) {

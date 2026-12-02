@@ -1,5 +1,6 @@
 import {DERIVATION_REASON_LABEL, DerivationReason} from '../../core/services/anomalies.service';
 import {formatMonths} from '../budget-chapters/stats-months';
+import {formatEuro} from '../../core/helpers/number-format';
 
 // GET /utilities/:id/chapter-info: da dove viene il capitolo dell'utenza.
 export interface ChapterInfo {
@@ -30,6 +31,6 @@ export function chapterOriginText(info: ChapterInfo): string {
 }
 
 export function paidElsewhereText(p: PaidElsewhere): string {
-  const amount = p.amount.toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
+  const amount = formatEuro(p.amount);
   return `Pagata anche su ${p.chapter_label}: ${formatMonths(p.months)} (${amount})`;
 }

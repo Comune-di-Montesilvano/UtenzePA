@@ -12,9 +12,10 @@ import {chapterLabel, Commitment, competenceLabel} from '../../commitments/commi
 import {CommitmentService} from '../../commitments/commitment.service';
 import {SpendingService} from '../../spending/spending.service';
 import type {ChapterSummary} from '../../spending/spending.model';
+import {formatEuro} from '../../../core/helpers/number-format';
 
 const eur = (n: number | null | undefined): string =>
-  n === null || n === undefined ? '—' : n.toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
+  n === null || n === undefined ? '—' : formatEuro(n);
 
 // Tab "Impegni e capitoli" della scheda contratto di fornitura: riepilogo per
 // capitolo (calcolato) e impegni collegati (N-N, si aprono nella loro scheda).

@@ -12,19 +12,22 @@ import {MatFormFieldModule} from '@angular/material/form-field';
 import {MatInputModule} from '@angular/material/input';
 import {MatSelectModule} from '@angular/material/select';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
-import {HasRoleDirective} from '../../core/directives/has-role.directive';
+import {ListRowDirective} from '../../core/components/list/list-row.directive';
+import {RowMenuComponent} from '../../core/components/list/row-menu.component';
+import {StatusBadgeComponent} from '../../core/components/entity-sheet/status-badge.component';
+import {TypeCountsComponent} from '../../core/components/type-counts.component';
+import {inspectionStatusInfo, plantStatus, positionStatusInfo} from '../../core/helpers/entity-status';
+import {listSortData, readSavedSort, saveSort} from '../../core/helpers/list-sort';
 import {ConfirmDialogComponent, ConfirmDialogData} from '../../core/components/confirm-dialog.component';
 import {PlantFilters, PlantService} from './plant.service';
 import {
   INSPECTION_LABEL,
-  inspectionBadge,
   Plant,
   PLANT_STATUS_LABEL,
   PLANT_TYPE_ICON,
   PLANT_TYPE_LABEL,
   PlantType,
   POSITION_LABEL,
-  positionBadge,
 } from './plant.model';
 import {PlantEditDialogComponent, PlantEditDialogData} from './plant-edit-dialog.component';
 import {openSheet} from '../../core/components/entity-sheet/sheet-utils';
@@ -69,113 +72,96 @@ const readPageSize = (): number => {
   standalone: true,
   imports: [
     FormsModule, MatTableModule, MatSortModule, MatPaginatorModule, MatButtonModule, MatIconModule,
-    MatTooltipModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatProgressBarModule, HasRoleDirective,
-    ListFiltersComponent, ListToolbarComponent, ListSignalsComponent,
+    MatTooltipModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatProgressBarModule,
+    ListFiltersComponent, ListToolbarComponent, ListSignalsComponent, ListRowDirective, RowMenuComponent,
+    StatusBadgeComponent, TypeCountsComponent,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
-    <div style="padding: 1rem;">
-      <h1>Impianti</h1>
-      <p class="list-subtitle">Impianti tecnologici degli immobili e del territorio: dati tecnici, verifiche periodiche, utenze collegate.</p>
+    <div class="app-list-page">
+      <div class="app-list-head">
+        <h1>Impianti</h1>
+        <p class="list-subtitle">Impianti tecnologici degli immobili e del territorio: dati tecnici, verifiche periodiche, utenze collegate.</p>
+      </div>
+
       <app-list-filters [defs]="filterDefs" [values]="filterValues" placeholder="Cerca codice, nome, indirizzo, immobile, utenza..."
                         (valuesChange)="onFilters($event)" (quickSearch)="query = $event; applyFilter()"
-                        [extraChips]="signalChips" (extraChipRemoved)="setSignal(null)"></app-list-filters>
-      <app-list-signals [signals]="signals" [reloadToken]="signalsToken" [activeKey]="signal?.key ?? null"
-                        (selected)="setSignal($event)"></app-list-signals>
-
-      <div style="margin-top: 1rem;">
-        <app-list-toolbar [count]="dataSource.filteredData.length" createLabel="Nuovo impianto"
+                        [extraChips]="signalChips" (extraChipRemoved)="setSignal(null)" [items]="dataSource.filteredData">
+        <app-list-signals [signals]="signals" [reloadToken]="signalsToken" [activeKey]="signal?.key ?? null" (selected)="setSignal($event)"></app-list-signals>
+        <app-list-toolbar [count]="dataSource.filteredData.length" [inline]="true" createLabel="Nuovo impianto"
                           [columns]="allColumns" [selectedColumns]="selectedColumns"
                           (selectedColumnsChange)="onColumnsChange($event)"
                           [exportable]="true" (export)="exportCsv()" (create)="openDialog()"></app-list-toolbar>
-        @if (typeCounts().length > 1) {
-          <div style="margin-bottom: 0.5rem; color: var(--app-muted); font-size: 0.85rem;">
-            @for (c of typeCounts(); track c.type; let first = $first) {
-              {{ first ? '' : ' · ' }}{{ c.count }} {{ typeLabel[c.type].toLowerCase() }}
-            }
-          </div>
+      </app-list-filters>
+
+      <div class="app-list-body">
+        @if (loading) {
+          <mat-progress-bar mode="indeterminate"></mat-progress-bar>
         }
-      </div>
+        <div class="app-list-scroll">
+          <table mat-table [dataSource]="dataSource" matSort [matSortActive]="savedSort.active" [matSortDirection]="savedSort.direction" class="app-list-table">
+            <ng-container matColumnDef="actions" stickyEnd>
+              <th mat-header-cell *matHeaderCellDef class="col-actions"><span class="cdk-visually-hidden">Azioni</span></th>
+              <td mat-cell *matCellDef="let item" class="col-actions">
+                <app-row-menu (open)="openDialog(item)" (remove)="remove(item)"></app-row-menu>
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="type">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Tipo</th>
+              <td mat-cell *matCellDef="let item" class="col-icon">
+                <mat-icon class="cell-type-icon" [matTooltip]="typeLabel[asPlant(item).type]" [attr.aria-label]="typeLabel[asPlant(item).type]">{{ typeIcon[asPlant(item).type] }}</mat-icon>
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="code">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Codice</th>
+              <td mat-cell *matCellDef="let item">{{ item.code }}</td>
+            </ng-container>
+            <ng-container matColumnDef="name">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header class="cell-grow">Nome</th>
+              <td mat-cell *matCellDef="let item" class="cell-grow">
+                <span class="cell-title">{{ item.name }}</span>
+                @if (item.address) { <span class="cell-sub">{{ item.address }} {{ item.civic_number ?? '' }}</span> }
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="asset">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Immobili</th>
+              <td mat-cell *matCellDef="let item" class="cell-long">
+                <span class="clamp" [matTooltip]="assetsText(item)" matTooltipShowDelay="400">{{ assetsText(item) }}</span>
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="utilities">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Utenze</th>
+              <td mat-cell *matCellDef="let item" [matTooltip]="utilitiesText(item)" matTooltipShowDelay="400">
+                <app-type-counts [utilities]="item.utilities"></app-type-counts>
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="position">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Posizione</th>
+              <td mat-cell *matCellDef="let item"><app-status-badge size="sm" [info]="positionTag(asPlant(item).position_quality)"></app-status-badge></td>
+            </ng-container>
+            <ng-container matColumnDef="inspection">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Verifiche</th>
+              <td mat-cell *matCellDef="let item">
+                @if (inspectionTag(asPlant(item).inspection_status); as tag) { <app-status-badge size="sm" [info]="tag"></app-status-badge> }
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="status">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Stato</th>
+              <td mat-cell *matCellDef="let item"><app-status-badge size="sm" [info]="statusTag(asPlant(item).status)"></app-status-badge></td>
+            </ng-container>
 
-      @if (loading) {
-        <mat-progress-bar mode="indeterminate"></mat-progress-bar>
-      }
-      <div style="margin-top: 0.75rem; overflow-x: auto;">
-        <table mat-table [dataSource]="dataSource" matSort style="width: 100%; min-width: 1100px;">
-          <ng-container matColumnDef="actions">
-            <th mat-header-cell *matHeaderCellDef style="width: 110px;">Azioni</th>
-            <td mat-cell *matCellDef="let item" style="white-space: nowrap;">
-              <button mat-icon-button (click)="openDialog(item)" matTooltip="Dettaglio impianto"><mat-icon>edit</mat-icon></button>
-              <button mat-icon-button (click)="remove(item)" [appHasRole]="['Admin','Operatore']" matTooltip="Elimina"><mat-icon>delete</mat-icon></button>
-            </td>
-          </ng-container>
-          <ng-container matColumnDef="type">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Tipo</th>
-            <td mat-cell *matCellDef="let item" style="white-space: nowrap;">
-              <mat-icon style="vertical-align: middle; color: light-dark(#4b5563, #b4b4bb); margin-right: 4px;">{{ typeIcon[asPlant(item).type] }}</mat-icon>{{ typeLabel[asPlant(item).type] }}
-            </td>
-          </ng-container>
-          <ng-container matColumnDef="code">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Codice</th>
-            <td mat-cell *matCellDef="let item">{{ item.code }}</td>
-          </ng-container>
-          <ng-container matColumnDef="name">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Nome</th>
-            <td mat-cell *matCellDef="let item">
-              {{ item.name }}
-              @if (item.address) {
-                <div style="color: var(--app-muted); font-size: 0.75rem;">{{ item.address }} {{ item.civic_number ?? '' }}</div>
-              }
-            </td>
-          </ng-container>
-          <ng-container matColumnDef="asset">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Immobili</th>
-            <td mat-cell *matCellDef="let item">
-              @for (a of asPlant(item).assets; track a.id; let last = $last) {
-                <a href="" (click)="$event.preventDefault(); openAsset(a.id)" matTooltip="Apri l'immobile">{{ a.asset_name }}</a>{{ last ? '' : ', ' }}
-              }
-            </td>
-          </ng-container>
-          <ng-container matColumnDef="utilities">
-            <th mat-header-cell *matHeaderCellDef>Utenze</th>
-            <td mat-cell *matCellDef="let item" style="font-size: 0.8rem;">{{ utilitiesText(item) }}</td>
-          </ng-container>
-          <ng-container matColumnDef="position">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Posizione</th>
-            <td mat-cell *matCellDef="let item">
-              @let pb = posBadge(item);
-              <span [style.background]="pb.bg" [style.color]="pb.fg" class="pl-badge">{{ positionLabel[asPlant(item).position_quality] }}</span>
-            </td>
-          </ng-container>
-          <ng-container matColumnDef="inspection">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Verifiche</th>
-            <td mat-cell *matCellDef="let item">
-              @if (item.inspection_status) {
-                @let ib = inspBadge(item);
-                <span [style.background]="ib.bg" [style.color]="ib.fg" class="pl-badge">{{ inspectionText(item) }}</span>
-              }
-            </td>
-          </ng-container>
-          <ng-container matColumnDef="status">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Stato</th>
-            <td mat-cell *matCellDef="let item">{{ statusLabel[asPlant(item).status] }}</td>
-          </ng-container>
-
-          <tr mat-header-row *matHeaderRowDef="columns; sticky: true"></tr>
-          <tr mat-row *matRowDef="let row; columns: columns;"></tr>
-          <tr class="mat-row" *matNoDataRow>
-            <td class="mat-cell" [attr.colspan]="columns.length" style="padding: 1rem; color: var(--app-muted);">Nessun impianto trovato.</td>
-          </tr>
-        </table>
+            <tr mat-header-row *matHeaderRowDef="columns; sticky: true"></tr>
+            <tr mat-row *matRowDef="let row; columns: columns;"
+                (appListRow)="openDialog(row)" [appListRowLink]="'/plants?selectedId=' + row.id" [appListRowLastOpened]="row.id === lastOpenedId"></tr>
+            <tr class="mat-row" *matNoDataRow>
+              <td class="mat-cell" [attr.colspan]="columns.length">Nessun impianto trovato.</td>
+            </tr>
+          </table>
+        </div>
+        <mat-paginator [pageSizeOptions]="[25, 50, 100]" [pageSize]="pageSize" showFirstLastButtons (page)="onPage($event)"></mat-paginator>
       </div>
-      <mat-paginator [pageSizeOptions]="[25, 50, 100]" [pageSize]="pageSize" showFirstLastButtons (page)="onPage($event)"></mat-paginator>
     </div>
   `,
-  styles: [`
-    .pl-badge {
-      display: inline-block; white-space: nowrap; border-radius: 10px; padding: 1px 8px; font-size: 0.75rem;
-    }
-  `],
 })
 export class PlantsComponent implements OnInit, AfterViewInit {
   private service = inject(PlantService);
@@ -194,8 +180,14 @@ export class PlantsComponent implements OnInit, AfterViewInit {
   selectedColumns: IColumnDef[] = readColumns(this.allColumns);
 
   get columns(): string[] {
-    return ['actions', ...this.selectedColumns.map(c => c.field)];
+    return [...this.selectedColumns.map(c => c.field), 'actions'];
   }
+
+  readonly savedSort = readSavedSort('Impianti');
+  lastOpenedId: number | null = null;
+  readonly positionTag = positionStatusInfo;
+  readonly inspectionTag = inspectionStatusInfo;
+  readonly statusTag = plantStatus;
 
   onColumnsChange(cols: IColumnDef[]): void {
     this.selectedColumns = cols;
@@ -229,9 +221,12 @@ export class PlantsComponent implements OnInit, AfterViewInit {
         case 'asset': return this.assetsText(p).toLowerCase();
         case 'position': return p.position_quality;
         case 'inspection': return p.inspection_status ?? '';
+        case 'utilities': return p.utilities?.length ?? 0;
+        case 'status': return PLANT_STATUS_LABEL[p.status];
         default: return String((p as unknown as Record<string, unknown>)[column] ?? '').toLowerCase();
       }
     };
+    this.dataSource.sortData = listSortData<Plant>((p, column) => this.dataSource.sortingDataAccessor(p, column));
     this.dataSource.filterPredicate = (p, q) => {
       if (!q) return true;
       const haystack = [p.code, p.name, p.address, p.toponym, ...(p.assets ?? []).flatMap(a => [a.asset_name, a.associated_building]),
@@ -247,19 +242,12 @@ export class PlantsComponent implements OnInit, AfterViewInit {
 
   ngAfterViewInit(): void {
     this.dataSource.sort = this.sort;
+    this.sort.sortChange.subscribe(sort => saveSort('Impianti', sort));
     this.dataSource.paginator = this.paginator;
   }
 
   asPlant(p: Plant): Plant {
     return p;
-  }
-
-  posBadge(p: Plant): {bg: string; fg: string} {
-    return positionBadge(p.position_quality);
-  }
-
-  inspBadge(p: Plant): {bg: string; fg: string} {
-    return inspectionBadge(p.inspection_status);
   }
 
   inspectionText(p: Plant): string {
@@ -290,6 +278,7 @@ export class PlantsComponent implements OnInit, AfterViewInit {
   }
 
   openDialog(item?: Plant, plantId?: number): void {
+    this.lastOpenedId = item?.id ?? plantId ?? null;
     openSheet<PlantEditDialogComponent, PlantEditDialogData, Plant | null>(this.dialog, PlantEditDialogComponent, {
       plantId: item?.id ?? plantId ?? null,
     }).afterClosed().subscribe(saved => {

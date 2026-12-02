@@ -11,7 +11,7 @@ import {MatPaginatorIntl} from '@angular/material/paginator';
 export function getItalianPaginatorIntl(): MatPaginatorIntl {
   const paginatorIntl = new MatPaginatorIntl();
 
-  paginatorIntl.itemsPerPageLabel = 'Elementi per pagina:';
+  paginatorIntl.itemsPerPageLabel = 'Righe per pagina';
   paginatorIntl.nextPageLabel = 'Pagina successiva';
   paginatorIntl.previousPageLabel = 'Pagina precedente';
   paginatorIntl.firstPageLabel = 'Prima pagina';

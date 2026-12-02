@@ -7,6 +7,7 @@ import {EntityNavigatorService} from '../../core/services/entity-navigator.servi
 import {DateHelper} from '../../core/helpers/date.helper';
 import {InvoicesTabComponent} from '../invoices/invoices-tab.component';
 import {groupByYear, keepOpen, SheetGroup, SheetGroupsComponent} from '../../core/components/entity-sheet/sheet-groups.component';
+import {formatEuro, formatNumber} from '../../core/helpers/number-format';
 
 interface Row {
   invoiceId: number;
@@ -22,7 +23,7 @@ type ChapterRef = {chapter_code?: string | null; article?: number | string | nul
 const chapterCode = (c: ChapterRef): string => (c?.chapter_code ? `${c.chapter_code}/${c.article ?? 0}` : '');
 
 const dateIt = (iso: string | null | undefined): string => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
-const eur = (n: number): string => n.toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
+const eur = (n: number): string => formatEuro(n);
 
 // Data fattura come 'AAAA-MM-GG': stringa così com'è, oppure il giorno locale
 // del Date creato da class-transformer (mezzanotte UTC = stesso giorno in Italia).
@@ -64,7 +65,7 @@ const isoOf = (v: Date | string | null | undefined): string =>
                   <td>{{ dateIt(r.iso) }}</td>
                   <td>{{ r.number }}</td>
                   <td>{{ r.period }}</td>
-                  <td>{{ r.consumption === null ? '' : r.consumption.toLocaleString('it-IT') }}</td>
+                  <td>{{ r.consumption === null ? '' : formatNumber(r.consumption, 0, 3) }}</td>
                   <td>{{ eur(r.amount) }}</td>
                   <td>{{ r.chapter }}</td>
                 </tr>
@@ -80,6 +81,7 @@ const isoOf = (v: Date | string | null | undefined): string =>
   `],
 })
 export class UtilityInvoicesTabComponent implements OnInit {
+  readonly formatNumber = formatNumber;
   @Input({required: true}) utilityId!: number;
   @Input() canEdit = false;
   // Contratto aperto dell'utenza (se uno solo): precompila la nuova fattura.

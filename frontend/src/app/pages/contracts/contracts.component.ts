@@ -1,4 +1,5 @@
 import {Component, ChangeDetectionStrategy, ViewChild} from '@angular/core';
+import {NgTemplateOutlet} from '@angular/common';
 import {ActivatedRoute} from '@angular/router';
 import {DataTableContractsComponent} from './data-table-contracts.component';
 import {ListFiltersComponent} from '../../core/components/list/list-filters.component';
@@ -11,7 +12,7 @@ import {Contract} from './entity/contract.entity';
 @Component({
   selector: 'app-contracts',
   standalone: true,
-  imports: [DataTableContractsComponent, ListFiltersComponent, ListSignalsComponent],
+  imports: [NgTemplateOutlet, DataTableContractsComponent, ListFiltersComponent, ListSignalsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './contracts.component.html'
 })

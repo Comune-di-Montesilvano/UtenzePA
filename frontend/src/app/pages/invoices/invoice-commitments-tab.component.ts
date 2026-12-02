@@ -14,9 +14,10 @@ import {EntityNavigatorService} from '../../core/services/entity-navigator.servi
 import type {TOption} from '../../core/types/option.interface';
 import {Commitment, CommitmentRef, commitmentRefLabel} from '../commitments/commitment.model';
 import {annualityFor, InvoiceCommitmentShare} from './entity/invoice-commitment-share.model';
+import {formatEuro} from '../../core/helpers/number-format';
 
 const eur = (n: number | null | undefined): string =>
-  n === null || n === undefined ? '—' : Number(n).toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
+  n === null || n === undefined ? '—' : formatEuro(Number(n));
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 

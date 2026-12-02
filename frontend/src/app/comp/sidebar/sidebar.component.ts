@@ -1,25 +1,30 @@
-import {Component, ChangeDetectionStrategy, OnInit, inject} from '@angular/core';
-
-import {Router, RouterModule} from '@angular/router';
+import {Component, ChangeDetectionStrategy, DestroyRef, ElementRef, OnInit, afterNextRender, inject, Injector} from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {NavigationEnd, Router, RouterModule} from '@angular/router';
+import {filter} from 'rxjs';
 import {MatIconModule} from '@angular/material/icon';
 import {MatMenuModule} from '@angular/material/menu';
 import {AuthService} from '../../services/auth.service';
 import {VersionService} from '../../services/version.service';
 import {ThemePreference, ThemeService} from '../../core/services/theme.service';
+import {
+  BOTTOM_LINKS,
+  buildNavGroups,
+  groupForUrl,
+  groupToOpen,
+  loadOpenGroups,
+  NavGroup,
+  saveOpenGroups,
+  TOP_LINKS,
+} from './sidebar-menu';
 
-interface MenuItem {
-  label: string;
-  icon: string;
-  route?: string;
-  submenu?: MenuItem[];
-  open?: boolean;
-  // Intestazione di sezione mostrata SOPRA questa voce (solo visiva, nessun
-  // click/collasso) — valorizzata solo sul primo item di ogni gruppo, per
-  // raggruppare per assonanza (es. "PATRIMONIO") senza aggiungere livelli di
-  // click come i submenu (vedi Impostazioni, che resta un submenu vero).
-  groupLabel?: string;
-  // Linea di separazione sopra questa voce (es. Impostazioni, staccate dalle sezioni operative).
-  divider?: boolean;
+// localStorage può lanciare solo a essere letto (storage negato dal browser).
+function safeLocalStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
 }
 
 @Component({
@@ -32,8 +37,13 @@ interface MenuItem {
            })
 export class SidebarComponent implements OnInit {
   appVersion = '';
-  // Voci solo per gli amministratori (le API rispondono 403 agli altri).
-  private readonly isAdmin = inject(AuthService).getCurrentUser()?.role === 'Admin';
+  private readonly router = inject(Router);
+  private readonly authService = inject(AuthService);
+  private readonly versionService = inject(VersionService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly injector = inject(Injector);
+  private readonly storage = safeLocalStorage();
 
   readonly theme = inject(ThemeService);
 
@@ -47,87 +57,68 @@ export class SidebarComponent implements OnInit {
     return this.themeOptions.find(o => o.value === this.theme.preference())!.icon;
   }
 
-  menu: MenuItem[] = [
-    {label: 'Dashboard', icon: 'home', route: '/dashboard'},
-    {label: 'Mappa', icon: 'map', route: '/map'},
-    {
-      label: 'Immobili',
-      icon: 'apartment',
-      route: '/building',
-      groupLabel: 'Patrimonio',
-    },
-    {label: 'Complessi', icon: 'domain', route: '/complexes'},
-    {
-      label: 'Utenze',
-      icon: 'bolt',
-      route: '/utilities',
-    },
-    {
-      label: 'Impianti',
-      icon: 'settings_input_component',
-      route: '/plants',
-    },
-    {
-      label: 'Contratti immobiliari',
-      icon: 'real_estate_agent',
-      route: '/utilizer-grant',
-    },
-    {label: 'Atti', icon: 'gavel', route: '/acts'},
-    {label: 'Soggetti terzi', icon: 'groups', route: '/third-parties', groupLabel: 'Gestione economica'},
-    {label: 'Capitoli di spesa', icon: 'attach_money', route: '/budget-chapter'},
-    {label: 'Impegni', icon: 'request_quote', route: '/commitments'},
-    {label: 'Fabbisogno', icon: 'query_stats', route: '/forecast'},
-    {label: 'Fatture', icon: 'receipt_long', route: '/invoices'},
-    {label: 'Contratti di fornitura', icon: 'description', route: '/contracts'},
-    {label: 'Convenzioni CONSIP', icon: 'handshake', route: '/consip-agreement'},
-    {label: 'Impostazioni', icon: 'settings', divider: true, submenu: [
-        {label: 'Tipologie immobili', icon: 'category', route: '/asset-nature'},
-        {label: 'Funzioni immobili', icon: 'widgets', route: '/asset-function'},
-        {label: 'Tipologie uso contatore', icon: 'sell', route: '/utility-types'},
-        {label: 'Tipi di atto', icon: 'gavel', route: '/act-types'},
-        {label: 'Destinazioni di spesa', icon: 'place', route: '/spending-destinations'},
-        {label: 'Utenti e ruoli', icon: 'group', route: '/system-users'},
-        {label: 'Log attività', icon: 'history', route: '/audit-log'},
-        {label: 'Backup e manutenzione', icon: 'storage', route: '/backup-import'},
-        {label: 'Import fatture', icon: 'mark_email_read', route: '/invoice-import'},
-        ...(this.isAdmin ? [{label: 'Contabilità', icon: 'account_balance', route: '/accounting-import'}] : []),
-        {label: 'Branding', icon: 'palette', route: '/branding'},
-      ]},
-    {label: 'Guida', icon: 'help_outline', route: '/guida'},
-  ];
+  readonly topLinks = TOP_LINKS;
+  readonly bottomLinks = BOTTOM_LINKS;
+  // Voci solo per gli amministratori (le API rispondono 403 agli altri).
+  readonly groups: NavGroup[] = buildNavGroups(this.authService.getCurrentUser()?.role === 'Admin');
 
-  toggleSubmenu(item: MenuItem) {
-    if (item.submenu) {
-      item.open = !item.open;
-    }
-  }
-
-  onSubmenuItemClick(parent: MenuItem) {
-    this.menu.forEach(m => {
-      if (m !== parent) {
-        m.open = false;
-      }
-    });
-    parent.open = true;
-  }
+  // Gruppi aperti, ricordati nel browser; il gruppo della pagina corrente si
+  // apre da solo a ogni navigazione verso una sua pagina.
+  openGroups = loadOpenGroups(this.storage);
+  activeGroupId: string | null = null;
+  private lastUrl: string | null = null;
 
   // rif. publiccode.yml "url" — non letto a runtime dal frontend (file
   // servito solo per compliance AGID), duplicato qui come costante.
   repoUrl = 'https://github.com/Comune-di-Montesilvano/UtenzePA';
 
-  constructor(private router: Router, private authService: AuthService, private versionService: VersionService) {
-  }
-
   ngOnInit() {
     this.versionService.getVersion().then(v => this.appVersion = v);
+    this.onNavigated(this.router.url);
+    this.router.events
+      .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd), takeUntilDestroyed(this.destroyRef))
+      .subscribe(e => {
+        this.onNavigated(e.urlAfterRedirects);
+        this.revealActive();
+      });
+    this.revealActive();
+  }
+
+  // La voce della vista corrente resta visibile anche se il menu è scorso
+  // (voci in fondo: Log attività, Impostazioni...).
+  private revealActive(): void {
+    // routerLinkActive mette la classe dopo il render: si cerca al giro successivo.
+    afterNextRender(() => setTimeout(() => {
+      const active = (this.host.nativeElement as HTMLElement).querySelector('.menu-item.active-link');
+      active?.scrollIntoView({block: 'nearest'});
+    }), {injector: this.injector});
+  }
+
+  isOpen(id: string): boolean {
+    return this.openGroups.has(id);
+  }
+
+  toggleGroup(id: string): void {
+    if (this.openGroups.has(id)) {
+      this.openGroups.delete(id);
+    } else {
+      this.openGroups.add(id);
+    }
+    saveOpenGroups(this.storage, this.openGroups);
+  }
+
+  private onNavigated(url: string): void {
+    this.activeGroupId = groupForUrl(this.groups, url);
+    const toOpen = groupToOpen(this.groups, this.lastUrl, url);
+    this.lastUrl = url;
+    if (toOpen && !this.openGroups.has(toOpen)) {
+      this.openGroups.add(toOpen);
+      saveOpenGroups(this.storage, this.openGroups);
+    }
   }
 
   logout() {
     this.authService.logout('LOGOUT');
     this.router.navigate(['/login']);
-  }
-
-  onMainItemClick() {
-    this.menu.forEach(m => m.open = false);
   }
 }

@@ -66,6 +66,8 @@ describe('ContractsService', () => {
       expect(qb.where).toHaveBeenCalledWith('contract.deleted = :deleted', { deleted: false });
       expect(qb.leftJoinAndSelect).toHaveBeenCalledWith('contract.supplier', 'supplier');
       expect(qb.leftJoinAndSelect).toHaveBeenCalledWith('contract.utilities', 'utilities');
+      // Tipo delle utenze: colonna Utenze dell'elenco (contate per tipo contatore).
+      expect(qb.leftJoinAndSelect).toHaveBeenCalledWith('utilities.utilityType', 'utilityType');
       expect(qb.leftJoinAndSelect).toHaveBeenCalledWith(
         'contract.consipAgreement',
         'consipAgreement',

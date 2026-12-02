@@ -1,47 +1,34 @@
-<app-list-toolbar [count]="data.length"
+<ng-template #toolbar>
+<app-list-toolbar [count]="data.length" [inline]="true"
                   createLabel="Nuovo utente"
                   (create)="openCreateDialog()"></app-list-toolbar>
+</ng-template>
 
 @if (loading) {
   <mat-progress-bar mode="indeterminate"></mat-progress-bar>
 }
 
-<table mat-table [dataSource]="dataSource" matSort #sort="matSort" class="mat-elevation-z1">
+<div class="app-list-scroll">
+<table mat-table [dataSource]="dataSource" matSort [matSortActive]="savedSort.active" [matSortDirection]="savedSort.direction" #sort="matSort" class="app-list-table mat-elevation-z1">
 
-  <ng-container matColumnDef="actions">
-    <th mat-header-cell *matHeaderCellDef>Azioni</th>
-    <td mat-cell *matCellDef="let item">
-      @if (!item.deleted) {
-        <button mat-icon-button (click)="openEditDialog(item)" [appHasRole]="['Admin', 'Operatore']"
-                matTooltip="Modifica" aria-label="Modifica">
-          <mat-icon>edit</mat-icon>
-        </button>
-      }
-      <button mat-icon-button class="mat-action-danger" (click)="openDeleteDialog(item)"
-              [appHasRole]="['Admin']" matTooltip="Elimina" aria-label="Elimina">
-        <mat-icon>delete</mat-icon>
-      </button>
+  <ng-container matColumnDef="actions" stickyEnd>
+    <th mat-header-cell *matHeaderCellDef class="col-actions"><span class="cdk-visually-hidden">Azioni</span></th>
+    <td mat-cell *matCellDef="let item" class="col-actions">
+      <app-row-menu [deleted]="item.deleted" [roles]="['Admin']" (open)="item.deleted || openEditDialog(item)" (remove)="openDeleteDialog(item)" (restore)="restoreItem(item)"></app-row-menu>
     </td>
   </ng-container>
 
-  <ng-container matColumnDef="id">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>ID</th>
-    <td mat-cell *matCellDef="let item">{{ item.id }}</td>
-  </ng-container>
-
-  <ng-container matColumnDef="firstName">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Nome</th>
-    <td mat-cell *matCellDef="let item">{{ item.firstName }}</td>
-  </ng-container>
-
   <ng-container matColumnDef="lastName">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Cognome</th>
-    <td mat-cell *matCellDef="let item">{{ item.lastName }}</td>
+    <th mat-header-cell *matHeaderCellDef mat-sort-header>Nome</th>
+    <td mat-cell *matCellDef="let item">
+      <span class="cell-title">{{ item.lastName }} {{ item.firstName }}</span>
+      @if (item.username) { <span class="cell-sub">{{ item.username }}</span> }
+    </td>
   </ng-container>
 
   <ng-container matColumnDef="email">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Email</th>
-    <td mat-cell *matCellDef="let item">{{ item.email }}</td>
+    <th mat-header-cell *matHeaderCellDef mat-sort-header class="cell-grow">Email</th>
+    <td mat-cell *matCellDef="let item" class="cell-grow">{{ item.email }}</td>
   </ng-container>
 
   <ng-container matColumnDef="role">
@@ -50,8 +37,8 @@
   </ng-container>
 
   <ng-container matColumnDef="status">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Status</th>
-    <td mat-cell *matCellDef="let item">{{ item.status }}</td>
+    <th mat-header-cell *matHeaderCellDef mat-sort-header>Stato</th>
+    <td mat-cell *matCellDef="let item"><app-status-badge size="sm" [info]="userTag(item.status)"></app-status-badge></td>
   </ng-container>
 
   <ng-container matColumnDef="lastLogin">
@@ -60,16 +47,18 @@
   </ng-container>
 
   <ng-container matColumnDef="create_date">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Data Creazione</th>
-    <td mat-cell *matCellDef="let item">{{ item.create_date | date:'dd/MM/yyyy HH:mm' }}</td>
+    <th mat-header-cell *matHeaderCellDef mat-sort-header>Creato il</th>
+    <td mat-cell *matCellDef="let item">{{ item.create_date | date:'dd/MM/yyyy' }}</td>
   </ng-container>
 
-  <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-  <tr mat-row *matRowDef="let row; columns: displayedColumns;" [class.row-deleted]="row.deleted"></tr>
+  <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky: true"></tr>
+  <tr mat-row *matRowDef="let row; columns: displayedColumns;" [class.row-deleted]="row.deleted"
+      (appListRow)="row.deleted || openEditDialog(row)" [appListRowLink]="rowLink(row)" [appListRowLastOpened]="row.id === lastOpenedId"></tr>
 
   <tr class="mat-row" *matNoDataRow>
     <td class="mat-cell" [attr.colspan]="displayedColumns.length">Nessun utente trovato.</td>
   </tr>
 </table>
+</div>
 
 <mat-paginator #paginator [pageSizeOptions]="rowsPerPageOptions" [pageSize]="pageSize" showFirstLastButtons (page)="onPage($event)"></mat-paginator>

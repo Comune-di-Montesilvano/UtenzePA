@@ -8,6 +8,9 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatDialog } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { formatNumber } from '../../core/helpers/number-format';
 import { Router } from '@angular/router';
 import { ToastService } from '../../core/services/toast.service';
 import { BackupService, BackupInfo, BackupJobStatus } from './backup.service';
@@ -32,6 +35,8 @@ const STATUS_POLL_MS = 3000;
     MatProgressSpinnerModule,
     MatCheckboxModule,
     MatProgressBarModule,
+    MatIconModule,
+    MatTooltipModule,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './backup-import.component.html',
@@ -46,6 +51,14 @@ export class BackupImportComponent implements OnDestroy {
 
   backups: BackupInfo[] = [];
   backupColumns = ['filename', 'size', 'createdAt', 'actions'];
+
+  // Dimensione leggibile: KB fino a 1 MB, poi MB, poi GB (separatori italiani).
+  sizeText(bytes: number | null | undefined): string {
+    if (bytes == null) return '';
+    if (bytes < 1024 * 1024) return `${formatNumber(bytes / 1024, 0, 0)} KB`;
+    if (bytes < 1024 ** 3) return `${formatNumber(bytes / 1024 ** 2, 1, 1)} MB`;
+    return `${formatNumber(bytes / 1024 ** 3, 2, 2)} GB`;
+  }
   loadingBackups = false;
   creatingBackup = false;
   // Solo sui backup manuali (mai sullo schedulato, lato backend) — genera
