@@ -1,6 +1,6 @@
 # UtenzePA – Guida per gli operatori
 
-_Ultimo aggiornamento: 2026-12-01_
+_Ultimo aggiornamento: 2026-12-02_
 
 ## Cos'è e chi lo usa
 
@@ -19,6 +19,8 @@ Ogni elemento ha una scheda con i suoi collegamenti: da un immobile si arriva al
 ## Operazioni frequenti
 
 ### Trovare un elemento negli elenchi
+
+Le voci del menu laterale sono raccolte in quattro categorie: **Patrimonio**, **Utenze e forniture**, **Bilancio** e **Impostazioni**; **Dashboard**, **Mappa** e **Guida** restano sempre visibili. Un clic sul nome di una categoria la apre o la chiude, e il menu ricorda le categorie aperte anche dopo aver ricaricato la pagina. La categoria della pagina che stai guardando si apre da sola; se la chiudi, un pallino accanto al nome ricorda che la pagina aperta è lì dentro.
 
 Ogni voce del menu (Immobili, Utenze, Impianti, Fatture…) apre un elenco.
 
@@ -134,7 +136,7 @@ Il fabbisogno non si calcola più per convenzione ma per tipo di utenza: il puls
 
 ### Controllare il fabbisogno per tipo di utenza
 
-La pagina **Fabbisogno** (menu, dopo **Impegni**) risponde a due domande, per ogni tipo di utenza: **quest'anno bastano i soldi** per pagare le fatture fino al 31 dicembre? **L'anno prossimo** basta lo stanziato, vanno spostate somme tra capitoli o va chiesto di più? Tutti la vedono; **Parametri** e **Ricalcola** sono per amministratori e operatori.
+La pagina **Fabbisogno** (menu, categoria **Bilancio**, dopo **Impegni**) risponde a due domande, per ogni tipo di utenza: **quest'anno bastano i soldi** per pagare le fatture fino al 31 dicembre? **L'anno prossimo** basta lo stanziato, vanno spostate somme tra capitoli o va chiesto di più? Tutti la vedono; **Parametri** e **Ricalcola** sono per amministratori e operatori.
 
 In alto scegli il tipo: **Luce**, **Gas**, **Acqua**, **Connettività** e, se ci sono capitoli che pagano utenze di tipi diversi, **Misti**. Il punto rosso accanto al tipo dice che mancano soldi quest'anno o l'anno prossimo. Il calcolo si rifà da solo ogni notte e dopo i salvataggi che contano (fatture, impegni, capitoli delle utenze); **Ricalcolato** dice quando, il pulsante con la freccia lo rifà subito.
 

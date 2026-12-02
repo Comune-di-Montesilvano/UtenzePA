@@ -1,54 +1,63 @@
 <aside class="sidebar">
-  <ul class="sidebar-menu">
-
-    @for (item of menu; track item) {
-      @if (item.divider) {
-        <li class="sidebar-divider" role="separator"></li>
-      }
-      @if (item.groupLabel) {
-        <li class="sidebar-group-label">{{ item.groupLabel }}</li>
-      }
-      <li>
-        @if (!item.submenu) {
-          <a
-            class="menu-item"
-            [routerLink]="item.route"
-            routerLinkActive="active-link"
-            [routerLinkActiveOptions]="{ exact: true }"
-            (click)="onMainItemClick()"
-            >
-            <mat-icon>{{ item.icon }}</mat-icon>
-            {{ item.label }}
+  <nav class="sidebar-menu" aria-label="Menu principale">
+    <ul class="sidebar-list">
+      @for (link of topLinks; track link.route) {
+        <li>
+          <a class="menu-item" [routerLink]="link.route" routerLinkActive="active-link">
+            <mat-icon>{{ link.icon }}</mat-icon>
+            {{ link.label }}
           </a>
+        </li>
+      }
+
+      @for (group of groups; track group.id) {
+        @if (group.id === 'impostazioni') {
+          <li class="sidebar-divider" role="separator"></li>
         }
-        @if (item.submenu) {
-          <div
-            class="menu-item has-submenu"
-            (click)="toggleSubmenu(item)">
-            <mat-icon>{{ item.icon }}</mat-icon>
-            {{ item.label }}
-            <span class="arrow" [class.open]="item.open">></span>
-          </div>
-        }
-        @if (item.submenu && item.open) {
-          <ul class="submenu">
-            @for (sub of item.submenu; track sub) {
-              <li>
-                <a class="submenu-item"
-                  [routerLink]="sub.route"
-                  (click)="onSubmenuItemClick(item)"
-                  routerLinkActive="active-link"
-                  [routerLinkActiveOptions]="{ exact: true }">
-                  <mat-icon>{{ sub.icon }}</mat-icon>
-                  {{ sub.label }}
-                </a>
-              </li>
+        <li>
+          <button type="button" class="group-header"
+                  [class.open]="isOpen(group.id)"
+                  [attr.aria-expanded]="isOpen(group.id)"
+                  [attr.aria-controls]="'nav-' + group.id"
+                  (click)="toggleGroup(group.id)">
+            <mat-icon>{{ group.icon }}</mat-icon>
+            <span class="group-label">{{ group.label }}</span>
+            @if (!isOpen(group.id) && activeGroupId === group.id) {
+              <span class="group-active-dot" aria-hidden="true" title="Contiene la pagina aperta"></span>
             }
-          </ul>
-        }
-      </li>
-    }
-  </ul>
+            <mat-icon class="group-chevron" aria-hidden="true">expand_more</mat-icon>
+          </button>
+          @if (isOpen(group.id)) {
+            <ul class="group-items" [id]="'nav-' + group.id">
+              @for (section of group.sections; track $index) {
+                @if (section.label) {
+                  <li class="sidebar-group-label">{{ section.label }}</li>
+                }
+                @for (link of section.links; track link.route) {
+                  <li>
+                    <a class="menu-item group-item" [routerLink]="link.route" routerLinkActive="active-link">
+                      <mat-icon>{{ link.icon }}</mat-icon>
+                      {{ link.label }}
+                    </a>
+                  </li>
+                }
+              }
+            </ul>
+          }
+        </li>
+      }
+
+      <li class="sidebar-divider" role="separator"></li>
+      @for (link of bottomLinks; track link.route) {
+        <li>
+          <a class="menu-item" [routerLink]="link.route" routerLinkActive="active-link">
+            <mat-icon>{{ link.icon }}</mat-icon>
+            {{ link.label }}
+          </a>
+        </li>
+      }
+    </ul>
+  </nav>
 
   <div class="sidebar-meta">
     <a class="sidebar-repo-link" [href]="repoUrl" target="_blank" rel="noopener noreferrer" title="Repository su GitHub">

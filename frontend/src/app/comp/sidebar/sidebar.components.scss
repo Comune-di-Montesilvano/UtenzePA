@@ -39,7 +39,7 @@
     list-style: none;
     padding: 0;
     margin: 0;
-    // Se il menu (voci + eventuale submenu aperto) è più alto dello spazio
+    // Se il menu (voci + gruppi aperti) è più alto dello spazio
     // disponibile (.sidebar ora dimensionato via flex a cascata dal layout,
     // non più fixed — vedi commento sopra), il footer "Esci" (sidebar-footer,
     // sotto) andrebbe spinto sotto il bordo del viewport e sparirebbe, senza
@@ -54,8 +54,7 @@
     overflow-y: auto;
   }
 
-  .menu-item,
-  .submenu-item {
+  .menu-item {
     display: flex;
     align-items: center;
     padding: 10px 16px;
@@ -70,13 +69,82 @@
     }
   }
 
-  .has-submenu {
-    cursor: pointer;
+  .sidebar-list,
+  .group-items {
+    list-style: none;
+    padding: 0;
+    margin: 0;
   }
 
-  // Intestazione di sezione (groupLabel) — solo visiva, non cliccabile,
-  // stesso pattern degli altri raggruppamenti dell'app (etichette maiuscole
-  // discrete, non un vero livello di navigazione come i submenu).
+  // Intestazione di categoria collassabile (Patrimonio, Bilancio…).
+  .group-header {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 10px 16px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font: inherit;
+    font-weight: 600;
+    font-size: 14px;
+    color: light-dark(#000, #e7e7ea);
+    text-align: left;
+
+    mat-icon {
+      margin-right: 10px;
+    }
+
+    .group-label {
+      flex: 1 1 auto;
+    }
+
+    &:hover {
+      background-color: light-dark(#f5f5f5, #26262a);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--app-link);
+      outline-offset: -2px;
+    }
+
+    .group-chevron {
+      margin-right: 0;
+      color: var(--app-muted);
+      transition: transform 150ms ease;
+    }
+
+    &.open .group-chevron {
+      transform: rotate(180deg);
+    }
+  }
+
+  // Gruppo chiuso che contiene la pagina aperta.
+  .group-active-dot {
+    width: 8px;
+    height: 8px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background-color: var(--app-link);
+  }
+
+  .group-item {
+    padding: 8px 16px 8px 28px;
+    font-size: 13px;
+  }
+
+  .group-items .sidebar-group-label {
+    padding-left: 28px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .group-header .group-chevron {
+      transition: none;
+    }
+  }
+
+  // Sottotitolo di sezione dentro un gruppo (Anagrafiche, Sistema) — solo
+  // visivo, non cliccabile.
   .sidebar-divider {
     margin: 12px 16px;
     border-top: 1px solid light-dark(#e0e0e0, #34343a);
@@ -89,24 +157,6 @@
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: light-dark(#9e9e9e, #8a8a93);
-  }
-
-  .submenu {
-    list-style: none;
-
-    .submenu-item {
-      padding: 8px 16px;
-      font-size: 13px;
-    }
-  }
-
-  .arrow {
-    margin-left: auto;
-    transition: transform 0.2s;
-
-    &.open {
-      transform: rotate(90deg);
-    }
   }
 
   .sidebar-theme {
@@ -182,15 +232,11 @@
   font-weight: bold;
 }
 
-.submenu-item.active-link {
-  font-weight: 700 !important;
-  color: light-dark(#000, #e7e7ea) !important;
-}
 .menu-item.active-link {
   font-weight: 700 !important;
   color: light-dark(#000, #e7e7ea) !important;
 }
-.menu-item:hover, .submenu-item:hover {
+.menu-item:hover {
   background-color: light-dark(#f5f5f5, #26262a);
 }
 
