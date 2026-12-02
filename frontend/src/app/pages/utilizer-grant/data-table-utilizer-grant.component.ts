@@ -1,4 +1,8 @@
-import {Component, Type, ChangeDetectionStrategy} from '@angular/core';
+import {Component, Type, ChangeDetectionStrategy, TemplateRef, ViewChild} from '@angular/core';
+import {deletedStatus, grantDirectionStatus, grantStatus, StatusInfo} from '../../core/helpers/entity-status';
+import {StatusBadgeComponent} from '../../core/components/entity-sheet/status-badge.component';
+import {RowMenuComponent} from '../../core/components/list/row-menu.component';
+import {ListRowDirective} from '../../core/components/list/list-row.directive';
 import {FormsModule} from '@angular/forms';
 import {MatTableModule} from '@angular/material/table';
 import {MatSortModule} from '@angular/material/sort';
@@ -9,7 +13,6 @@ import {MatTooltipModule} from '@angular/material/tooltip';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
 import {MatFormFieldModule} from '@angular/material/form-field';
 import {MatSelectModule} from '@angular/material/select';
-import {HasRoleDirective} from '../../core/directives/has-role.directive';
 import {ScreenSizeService} from '../../services/screen-size.service';
 import {UtilizerGrant} from './entity/utilizer-grant.entity';
 import {partyNames} from '../../core/helpers/party-name.helper';
@@ -17,7 +20,6 @@ import {ListToolbarComponent} from '../../core/components/list/list-toolbar.comp
 import {AbstractDataTableComponent} from '../../core/components/abstract-data-table.component';
 import {UtilizerGrantEditDialogComponent} from './utilizer-grant-edit-dialog.component';
 import {ConfirmDialogComponent} from '../../core/components/confirm-dialog.component';
-import {StringHelper} from '../../core/helpers/string.helper';
 import {ExportHelper} from '../../core/helpers/export.helper';
 import {
   DIRECTION_LABEL,
@@ -25,14 +27,14 @@ import {
   formatEuro,
   KIND_LABEL,
   STATUS_LABEL,
-  statusBadge,
 } from './real-estate-contract.model';
 import type {IColumnDef} from '../../core/interfaces/column-def.interface';
+import {formatNumber} from '../../core/helpers/number-format';
 
 @Component({
   selector: 'app-data-table-utilizer-grant',
   standalone: true,
-  imports: [ListToolbarComponent, 
+  imports: [StatusBadgeComponent, ListRowDirective, RowMenuComponent, ListToolbarComponent, 
     FormsModule,
     MatTableModule,
     MatSortModule,
@@ -42,13 +44,17 @@ import type {IColumnDef} from '../../core/interfaces/column-def.interface';
     MatTooltipModule,
     MatProgressBarModule,
     MatFormFieldModule,
-    MatSelectModule,
-    HasRoleDirective
+    MatSelectModule
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './data-table-utilizer-grant.component.html'
 })
 export class DataTableUtilizerGrantComponent extends AbstractDataTableComponent<UtilizerGrant> {
+  @ViewChild('toolbar', {static: true}) toolbarTpl!: TemplateRef<unknown>;
+  readonly deletedTag = deletedStatus();
+  readonly directionTag = grantDirectionStatus;
+  readonly statusTag = grantStatus;
+  readonly noAssetTag: StatusInfo = {tone: 'danger', label: 'Nessun immobile', icon: 'report'};
   readonly partyNames = partyNames;
 
   readonly allColumns: IColumnDef[] = [
@@ -71,7 +77,7 @@ export class DataTableUtilizerGrantComponent extends AbstractDataTableComponent<
 
   private readonly defaultVisibleFields = new Set([
     'direction', 'kind', 'parties', 'assets', 'subject', 'annual_rent',
-    'effective_end_date', 'notice_deadline', 'computed_status',
+    'effective_end_date', 'computed_status',
   ]);
 
   private static readonly STORAGE_KEY = 'columns:real-estate-contracts';
@@ -81,7 +87,7 @@ export class DataTableUtilizerGrantComponent extends AbstractDataTableComponent<
   );
 
   get displayedColumns(): string[] {
-    return ['actions', ...this.selectedColumns.map(c => c.field)];
+    return [...this.selectedColumns.map(c => c.field), 'actions'];
   }
 
   compareColumns = (a: IColumnDef, b: IColumnDef): boolean => a?.field === b?.field;
@@ -90,7 +96,6 @@ export class DataTableUtilizerGrantComponent extends AbstractDataTableComponent<
     this.saveColumnSelection(DataTableUtilizerGrantComponent.STORAGE_KEY, this.selectedColumns);
   }
 
-  readonly maxDescLength = 50;
   readonly euro = formatEuro;
   readonly dateIt = formatDateIt;
 
@@ -110,16 +115,8 @@ export class DataTableUtilizerGrantComponent extends AbstractDataTableComponent<
     return item.computed_status ? STATUS_LABEL[item.computed_status] : '';
   }
 
-  statusBadgeOf(item: UtilizerGrant): {bg: string; fg: string} {
-    return statusBadge(item.computed_status ?? 'ACTIVE');
-  }
-
   assetNames(item: UtilizerGrant): string {
     return (item.assets ?? []).map(a => a.asset_name).join(', ');
-  }
-
-  truncate(value: string | null | undefined): string {
-    return StringHelper.truncateAt(value, this.maxDescLength);
   }
 
   protected override exportCellValue(item: UtilizerGrant, field: string): string {
@@ -134,7 +131,7 @@ export class DataTableUtilizerGrantComponent extends AbstractDataTableComponent<
         return this.assetNames(item);
       case 'annual_rent':
         return item.annual_rent === null || item.annual_rent === undefined
-          ? '' : item.annual_rent.toLocaleString('it-IT', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+          ? '' : formatNumber(item.annual_rent, 2, 2);
       case 'effective_end_date':
       case 'notice_deadline':
         return formatDateIt(item[field]);
@@ -193,5 +190,9 @@ export class DataTableUtilizerGrantComponent extends AbstractDataTableComponent<
     }).afterClosed().subscribe(confirmed => {
       if (confirmed) this.onRestore.emit(entity);
     });
+  }
+
+  protected override sheetRoute(): string {
+    return '/utilizer-grant';
   }
 }

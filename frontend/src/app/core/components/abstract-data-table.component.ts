@@ -1,6 +1,7 @@
 import {AfterViewInit, Component, EventEmitter, inject, Input, OnChanges, OnInit, Output, Type, ViewChild, ChangeDetectionStrategy} from '@angular/core';
 import {MatTableDataSource} from '@angular/material/table';
-import {MatSort} from '@angular/material/sort';
+import {MatSort, SortDirection} from '@angular/material/sort';
+import {listSortData, readSavedSort, saveSort} from '../helpers/list-sort';
 import {MatPaginator, PageEvent} from '@angular/material/paginator';
 import {MatDialog} from '@angular/material/dialog';
 import {ConfirmDialogComponent, ConfirmDialogData} from './confirm-dialog.component';
@@ -59,10 +60,14 @@ export abstract class AbstractDataTableComponent<T extends { id: any; name?: str
   }
 
   protected constructor(protected screen: ScreenSizeService) {
+    // Ordinamento comune (vuoti in fondo, numeri in forma di testo come numeri,
+    // testo in ordine italiano) sui valori di sortingDataAccessor.
+    this.dataSource.sortData = listSortData<T>((item, column) => this.dataSource.sortingDataAccessor(item, column));
   }
 
   ngOnInit() {
     this.pageSize = this.readPageSize();
+    this.readSort();
     this.screen.screenHeight$.subscribe(h => {
       this.height = h;
       this.rowHeight = this.height / 10;
@@ -74,8 +79,38 @@ export abstract class AbstractDataTableComponent<T extends { id: any; name?: str
   }
 
   ngAfterViewInit() {
-    if (this.sort) this.dataSource.sort = this.sort;
+    if (this.sort) {
+      this.rememberSort(this.sort);
+      this.dataSource.sort = this.sort;
+    }
     if (this.paginator) this.dataSource.paginator = this.paginator;
+  }
+
+  // Ultima riga aperta: resta segnata nell'elenco dopo la chiusura della scheda.
+  lastOpenedId: unknown = null;
+
+  // Rotta della pagina che apre la scheda con ?selectedId= (Ctrl+clic, clic
+  // centrale = nuova scheda del browser). null = niente apertura in nuova scheda.
+  protected sheetRoute(): string | null {
+    return null;
+  }
+
+  rowLink(item: T): string | null {
+    const route = this.sheetRoute();
+    return route ? `${route}?selectedId=${item.id}` : null;
+  }
+
+  // Ordinamento ricordato per elenco, come le righe per pagina: il template
+  // lo applica con [matSortActive]/[matSortDirection] (impostarlo dopo la
+  // prima verifica della vista darebbe NG0100).
+  savedSort: {active: string; direction: SortDirection} = {active: '', direction: ''};
+
+  private readSort(): void {
+    this.savedSort = readSavedSort(this.listKey());
+  }
+
+  private rememberSort(sort: MatSort): void {
+    sort.sortChange.subscribe(s => saveSort(this.listKey(), s));
   }
 
   // Chiave dell'elenco per le preferenze salvate (righe per pagina).
@@ -138,6 +173,7 @@ export abstract class AbstractDataTableComponent<T extends { id: any; name?: str
   }
 
   openEditDialog(item: T): void {
+    this.lastOpenedId = item.id;
     const data: EditDialogData<T> = {mode: 'edit', item: {...item}};
     this.dialog.open<unknown, EditDialogData<T>, T | undefined>(this.editDialogComponent(), this.dialogConfig(data))
       .afterClosed().subscribe(result => {

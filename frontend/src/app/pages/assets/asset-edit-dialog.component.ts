@@ -157,7 +157,7 @@ export class AssetEditDialogComponent implements OnInit {
   readonly withSection = inject(BrandingService).current().cadastral_sections !== false;
   // Spesa da fatture per anno (Riepilogo).
   assetSpending: AssetSpending | null = null;
-  readonly eur = (n: number): string => n.toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
+  readonly eur = (n: number): string => formatEuro(n);
   readonly canEdit = isEditorRole(this.authService.getCurrentUser()?.role);
   readonly lastModified = lastModifiedLabel(this.data.item.update_date, this.data.item.updated_by);
 

@@ -1,4 +1,5 @@
 import {Component, ChangeDetectionStrategy} from '@angular/core';
+import {NgTemplateOutlet} from '@angular/common';
 import {UtilityTypesService} from './utility-types.service';
 import {AbstractComponent} from '../../core/components/abstract.component';
 import {UtilityType} from './entity/utility-type.entity';
@@ -9,7 +10,7 @@ import {utilityTypeFilters} from './utility-types-filters';
 @Component({
   selector: 'app-utilityTypes',
   standalone: true,
-  imports: [
+  imports: [NgTemplateOutlet, 
     DataTableUtilityTypesComponent,
     ListFiltersComponent
   ],

@@ -1,4 +1,5 @@
 import {ChangeDetectionStrategy, Component, ViewChild} from '@angular/core';
+import {NgTemplateOutlet} from '@angular/common';
 import {ActivatedRoute} from '@angular/router';
 import {AbstractComponent} from '../../core/components/abstract.component';
 import {ListFiltersComponent} from '../../core/components/list/list-filters.component';
@@ -11,7 +12,7 @@ import {DataTableCommitmentsComponent} from './data-table-commitments.component'
 @Component({
   selector: 'app-commitments',
   standalone: true,
-  imports: [DataTableCommitmentsComponent, ListFiltersComponent, ListSignalsComponent],
+  imports: [NgTemplateOutlet, DataTableCommitmentsComponent, ListFiltersComponent, ListSignalsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './commitments.component.html',
 })

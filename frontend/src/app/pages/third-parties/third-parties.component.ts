@@ -1,4 +1,5 @@
 import {ChangeDetectionStrategy, Component, inject, ViewChild} from '@angular/core';
+import {NgTemplateOutlet} from '@angular/common';
 import {ActivatedRoute} from '@angular/router';
 import {AbstractComponent} from '../../core/components/abstract.component';
 import {partyName} from '../../core/helpers/party-name.helper';
@@ -12,7 +13,7 @@ import {ListSignalsComponent} from '../../core/components/list/list-signals.comp
 @Component({
   selector: 'app-third-parties',
   standalone: true,
-  imports: [DataTableThirdPartiesComponent, ListFiltersComponent, ListSignalsComponent],
+  imports: [NgTemplateOutlet, DataTableThirdPartiesComponent, ListFiltersComponent, ListSignalsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './third-parties.component.html',
 })

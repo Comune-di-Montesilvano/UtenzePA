@@ -1,10 +1,15 @@
-<div style="padding: 1rem;">
-  <h1>Tipologie uso contatore</h1>
-  <p class="list-subtitle">Tipi di utenza (acqua, luce, gas, connettività).</p>
+<div class="app-list-page">
+  <div class="app-list-head">
+    <h1>Tipologie uso contatore</h1>
+    <p class="list-subtitle">Tipi di utenza (acqua, luce, gas, connettività).</p>
+  </div>
+
   <app-list-filters [defs]="filterDefs" [values]="filterValues" placeholder="Cerca..."
-                    (valuesChange)="onFiltersChange($event)" (quickSearch)="onQuickSearch($event)"></app-list-filters>
-  <div style="margin-top: 1rem;">
-    <app-data-table-utility-types [data]="list"
+                    (valuesChange)="onFiltersChange($event)" (quickSearch)="onQuickSearch($event)">
+    <ng-container [ngTemplateOutlet]="dataTable.toolbarTpl"></ng-container>
+  </app-list-filters>
+  <div class="app-list-body">
+    <app-data-table-utility-types #dataTable [data]="list"
       [loading]="loading"
       (onSave)="onSave($event)"
       (onDelete)="onDelete($event)"

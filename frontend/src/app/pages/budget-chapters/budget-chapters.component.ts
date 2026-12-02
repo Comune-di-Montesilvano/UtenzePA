@@ -1,4 +1,5 @@
 import {Component, ChangeDetectionStrategy, ViewChild} from '@angular/core';
+import {NgTemplateOutlet} from '@angular/common';
 import {ActivatedRoute} from '@angular/router';
 import {DataTableBudgetChaptersComponent} from './data-table-budget-chapters.component';
 import {ListFiltersComponent} from '../../core/components/list/list-filters.component';
@@ -11,7 +12,7 @@ import {BudgetChapter} from './entity/budget-chapter.entity';
 @Component({
   selector: 'app-budget-chapters',
   standalone: true,
-  imports: [
+  imports: [NgTemplateOutlet, 
     DataTableBudgetChaptersComponent,
     ListFiltersComponent,
     ListSignalsComponent

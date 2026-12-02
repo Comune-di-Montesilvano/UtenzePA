@@ -1,4 +1,5 @@
-import {Component, Type, ChangeDetectionStrategy, EventEmitter, inject, OnChanges, Output, SimpleChanges} from '@angular/core';
+import {Component, Type, ChangeDetectionStrategy, EventEmitter, inject, OnChanges, Output, SimpleChanges, TemplateRef, ViewChild} from '@angular/core';
+import {TypeChipComponent} from '../../core/components/type-chip.component';
 import {MatTableModule} from '@angular/material/table';
 import {MatSortModule} from '@angular/material/sort';
 import {MatPaginatorModule} from '@angular/material/paginator';
@@ -6,7 +7,6 @@ import {MatButtonModule} from '@angular/material/button';
 import {MatIconModule} from '@angular/material/icon';
 import {MatTooltipModule} from '@angular/material/tooltip';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
-import {HasRoleDirective} from '../../core/directives/has-role.directive';
 import {ScreenSizeService} from '../../services/screen-size.service';
 import {BudgetChapter} from './entity/budget-chapter.entity';
 import {ListToolbarComponent} from '../../core/components/list/list-toolbar.component';
@@ -17,12 +17,16 @@ import {ChapterBudgetService} from './chapter-budget.service';
 import {ChapterYearSummary} from './chapter-budget.model';
 import {formatEuro} from './spending/budget-chapter-spending.service';
 import {ACCOUNTING_SOURCE, AccountingStateService} from '../../core/services/accounting-state.service';
+import {ListRowDirective} from '../../core/components/list/list-row.directive';
+import {RowMenuComponent} from '../../core/components/list/row-menu.component';
+import {StatusBadgeComponent} from '../../core/components/entity-sheet/status-badge.component';
+import {deletedStatus, OVER_BUDGET_STATUS} from '../../core/helpers/entity-status';
 import type {IColumnDef} from '../../core/interfaces/column-def.interface';
 
 @Component({
   selector: 'app-data-table-budget-chapters',
   standalone: true,
-  imports: [ListToolbarComponent, 
+  imports: [TypeChipComponent, ListToolbarComponent, 
     MatTableModule,
     MatSortModule,
     MatPaginatorModule,
@@ -30,17 +34,19 @@ import type {IColumnDef} from '../../core/interfaces/column-def.interface';
     MatIconModule,
     MatTooltipModule,
     MatProgressBarModule,
-    HasRoleDirective
+    ListRowDirective,
+    RowMenuComponent,
+    StatusBadgeComponent
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './data-table-budget-chapters.component.html'
 })
 export class DataTableBudgetChaptersComponent extends AbstractDataTableComponent<BudgetChapter> implements OnChanges {
+  @ViewChild('toolbar', {static: true}) toolbarTpl!: TemplateRef<unknown>;
 
   private static readonly STORAGE_KEY = 'columns:budget-chapters';
 
   readonly allColumns: IColumnDef[] = [
-    {field: 'id', header: 'ID'},
     {field: 'chapter_code', header: 'Cod. Capitolo'},
     {field: 'article', header: 'Articolo'},
     {field: 'pdc', header: 'PDC'},
@@ -60,12 +66,18 @@ export class DataTableBudgetChaptersComponent extends AbstractDataTableComponent
   // quando l'elenco cambia (es. dopo il Salva di una scheda).
   yearByChapter = new Map<number, ChapterYearSummary>();
 
+  private static readonly DEFAULT_FIELDS = new Set(['chapter_code', 'description', 'utility_types', 'adjusted_budget', 'available']);
+  readonly defaultColumns = this.allColumns.filter(c => DataTableBudgetChaptersComponent.DEFAULT_FIELDS.has(c.field));
+
   selectedColumns: IColumnDef[] = this.loadColumnSelection(
-    DataTableBudgetChaptersComponent.STORAGE_KEY, this.allColumns, new Set(['id', 'chapter_code', 'article', 'pdc', 'description', 'utility_types'])
+    DataTableBudgetChaptersComponent.STORAGE_KEY, this.allColumns, DataTableBudgetChaptersComponent.DEFAULT_FIELDS
   );
 
+  readonly deletedTag = deletedStatus();
+  readonly overBudgetTag = OVER_BUDGET_STATUS;
+
   get displayedColumns(): string[] {
-    return ['actions', ...this.selectedColumns.map(c => c.field)];
+    return [...this.selectedColumns.map(c => c.field), 'actions'];
   }
 
   compareColumns = (a: IColumnDef, b: IColumnDef): boolean => a?.field === b?.field;
@@ -117,6 +129,10 @@ export class DataTableBudgetChaptersComponent extends AbstractDataTableComponent
 
   protected override entityLabel(): string {
     return 'capitolo';
+  }
+
+  protected override sheetRoute(): string {
+    return '/budget-chapter';
   }
 
   override openDeleteDialog(entity: BudgetChapter): void {

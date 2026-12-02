@@ -3,6 +3,7 @@ import {EntityNavigatorService} from '../../core/services/entity-navigator.servi
 import {eur, FORECAST_HINTS, SOURCE_LABEL} from './forecast.helpers';
 import type {ChapterFeeView, UtilityForecast} from './forecast.model';
 import {ForecastService} from './forecast.service';
+import {formatNumber} from '../../core/helpers/number-format';
 
 // Dettaglio di un capitolo (clic sulla riga, in entrambe le schede): canone,
 // bollini e utenze con l'origine della stima.
@@ -41,7 +42,7 @@ import {ForecastService} from './forecast.service';
               <tr class="row-clickable" tabindex="0" (click)="openUtility(u.id)" (keydown.enter)="openUtility(u.id)">
                 <td>{{ u.utility_code || 'id ' + u.id }}</td>
                 <td>{{ sourceLabel[u.source] }}</td>
-                <td class="num">{{ u.unit_price === null ? '—' : u.unit_price.toLocaleString('it-IT', {maximumFractionDigits: 4}) }}</td>
+                <td class="num">{{ u.unit_price === null ? '—' : formatNumber(u.unit_price, 0, 4) }}</td>
                 <td class="num">{{ eur(totalOf(u, year)) }}</td>
                 <td class="num">{{ eur(totalOf(u, year + 1)) }}</td>
               </tr>
@@ -66,6 +67,7 @@ import {ForecastService} from './forecast.service';
   `],
 })
 export class ForecastChapterDetailComponent implements OnChanges {
+  readonly formatNumber = formatNumber;
   private service = inject(ForecastService);
   private navigator = inject(EntityNavigatorService);
 

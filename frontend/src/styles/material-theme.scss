@@ -9,6 +9,23 @@
 // coerenti con neri/grigi invece che viola (finding I3 review finale).
 @use 'theme-colors';
 
+// Elenchi compatti: barra filtri a 40px (campi outline senza etichetta, il
+// nome del filtro è il segnaposto) e pulsanti a 32px.
+.lf-bar {
+  @include mat.form-field-density(-4);
+  @include mat.button-density(-2);
+}
+
+// Paginatore compatto (40px) in tutta l'app.
+.mat-mdc-paginator {
+  @include mat.paginator-density(-5);
+}
+
+.lt {
+  @include mat.button-density(-2);
+  @include mat.icon-button-density(-2);
+}
+
 html {
   // Default: segue il sistema. ThemeService e lo script in index.html mettono
   // theme-light o theme-dark su <html> per forzarlo.

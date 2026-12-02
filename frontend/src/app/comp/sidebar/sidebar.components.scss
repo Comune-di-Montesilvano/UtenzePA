@@ -245,9 +245,19 @@
   font-weight: bold;
 }
 
+// Vista corrente: sfondo colorato e barra a sinistra, ben distinta dall'hover.
 .menu-item.active-link {
   font-weight: 700 !important;
-  color: var(--sidebar-text) !important;
+  color: var(--tone-info-fg) !important;
+  background-color: var(--tone-info-bg);
+  box-shadow: inset 3px 0 0 var(--tone-info-fg);
+
+  mat-icon {
+    color: var(--tone-info-fg);
+  }
+}
+.menu-item.active-link:hover {
+  background-color: var(--tone-info-bg);
 }
 .menu-item:hover {
   background-color: var(--sidebar-hover);

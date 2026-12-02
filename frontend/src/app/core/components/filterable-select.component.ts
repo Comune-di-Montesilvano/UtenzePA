@@ -25,7 +25,7 @@ import {TOption} from '../types/option.interface';
   template: `
     <div class="fs-row">
     <mat-form-field class="fs-field" [subscriptSizing]="subscriptSizing" [appearance]="appearance">
-      <mat-label>{{ label }}</mat-label>
+      @if (label) { <mat-label>{{ label }}</mat-label> }
       <input matInput
              [formControl]="searchControl"
              [matAutocomplete]="auto"
@@ -34,7 +34,8 @@ import {TOption} from '../types/option.interface';
              (keydown)="onUserInteraction()"
              (paste)="onUserInteraction()"
              (blur)="markTouched()">
-      <mat-autocomplete #auto="matAutocomplete" [displayWith]="displayFn" (optionSelected)="onOptionSelected($event)">
+      <mat-autocomplete #auto="matAutocomplete" [displayWith]="displayFn" (optionSelected)="onOptionSelected($event)"
+                      [panelWidth]="panelWidth" [class]="panelClass">
         @for (opt of filteredOptions; track opt.value) {
           <mat-option [value]="opt">
             <span style="display: inline-flex; flex-direction: column; line-height: 1.25; padding: 2px 0;">
@@ -99,6 +100,9 @@ export class FilterableSelectComponent implements ControlValueAccessor {
   @Input() appearance: MatFormFieldAppearance = 'fill';
   // Pulsante "+" a destra e "Crea «testo»" a ricerca vuota; null = assenti.
   @Input() createLabel: string | null = null;
+  // Barre filtri: menu più largo del campo e voci basse (lf-panel).
+  @Input() panelWidth: string | number = '';
+  @Input() panelClass = '';
   // Testo digitato ('' dal pulsante): la scheda crea l'elemento e imposta il valore.
   @Output() create = new EventEmitter<string>();
   // Sentinella dell'opzione "Crea «…»": non è mai un valore del controllo.

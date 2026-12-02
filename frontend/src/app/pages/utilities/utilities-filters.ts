@@ -1,6 +1,8 @@
 import type {SignalDef} from '../../core/components/list/list-signals.component';
 import {inject} from '@angular/core';
-import {map} from 'rxjs';
+import {forkJoin, map} from 'rxjs';
+import {UtilityService} from './utility.service';
+import type {Utility} from './entity/utility.entity';
 import {DELETED_FILTER, FilterDef} from '../../core/components/list/filter-def';
 import type {TOption} from '../../core/types/option.interface';
 import {Phase} from './enum/phase.enum';
@@ -25,13 +27,29 @@ export function utilityFilters(): FilterDef[] {
   const functions = inject(AssetFunctionsService);
   const parties = inject(ThirdPartiesService);
   const chapters = inject(BudgetChaptersService);
+  const utilities = inject(UtilityService);
   const partyOptions = (roles: string) => () => parties.search({deleted: false, roles} as never).pipe(
     map(list => list.map(p => ({label: partyName(p), value: p.id})).sort(byLabel)));
+  // Fornitori: prima quelli con utenze attive (col numero), poi gli altri.
+  const supplierOptions = () => forkJoin({
+    list: parties.search({deleted: false, roles: PartyRole.SUPPLIER} as never),
+    active: utilities.search({deleted: false, supply_active: true} as never),
+  }).pipe(map(({list, active}) => {
+    const counts = new Map<number, number>();
+    for (const u of active) {
+      const id = u.supplier?.id;
+      if (id != null) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    const options: TOption[] = list.map(p => ({label: partyName(p), value: p.id, count: counts.get(p.id) || undefined}));
+    return options.sort((a, b) => (b.count ? 1 : 0) - (a.count ? 1 : 0) || byLabel(a, b));
+  }));
   return [
     {key: 'utility_type_id_fk', label: 'Tipo utenza', type: 'select', inline: true,
-      options: () => types.search({deleted: false}).pipe(map(list => list.map(t => ({label: t.name, value: t.id})).sort(byLabel)))},
-    {key: 'supply_active', label: 'Fornitura attiva', type: 'bool', inline: true},
-    {key: 'supplier_id_fk', label: 'Fornitore', type: 'select', inline: true, options: partyOptions(PartyRole.SUPPLIER)},
+      options: () => types.search({deleted: false}).pipe(map(list => list.map(t => ({label: t.name, value: t.id, typeChip: t.hard_type})).sort(byLabel))),
+      facet: (u: Utility) => u.utilityType?.id},
+    {key: 'supply_active', label: 'Fornitura attiva', type: 'bool', inline: true, facet: (u: Utility) => u.supply_active === true},
+    {key: 'supplier_id_fk', label: 'Fornitore', type: 'select', inline: true, options: supplierOptions,
+      facet: (u: Utility) => u.supplier?.id},
 
     {key: 'utility_id', label: 'Codice (POD/PDR/matricola)', type: 'text', group: 'Identificazione'},
     {key: 'meter_number', label: 'Numero contatore', type: 'text', group: 'Identificazione'},

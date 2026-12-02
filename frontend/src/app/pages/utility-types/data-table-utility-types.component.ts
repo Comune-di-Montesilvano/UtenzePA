@@ -1,4 +1,9 @@
-import {Component, Type, ChangeDetectionStrategy} from '@angular/core';
+import {Component, Type, ChangeDetectionStrategy, TemplateRef, ViewChild} from '@angular/core';
+import {TypeChipComponent} from '../../core/components/type-chip.component';
+import {deletedStatus} from '../../core/helpers/entity-status';
+import {StatusBadgeComponent} from '../../core/components/entity-sheet/status-badge.component';
+import {RowMenuComponent} from '../../core/components/list/row-menu.component';
+import {ListRowDirective} from '../../core/components/list/list-row.directive';
 import {MatTableModule} from '@angular/material/table';
 import {MatSortModule} from '@angular/material/sort';
 import {MatPaginatorModule} from '@angular/material/paginator';
@@ -6,7 +11,6 @@ import {MatButtonModule} from '@angular/material/button';
 import {MatIconModule} from '@angular/material/icon';
 import {MatTooltipModule} from '@angular/material/tooltip';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
-import {HasRoleDirective} from '../../core/directives/has-role.directive';
 import {ScreenSizeService} from '../../services/screen-size.service';
 import {UtilityType} from './entity/utility-type.entity';
 import {ListToolbarComponent} from '../../core/components/list/list-toolbar.component';
@@ -18,22 +22,23 @@ import {HardType, HardTypeDescription} from './enum/hard-type.enum';
 @Component({
   selector: 'app-data-table-utility-types',
   standalone: true,
-  imports: [ListToolbarComponent, 
+  imports: [TypeChipComponent, StatusBadgeComponent, ListRowDirective, RowMenuComponent, ListToolbarComponent, 
     MatTableModule,
     MatSortModule,
     MatPaginatorModule,
     MatButtonModule,
     MatIconModule,
     MatTooltipModule,
-    MatProgressBarModule,
-    HasRoleDirective
+    MatProgressBarModule
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './data-table-utility-types.component.html'
 })
 export class DataTableUtilityTypesComponent extends AbstractDataTableComponent<UtilityType> {
+  @ViewChild('toolbar', {static: true}) toolbarTpl!: TemplateRef<unknown>;
+  readonly deletedTag = deletedStatus();
 
-  displayedColumns = ['actions', 'id', 'name', 'hard_type', 'description'];
+  displayedColumns = ['name', 'hard_type', 'description', 'actions'];
   hardTypeDescription = HardTypeDescription;
 
   constructor(screen: ScreenSizeService) {

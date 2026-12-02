@@ -1,4 +1,4 @@
-import {Component, ChangeDetectionStrategy, DestroyRef, OnInit, inject} from '@angular/core';
+import {Component, ChangeDetectionStrategy, DestroyRef, ElementRef, OnInit, afterNextRender, inject, Injector} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {NavigationEnd, Router, RouterModule} from '@angular/router';
 import {filter} from 'rxjs';
@@ -41,6 +41,8 @@ export class SidebarComponent implements OnInit {
   private readonly authService = inject(AuthService);
   private readonly versionService = inject(VersionService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly injector = inject(Injector);
   private readonly storage = safeLocalStorage();
 
   readonly theme = inject(ThemeService);
@@ -75,7 +77,21 @@ export class SidebarComponent implements OnInit {
     this.onNavigated(this.router.url);
     this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd), takeUntilDestroyed(this.destroyRef))
-      .subscribe(e => this.onNavigated(e.urlAfterRedirects));
+      .subscribe(e => {
+        this.onNavigated(e.urlAfterRedirects);
+        this.revealActive();
+      });
+    this.revealActive();
+  }
+
+  // La voce della vista corrente resta visibile anche se il menu è scorso
+  // (voci in fondo: Log attività, Impostazioni...).
+  private revealActive(): void {
+    // routerLinkActive mette la classe dopo il render: si cerca al giro successivo.
+    afterNextRender(() => setTimeout(() => {
+      const active = (this.host.nativeElement as HTMLElement).querySelector('.menu-item.active-link');
+      active?.scrollIntoView({block: 'nearest'});
+    }), {injector: this.injector});
   }
 
   isOpen(id: string): boolean {

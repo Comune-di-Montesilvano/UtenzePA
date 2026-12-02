@@ -1,10 +1,15 @@
-<div style="padding: 1rem;">
-  <h1>Tipologie immobili</h1>
-  <p class="list-subtitle">Cosa è fisicamente un immobile (Fabbricato, Area, Impianto…) e quali funzioni ammette.</p>
+<div class="app-list-page">
+  <div class="app-list-head">
+    <h1>Tipologie immobili</h1>
+    <p class="list-subtitle">Cosa è fisicamente un immobile (Fabbricato, Area, Impianto…) e quali funzioni ammette.</p>
+  </div>
+
   <app-list-filters [defs]="filterDefs" [values]="filterValues" placeholder="Cerca..."
-                    (valuesChange)="onFiltersChange($event)" (quickSearch)="onQuickSearch($event)"></app-list-filters>
-  <div style="margin-top: 1rem;">
-    <app-data-table-asset-nature
+                    (valuesChange)="onFiltersChange($event)" (quickSearch)="onQuickSearch($event)">
+    <ng-container [ngTemplateOutlet]="dataTable.toolbarTpl"></ng-container>
+  </app-list-filters>
+  <div class="app-list-body">
+    <app-data-table-asset-nature #dataTable
       [data]="list"
       [loading]="loading"
       (onSave)="onSave($event)"

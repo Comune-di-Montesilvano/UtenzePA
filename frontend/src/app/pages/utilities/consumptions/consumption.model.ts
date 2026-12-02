@@ -1,4 +1,5 @@
 import {HardType} from '../../utility-types/enum/hard-type.enum';
+import {formatNumber} from '../../../core/helpers/number-format';
 
 export type ConsumptionKind = 'READING' | 'PERIOD';
 export type EstimateSource = 'MANUAL' | 'HISTORY' | 'NONE';
@@ -97,7 +98,7 @@ export const CONSUMPTION_UNIT_BY_HARD_TYPE: Record<HardType, string | null> = {
 // Nessun LOCALE_ID registrato nell'app: formattazione italiana esplicita.
 export function formatQty(value: number | null | undefined, unit?: string | null): string {
   if (value === null || value === undefined) return '—';
-  const text = Number(value).toLocaleString('it-IT', {maximumFractionDigits: 2});
+  const text = formatNumber(Number(value), 0, 2);
   return unit ? `${text} ${unit}` : text;
 }
 
@@ -105,9 +106,9 @@ export function formatQty(value: number | null | undefined, unit?: string | null
 // Smc e m³ col suffisso k (1,2k Smc); sotto 1.000 il numero intero.
 export function compactQty(value: number, unit: string | null): string {
   const n = Math.round(value);
-  const one = (x: number) => x.toLocaleString('it-IT', {maximumFractionDigits: 1});
+  const one = (x: number) => formatNumber(x, 0, 1);
   const withUnit = (text: string, u: string | null) => (u ? `${text} ${u}` : text);
-  if (Math.abs(n) < 1000) return withUnit(n.toLocaleString('it-IT'), unit);
+  if (Math.abs(n) < 1000) return withUnit(formatNumber(n, 0, 3), unit);
   if (unit === 'kWh') return Math.abs(n) < 1_000_000 ? `${one(n / 1000)} MWh` : `${one(n / 1_000_000)} GWh`;
   return Math.abs(n) < 1_000_000 ? withUnit(`${one(n / 1000)}k`, unit) : withUnit(`${one(n / 1_000_000)}M`, unit);
 }

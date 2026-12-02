@@ -34,8 +34,8 @@ export function statusBadge(s: DisplayStatus): {bg: string; fg: string} {
   }
 }
 
-export const formatEuro = (v: number | null | undefined): string =>
-  v === null || v === undefined ? '' : Number(v).toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
+// Formato unico dell'app: core/helpers/number-format.ts.
+export {formatEuro} from '../../core/helpers/number-format';
 
 export const formatDateIt = (iso: string | null | undefined): string =>
   iso ? iso.slice(0, 10).split('-').reverse().join('/') : '';

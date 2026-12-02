@@ -16,6 +16,9 @@ export interface FilterDef {
   group?: string;
   // Valore di partenza (es. deleted=false); un filtro al suo default non fa chip.
   defaultValue?: unknown;
+  // Filtri collegati: valore del filtro per un elemento dell'elenco. Con un altro
+  // filtro attivo il menu offre solo i valori presenti nei risultati, col numero.
+  facet?: (item: any) => unknown;
 }
 
 export type FilterValues = Record<string, unknown>;

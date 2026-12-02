@@ -45,6 +45,8 @@ export class ContractsService extends BaseService<Contract, CreateContractDto, U
     qb.where(`${alias}.deleted = :deleted`, { deleted: filters?.deleted ?? false });
     qb.leftJoinAndSelect(`${alias}.supplier`, 'supplier');
     qb.leftJoinAndSelect(`${alias}.utilities`, 'utilities');
+    // Tipo delle utenze: l'elenco le conta per tipo contatore.
+    qb.leftJoinAndSelect('utilities.utilityType', 'utilityType');
     // Mostrata in tabella contratti (colonna Convenzione CONSIP).
     qb.leftJoinAndSelect(`${alias}.consipAgreement`, 'consipAgreement');
 

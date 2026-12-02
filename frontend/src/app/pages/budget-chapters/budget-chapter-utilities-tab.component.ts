@@ -20,6 +20,7 @@ import {ChapterBudgetService} from './chapter-budget.service';
 import {ChapterTypeStats, ChapterUtilityStats, ChapterUtilityStatsRow} from './chapter-budget.model';
 import {formatEuro} from './spending/budget-chapter-spending.service';
 import {formatMonths} from './stats-months';
+import {formatNumber} from '../../core/helpers/number-format';
 
 const NOT_COMPARABLE = "Non confrontabile: fatture con righe per meno dell'80% dei giorni in uno dei due periodi, o utenza cessata";
 const LOW_CONSUMPTION = 'Consumo sotto il 10% della mediana delle utenze dello stesso tipo: costo unitario poco significativo, mai fuori norma';
@@ -341,7 +342,7 @@ export class BudgetChapterUtilitiesTabComponent implements OnInit {
   }
 
   percent(change: number): string {
-    const text = Math.abs(change * 100).toLocaleString('it-IT', {maximumFractionDigits: 1});
+    const text = formatNumber(Math.abs(change * 100), 0, 1);
     return `${change > 0 ? '+' : change < 0 ? '−' : ''}${text}%`;
   }
 
@@ -356,7 +357,7 @@ export class BudgetChapterUtilitiesTabComponent implements OnInit {
 
   unitCost(value: number | null, unit: string | null): string {
     if (value === null || !unit) return '—';
-    return `${value.toLocaleString('it-IT', {minimumFractionDigits: 2, maximumFractionDigits: 3})} €/${unit}`;
+    return `${formatNumber(value, 2, 3)} €/${unit}`;
   }
 
   typeLabel(t: ChapterTypeStats): string {

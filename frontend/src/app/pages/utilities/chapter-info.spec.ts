@@ -30,6 +30,6 @@ describe('chapterOriginText', () => {
 describe('paidElsewhereText', () => {
   it('capitolo, mesi e importo', () => {
     expect(paidElsewhereText({chapter_label: '12331/2', amount: 1234.56, months: ['2026-01', '2026-02', '2026-03']}))
-      .toBe(`Pagata anche su 12331/2: gen–mar 2026 (${(1234.56).toLocaleString('it-IT', {style: 'currency', currency: 'EUR'})})`);
+      .toBe(`Pagata anche su 12331/2: gen–mar 2026 (1.234,56 €)`);
   });
 });

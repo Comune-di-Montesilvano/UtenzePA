@@ -2,6 +2,7 @@ import type {XlsxCell, XlsxSheet} from '../../core/helpers/xlsx.helper';
 import type {
   AgreementParams, ContractParams, CurrentOutcome, CurrentRow, CurrentStep, ForecastSource, ForecastTab, NextRow, NextStep, TypeView,
 } from './forecast.model';
+import {formatEuro, formatNumber} from '../../core/helpers/number-format';
 
 export const TAB_LABEL: Record<ForecastTab, string> = {
   LIGHT: 'Luce',
@@ -59,15 +60,15 @@ export const FORECAST_HINTS: Record<string, string> = {
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
 export const eur = (n: number | null | undefined): string =>
-  n === null || n === undefined ? '—' : n.toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
+  n === null || n === undefined ? '—' : formatEuro(n);
 
 // Importi nelle frasi: euro senza decimali.
 export const eur0 = (n: number): string =>
-  Math.round(n).toLocaleString('it-IT', {style: 'currency', currency: 'EUR', maximumFractionDigits: 0, minimumFractionDigits: 0});
+  `${formatNumber(Math.round(n))} €`;
 
 export const priceText = (p: number | null, tab: ForecastTab): string =>
   p === null ? 'non calcolabile'
-    : `${p.toLocaleString('it-IT', {minimumFractionDigits: 4, maximumFractionDigits: 4})} ${unitLabel(tab)}`;
+    : `${formatNumber(p, 4, 4)} ${unitLabel(tab)}`;
 
 export function chapterLabel(v: TypeView, id: number | null): string {
   if (id === null) return 'Senza capitolo';

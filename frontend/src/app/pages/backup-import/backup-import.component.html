@@ -26,28 +26,31 @@
         </p>
       }
 
-      <table mat-table [dataSource]="backups" style="width: 100%;">
+      <table mat-table [dataSource]="backups" class="app-list-table">
         <ng-container matColumnDef="filename">
-          <th mat-header-cell *matHeaderCellDef>Nome file</th>
-          <td mat-cell *matCellDef="let backup">{{ backup.filename }}</td>
+          <th mat-header-cell *matHeaderCellDef class="cell-grow">Nome file</th>
+          <td mat-cell *matCellDef="let backup" class="cell-grow"><span class="cell-title">{{ backup.filename }}</span></td>
         </ng-container>
         <ng-container matColumnDef="size">
-          <th mat-header-cell *matHeaderCellDef>Dimensione (byte)</th>
-          <td mat-cell *matCellDef="let backup">{{ backup.size }}</td>
+          <th mat-header-cell *matHeaderCellDef class="num">Dimensione</th>
+          <td mat-cell *matCellDef="let backup" class="num">{{ sizeText(backup.size) }}</td>
         </ng-container>
         <ng-container matColumnDef="createdAt">
-          <th mat-header-cell *matHeaderCellDef>Data creazione</th>
+          <th mat-header-cell *matHeaderCellDef>Creato il</th>
           <td mat-cell *matCellDef="let backup">{{ backup.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
         </ng-container>
         <ng-container matColumnDef="actions">
-          <th mat-header-cell *matHeaderCellDef>Azioni</th>
-          <td mat-cell *matCellDef="let backup">
-            <button mat-button (click)="downloadBackup(backup.filename)">Scarica</button>
-            <button mat-button color="warn" (click)="deleteBackup(backup.filename)">Elimina</button>
+          <th mat-header-cell *matHeaderCellDef class="col-actions"><span class="cdk-visually-hidden">Azioni</span></th>
+          <td mat-cell *matCellDef="let backup" class="col-actions">
+            <button mat-icon-button type="button" (click)="downloadBackup(backup.filename)" matTooltip="Scarica" aria-label="Scarica"><mat-icon>download</mat-icon></button>
+            <button mat-icon-button type="button" (click)="deleteBackup(backup.filename)" matTooltip="Elimina" aria-label="Elimina"><mat-icon>delete</mat-icon></button>
           </td>
         </ng-container>
         <tr mat-header-row *matHeaderRowDef="backupColumns"></tr>
         <tr mat-row *matRowDef="let row; columns: backupColumns;"></tr>
+        <tr class="mat-row" *matNoDataRow>
+          <td class="mat-cell" [attr.colspan]="backupColumns.length">Nessun backup.</td>
+        </tr>
       </table>
       @if (loadingBackups) {
         <div style="display: flex; justify-content: center; padding: 1rem;">

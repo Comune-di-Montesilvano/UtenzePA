@@ -8,11 +8,14 @@ import {
   POSITION_LABEL,
   PositionQuality,
 } from '../../pages/plants/plant.model';
-import {ContractStatus, DisplayStatus, STATUS_LABEL} from '../../pages/utilizer-grant/real-estate-contract.model';
+import {ContractDirection, ContractStatus, DIRECTION_LABEL, DisplayStatus, STATUS_LABEL} from '../../pages/utilizer-grant/real-estate-contract.model';
 import {todayIso, toIsoDate} from './date.helper';
+import {ExpireState} from '../../pages/utilities/enum/expire-state.enum';
+import {formatEuro} from './number-format';
 
-// Badge di stato delle schede entità: tono semantico + testo. Funzioni pure,
-// riusabili in header, tabelle collegamenti e anteprime.
+// Badge di stato di schede ed elenchi: tono semantico + testo. Funzioni pure,
+// unica fonte dei colori degli stati in tutta l'app (header, tabelle
+// collegamenti, anteprime, colonne degli elenchi): mai toni decisi altrove.
 export type Tone = 'ok' | 'warn' | 'danger' | 'off' | 'info';
 
 export interface StatusInfo {
@@ -86,15 +89,56 @@ export function utilityStatus(u: UtilitySupplyLike | boolean | null | undefined)
   if (u !== null && typeof u === 'object' && isTransferredUtility(u)) return TRANSFERRED_UTILITY_STATUS;
   const active = u !== null && typeof u === 'object' ? u.supply_active : u;
   if (active === true) return {tone: 'ok', label: 'Attiva', icon: 'power'};
-  if (active === false) return {tone: 'off', label: 'Non attiva', icon: 'power_off'};
+  // Rosso: fornitura chiusa, si deve notare in mezzo alle attive.
+  if (active === false) return {tone: 'danger', label: 'Cessata', icon: 'power_off'};
   return {tone: 'warn', label: 'Fornitura non indicata', icon: 'help_outline'};
 }
 
+export const METER_REMOVED_STATUS: StatusInfo = {tone: 'off', label: 'Contatore rimosso', icon: 'remove_circle_outline'};
+
 export function utilityFlags(meterRemoved: boolean | null | undefined, withoutPosition: boolean): StatusInfo[] {
   const flags: StatusInfo[] = [];
-  if (meterRemoved) flags.push({tone: 'off', label: 'Contatore rimosso', icon: 'remove_circle_outline'});
+  if (meterRemoved) flags.push(METER_REMOVED_STATUS);
   if (withoutPosition) flags.push({tone: 'warn', label: 'Senza posizione', icon: 'location_off'});
   return flags;
+}
+
+// Disalimentabilità dell'utenza: null = non nota (nessun badge).
+export function disconnectableStatus(value: boolean | null | undefined): StatusInfo | null {
+  if (value === true) return {tone: 'ok', label: 'Sì', tooltip: 'Si può disalimentare'};
+  if (value === false) return {tone: 'warn', label: 'No', icon: 'power', tooltip: 'Non disalimentabile'};
+  return null;
+}
+
+// Scadenza dell'affidamento dell'utenza (expiryStatus calcolato dal backend).
+const EXPIRE_LABEL: Record<ExpireState, string> = {
+  [ExpireState.ACTIVE]: 'Attiva',
+  [ExpireState.EXPIRING30]: 'In scadenza (30gg)',
+  [ExpireState.EXPIRING60]: 'In scadenza (60gg)',
+  [ExpireState.EXPIRING90]: 'In scadenza (90gg)',
+  [ExpireState.EXPIRING120]: 'In scadenza (120gg)',
+  [ExpireState.EXPIRED]: 'Scaduta',
+};
+
+export function expiryStatus(state: ExpireState | null | undefined): StatusInfo | null {
+  if (!state) return null;
+  const tone: Tone = state === ExpireState.ACTIVE ? 'ok' : state === ExpireState.EXPIRED ? 'danger' : 'warn';
+  return {tone, label: EXPIRE_LABEL[state] ?? state};
+}
+
+// Capitolo con impegnato/fatturato oltre lo stanziamento assestato.
+export const OVER_BUDGET_STATUS: StatusInfo = {tone: 'danger', label: "Oltre l'assestato", icon: 'trending_up'};
+
+// Elemento eliminato (soft delete) negli elenchi.
+// Utente di sistema: Disattivo = non può entrare.
+export function userStatus(status: string | null | undefined): StatusInfo {
+  return status === 'Disattivo'
+    ? {tone: 'danger', label: 'Disattivo', icon: 'block'}
+    : {tone: 'ok', label: 'Attivo', icon: 'check_circle'};
+}
+
+export function deletedStatus(label = 'Eliminato'): StatusInfo {
+  return {tone: 'off', label, icon: 'delete'};
 }
 
 // "Manutenzione a carico di" (stato calcolato dal backend, maintenance-status.ts).
@@ -178,7 +222,7 @@ export function sortSupplyContracts<T extends {id: number; closed?: boolean | nu
 }
 
 const euro = (v: number | null | undefined): string =>
-  Number(v ?? 0).toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
+  formatEuro(Number(v ?? 0));
 
 // Esercizio in corso del capitolo di spesa (badge della scheda). Con impegni
 // senza importo l'impegnato è parziale: il disponibile è solo un massimo.
@@ -209,6 +253,12 @@ export function supplyContractFlags(c: {cig_contract?: string | null; contract_k
     return [{tone: 'danger', label: 'Senza CIG', icon: 'report', tooltip: 'Senza CIG il contratto è considerato inesistente'}];
   }
   return [];
+}
+
+export function grantDirectionStatus(d: ContractDirection | null | undefined): StatusInfo | null {
+  if (d === 'ACTIVE') return {tone: 'ok', label: DIRECTION_LABEL.ACTIVE, icon: 'south_west'};
+  if (d === 'PASSIVE') return {tone: 'warn', label: DIRECTION_LABEL.PASSIVE, icon: 'north_east'};
+  return null;
 }
 
 export function grantStatus(s: DisplayStatus | null | undefined): StatusInfo {

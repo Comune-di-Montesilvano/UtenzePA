@@ -1,14 +1,18 @@
-<div style="padding: 1rem;">
-  <h1>Utenze</h1>
-  <p class="list-subtitle">Contatori di acqua, luce, gas e connettività.</p>
+<div class="app-list-page">
+  <div class="app-list-head">
+    <h1>Utenze</h1>
+    <p class="list-subtitle">Contatori di acqua, luce, gas e connettività.</p>
+  </div>
 
   <app-list-filters [defs]="filterDefs" [values]="filterValues" placeholder="Cerca POD/PDR, matricola, immobile..."
                     (valuesChange)="onFiltersChange($event)" (quickSearch)="onQuickSearch($event)"
-                    [extraChips]="signalChips" (extraChipRemoved)="clearSignal()"></app-list-filters>
-  <app-list-signals [signals]="signals" [reloadToken]="signalsToken" [activeKey]="signal?.key ?? null"
-                    (selected)="onSignal($event)"></app-list-signals>
+                    [extraChips]="signalChips" (extraChipRemoved)="clearSignal()" [items]="list">
+    <app-list-signals [signals]="signals" [reloadToken]="signalsToken" [activeKey]="signal?.key ?? null"
+                      (selected)="onSignal($event)"></app-list-signals>
+    <ng-container [ngTemplateOutlet]="dataTable.toolbarTpl"></ng-container>
+  </app-list-filters>
 
-  <div style="margin-top: 1rem;">
+  <div class="app-list-body">
     <app-data-table-utilities
       #dataTable
       [data]="list"

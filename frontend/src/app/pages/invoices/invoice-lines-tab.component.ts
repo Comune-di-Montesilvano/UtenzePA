@@ -12,6 +12,7 @@ import {InvoiceLine} from './entity/invoice-line.model';
 import {EntityNavigatorService} from '../../core/services/entity-navigator.service';
 import {Utility} from '../utilities/entity/utility.entity';
 import {toIsoDate} from '../utilities/consumptions/consumption.model';
+import {formatEuro} from '../../core/helpers/number-format';
 
 // Riga in modifica: date come Date locali per il datepicker, convertite in
 // 'AAAA-MM-GG' (giorno locale) a ogni modifica.
@@ -27,7 +28,7 @@ const toLocalDate = (iso: string | null): Date | null => {
 };
 
 const eur = (n: number | null | undefined): string =>
-  n === null || n === undefined ? '—' : Number(n).toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
+  n === null || n === undefined ? '—' : formatEuro(Number(n));
 
 // Tab "Righe" della scheda fattura: una riga per utenza (o quota non
 // ripartita), tutto facoltativo tranne l'importo IVA inclusa.

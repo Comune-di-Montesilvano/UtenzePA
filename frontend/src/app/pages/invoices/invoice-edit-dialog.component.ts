@@ -41,6 +41,7 @@ import {sdiStatusBadge} from './sdi-status';
 import {InvoicePayment, paymentNote, paymentStatusBadge} from './payment-status';
 import {InvoicesService} from './invoices.service';
 import {SdiDocumentDialogComponent, SdiDocumentDialogData} from './sdi-document-dialog.component';
+import {formatEuro} from '../../core/helpers/number-format';
 
 // Data 'AAAA-MM-GG' letta come giorno locale (new Date(v) = mezzanotte UTC).
 const toLocalDate = (v: unknown): Date | null => {
@@ -215,7 +216,7 @@ export class InvoiceEditDialogComponent implements OnInit {
   }
 
   eur(n: number): string {
-    return n.toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
+    return formatEuro(n);
   }
 
   dayIt(iso: string | null): string {

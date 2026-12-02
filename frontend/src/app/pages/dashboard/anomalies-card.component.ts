@@ -15,6 +15,7 @@ import {EntityNavigatorService} from '../../core/services/entity-navigator.servi
 import {sinceDays} from '../../core/components/entity-sheet/sheet-utils';
 import {Anomalies, AnomaliesService, DERIVATION_REASON_LABEL} from '../../core/services/anomalies.service';
 import {importIssueLabel} from '../invoice-import/import-issues';
+import {formatEuro} from '../../core/helpers/number-format';
 
 const formatDate = (iso: string | null): string => {
   if (!iso) return 'senza scadenza';
@@ -890,7 +891,7 @@ export class AnomaliesCardComponent implements OnInit {
   readonly reasonLabel = DERIVATION_REASON_LABEL;
 
   eur(n: number): string {
-    return n.toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
+    return formatEuro(n);
   }
 
   // Come coprire l'ammanco del capitolo (piano del fabbisogno per tipo).

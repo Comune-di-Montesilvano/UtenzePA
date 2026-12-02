@@ -1,4 +1,5 @@
-<app-list-toolbar [count]="data.length"
+<ng-template #toolbar>
+<app-list-toolbar [count]="data.length" [inline]="true"
                   createLabel="Nuovo immobile"
                   [columns]="allColumns"
                   [selectedColumns]="selectedColumns"
@@ -7,65 +8,42 @@
                   [exportable]="true"
                   (export)="exportToCSV()"
                   (create)="openCreateDialog()"></app-list-toolbar>
+</ng-template>
 
 @if (loading) {
   <mat-progress-bar mode="indeterminate"></mat-progress-bar>
 }
 
-<table mat-table [dataSource]="dataSource" matSort #sort="matSort" class="mat-elevation-z1">
+<div class="app-list-scroll">
+<table mat-table [dataSource]="dataSource" matSort [matSortActive]="savedSort.active" [matSortDirection]="savedSort.direction" #sort="matSort" class="app-list-table mat-elevation-z1">
 
-  <ng-container matColumnDef="actions">
-    <th mat-header-cell *matHeaderCellDef>Azioni</th>
-    <td mat-cell *matCellDef="let item">
-      @if (!item.deleted) {
-        <button mat-icon-button (click)="openEditDialog(item)" [appHasRole]="['Admin', 'Operatore', 'Lettore']"
-                matTooltip="Modifica">
-          <mat-icon>edit</mat-icon>
-        </button>
-      }
-      <button mat-icon-button
-              [class.mat-action-success]="item.deleted"
-              [class.mat-action-danger]="!item.deleted"
-              (click)="item.deleted ? restoreItem(item) : openDeleteDialog(item)"
-              [appHasRole]="['Admin', 'Operatore']"
-              [matTooltip]="item.deleted ? 'Ripristina' : 'Elimina'">
-        <mat-icon>{{ item.deleted ? 'restore' : 'delete' }}</mat-icon>
-      </button>
+  <ng-container matColumnDef="actions" stickyEnd>
+    <th mat-header-cell *matHeaderCellDef class="col-actions"><span class="cdk-visually-hidden">Azioni</span></th>
+    <td mat-cell *matCellDef="let item" class="col-actions">
+      <app-row-menu [deleted]="item.deleted" (open)="item.deleted || openEditDialog(item)" (remove)="openDeleteDialog(item)" (restore)="restoreItem(item)"></app-row-menu>
     </td>
   </ng-container>
 
   <ng-container matColumnDef="utilities">
     <th mat-header-cell *matHeaderCellDef>Utenze</th>
-    <td mat-cell *matCellDef="let item">
-      @for (tab of tabs; track tab.value) {
-        @let count = getUtilityCountByType(item, tab.value);
-        @if (count > 0) {
-          <span [matTooltip]="tab.label + ': ' + count" style="margin-right: 6px; display: inline-flex; align-items: center; gap: 2px;">
-            <i [class]="tab.icon" [style.color]="tab.color"></i>
-            <small>{{ count }}</small>
-          </span>
-        }
-      }
-    </td>
-  </ng-container>
-
-  <ng-container matColumnDef="id">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>ID</th>
-    <td mat-cell *matCellDef="let item">{{ item.id }}</td>
+    <td mat-cell *matCellDef="let item"><app-type-counts [utilities]="item.utilities"></app-type-counts></td>
   </ng-container>
 
   <ng-container matColumnDef="asset_name">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Nome edificio</th>
-    <td mat-cell *matCellDef="let item">{{ item.asset_name }}</td>
+    <th mat-header-cell *matHeaderCellDef mat-sort-header class="cell-grow">Nome</th>
+    <td mat-cell *matCellDef="let item" class="cell-grow">
+      <span class="cell-title">{{ item.asset_name }}</span>
+      @if (item.complex?.name) { <span class="cell-sub">{{ item.complex.name }}</span> }
+      @if (item.deleted) { <app-status-badge size="sm" [info]="deletedTag"></app-status-badge> }
+      @if (unclassified(item); as tag) { <app-status-badge size="sm" [info]="tag"></app-status-badge> }
+    </td>
   </ng-container>
 
   <ng-container matColumnDef="assetNature.name">
     <th mat-header-cell *matHeaderCellDef mat-sort-header>Tipologia</th>
     <td mat-cell *matCellDef="let item">
       @if (item.assetNature) {
-        <span style="display: inline-flex; align-items: center; gap: 4px;">
-          <mat-icon style="font-size: 18px; height: 18px; width: 18px;">{{ item.assetNature.icon || 'category' }}</mat-icon>{{ item.assetNature.name }}
-        </span>
+        <span class="cell-icon-text"><mat-icon aria-hidden="true">{{ item.assetNature.icon || 'category' }}</mat-icon>{{ item.assetNature.name }}</span>
       }
     </td>
   </ng-container>
@@ -74,9 +52,7 @@
     <th mat-header-cell *matHeaderCellDef mat-sort-header>Funzione</th>
     <td mat-cell *matCellDef="let item">
       @if (item.assetFunction) {
-        <span style="display: inline-flex; align-items: center; gap: 4px;">
-          <mat-icon style="font-size: 18px; height: 18px; width: 18px;">{{ item.assetFunction.icon || 'apartment' }}</mat-icon>{{ item.assetFunction.name }}
-        </span>
+        <span class="cell-icon-text"><mat-icon aria-hidden="true">{{ item.assetFunction.icon || 'apartment' }}</mat-icon>{{ item.assetFunction.name }}</span>
       }
     </td>
   </ng-container>
@@ -88,27 +64,17 @@
 
   <ng-container matColumnDef="status">
     <th mat-header-cell *matHeaderCellDef mat-sort-header>Stato</th>
-    <td mat-cell *matCellDef="let item">{{ item.status }}</td>
+    <td mat-cell *matCellDef="let item"><app-status-badge size="sm" [info]="statusTag(item.status)"></app-status-badge></td>
   </ng-container>
 
   <ng-container matColumnDef="ownership">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Proprietà</th>
+    <th mat-header-cell *matHeaderCellDef mat-sort-header>Di proprietà</th>
     <td mat-cell *matCellDef="let item">{{ item.ownership ? 'Sì' : 'No' }}</td>
-  </ng-container>
-
-  <ng-container matColumnDef="toponym">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Toponimo</th>
-    <td mat-cell *matCellDef="let item">{{ item.toponym }}</td>
   </ng-container>
 
   <ng-container matColumnDef="address">
     <th mat-header-cell *matHeaderCellDef mat-sort-header>Indirizzo</th>
-    <td mat-cell *matCellDef="let item">{{ item.address }}</td>
-  </ng-container>
-
-  <ng-container matColumnDef="civic_number">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Civico</th>
-    <td mat-cell *matCellDef="let item">{{ item.civic_number }}</td>
+    <td mat-cell *matCellDef="let item" class="cell-long"><span class="clamp">{{ addressText(item) }}</span></td>
   </ng-container>
 
   <ng-container matColumnDef="municipality">
@@ -116,33 +82,9 @@
     <td mat-cell *matCellDef="let item">{{ item.municipality }}</td>
   </ng-container>
 
-  <ng-container matColumnDef="zip_code">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>CAP</th>
-    <td mat-cell *matCellDef="let item">{{ item.zip_code }}</td>
-  </ng-container>
-
-  <ng-container matColumnDef="services_and_artifacts">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Servizi/Manufatti</th>
-    <td mat-cell *matCellDef="let item">
-      @if (item.services_and_artifacts) {
-        <span [matTooltip]="item.services_and_artifacts">{{ item.services_and_artifacts | truncate: maxDescLength }}</span>
-      }
-    </td>
-  </ng-container>
-
-  <ng-container matColumnDef="latitude">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Latitudine</th>
-    <td mat-cell *matCellDef="let item">{{ item.latitude }}</td>
-  </ng-container>
-
-  <ng-container matColumnDef="longitude">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Longitudine</th>
-    <td mat-cell *matCellDef="let item">{{ item.longitude }}</td>
-  </ng-container>
-
   <ng-container matColumnDef="cadastre">
     <th mat-header-cell *matHeaderCellDef mat-sort-header>Catasto</th>
-    <td mat-cell *matCellDef="let item">{{ cadastreText(item) }}</td>
+    <td mat-cell *matCellDef="let item" class="cell-long"><span class="clamp" [matTooltip]="cadastreText(item)" matTooltipShowDelay="400">{{ cadastreText(item) }}</span></td>
   </ng-container>
 
   <ng-container matColumnDef="legal_nature">
@@ -161,43 +103,33 @@
   </ng-container>
 
   <ng-container matColumnDef="area_sqm">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Superficie (mq)</th>
-    <td mat-cell *matCellDef="let item">{{ item.area_sqm }}</td>
+    <th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Superficie (m²)</th>
+    <td mat-cell *matCellDef="let item" class="num">{{ fmt(item.area_sqm) }}</td>
   </ng-container>
 
   <ng-container matColumnDef="associated_building">
     <th mat-header-cell *matHeaderCellDef mat-sort-header>Descrizione fabbricato</th>
-    <td mat-cell *matCellDef="let item">
-      @if (item.associated_building) {
-        <span [matTooltip]="item.associated_building">{{ item.associated_building | truncate: maxDescLength }}</span>
-      }
-    </td>
+    <td mat-cell *matCellDef="let item" class="cell-long"><span class="clamp" [matTooltip]="item.associated_building" matTooltipShowDelay="400">{{ item.associated_building }}</span></td>
   </ng-container>
 
   <ng-container matColumnDef="specific_details">
     <th mat-header-cell *matHeaderCellDef mat-sort-header>Specifiche</th>
-    <td mat-cell *matCellDef="let item">
-      @if (item.specific_details) {
-        <span [matTooltip]="item.specific_details">{{ item.specific_details | truncate: maxDescLength }}</span>
-      }
-    </td>
+    <td mat-cell *matCellDef="let item" class="cell-long"><span class="clamp" [matTooltip]="item.specific_details" matTooltipShowDelay="400">{{ item.specific_details }}</span></td>
   </ng-container>
 
   <ng-container matColumnDef="memo">
     <th mat-header-cell *matHeaderCellDef mat-sort-header>Promemoria</th>
-    <td mat-cell *matCellDef="let item">
-      @if (item.memo) {
-        <span [matTooltip]="item.memo">{{ item.memo | truncate: maxDescLength }}</span>
-      }
-    </td>
+    <td mat-cell *matCellDef="let item" class="cell-long"><span class="clamp" [matTooltip]="item.memo" matTooltipShowDelay="400">{{ item.memo }}</span></td>
   </ng-container>
 
-  <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-  <tr mat-row *matRowDef="let row; columns: displayedColumns;" [class.row-deleted]="row.deleted"></tr>
+  <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky: true"></tr>
+  <tr mat-row *matRowDef="let row; columns: displayedColumns;" [class.row-deleted]="row.deleted"
+      (appListRow)="row.deleted || openEditDialog(row)" [appListRowLink]="rowLink(row)" [appListRowLastOpened]="row.id === lastOpenedId"></tr>
 
   <tr class="mat-row" *matNoDataRow>
     <td class="mat-cell" [attr.colspan]="displayedColumns.length">Nessun immobile trovato.</td>
   </tr>
 </table>
+</div>
 
 <mat-paginator #paginator [pageSizeOptions]="rowsPerPageOptions" [pageSize]="pageSize" showFirstLastButtons (page)="onPage($event)"></mat-paginator>

@@ -1,15 +1,19 @@
-<div style="padding: 1rem;">
-  <h1>Immobili</h1>
-  <p class="list-subtitle">Immobili comunali: classificazione, indirizzo, catasto, utenze e impianti collegati.</p>
+<div class="app-list-page">
+  <div class="app-list-head">
+    <h1>Immobili</h1>
+    <p class="list-subtitle">Immobili comunali: classificazione, indirizzo, catasto, utenze e impianti collegati.</p>
+  </div>
+
 
 
   <app-list-filters [defs]="filterDefs" [values]="filterValues" placeholder="Cerca nome, indirizzo, toponimo..."
                     (valuesChange)="onFiltersChange($event)" (quickSearch)="onQuickSearch($event)"
-                    [extraChips]="signalChips" (extraChipRemoved)="clearSignal()"></app-list-filters>
-  <app-list-signals [signals]="signals" [reloadToken]="signalsToken" [activeKey]="signal?.key ?? null"
-                    (selected)="onSignal($event)"></app-list-signals>
+                    [extraChips]="signalChips" (extraChipRemoved)="clearSignal()">
+    <app-list-signals [signals]="signals" [reloadToken]="signalsToken" [activeKey]="signal?.key ?? null" (selected)="onSignal($event)"></app-list-signals>
+    <ng-container [ngTemplateOutlet]="dataTable.toolbarTpl"></ng-container>
+  </app-list-filters>
 
-  <div style="margin-top: 1rem;">
+  <div class="app-list-body">
     <app-data-table-assets
       #dataTable
       [data]="list"

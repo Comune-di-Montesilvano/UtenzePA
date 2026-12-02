@@ -1,3 +1,5 @@
+import {formatNumber} from '../../core/helpers/number-format';
+
 // Gemello di backend/src/apis/attachments/enum/attachment-entity-type.enum.ts.
 export type AttachmentEntityType = 'asset' | 'plant' | 'plant_inspection' | 'utilizer_grant' | 'contract' | 'act' | 'consip_agreement' | 'budget_commitment';
 
@@ -27,8 +29,8 @@ export function extensionOf(name: string): string {
 
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toLocaleString('it-IT', {maximumFractionDigits: 0})} KB`;
-  return `${(n / 1024 / 1024).toLocaleString('it-IT', {maximumFractionDigits: 1})} MB`;
+  if (n < 1024 * 1024) return `${formatNumber(n / 1024)} KB`;
+  return `${formatNumber(n / 1024 / 1024, 0, 1)} MB`;
 }
 
 // Gemello di isPreviewableMime nel backend: PDF e immagini che il browser

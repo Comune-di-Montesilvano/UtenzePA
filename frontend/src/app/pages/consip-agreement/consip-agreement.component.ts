@@ -1,4 +1,5 @@
 import {Component, ChangeDetectionStrategy, inject} from '@angular/core';
+import {NgTemplateOutlet} from '@angular/common';
 import {ActivatedRoute} from '@angular/router';
 import {DataTableConsipAgreementComponent} from './data-table-consip-agreement.component';
 import {ListFiltersComponent} from '../../core/components/list/list-filters.component';
@@ -13,7 +14,7 @@ import {EntityNavigatorService} from '../../core/services/entity-navigator.servi
 @Component({
   selector: 'app-consip-agreement',
   standalone: true,
-  imports: [
+  imports: [NgTemplateOutlet, 
     DataTableConsipAgreementComponent,
     ListFiltersComponent,
   ],

@@ -20,13 +20,17 @@ Ogni elemento ha una scheda con i suoi collegamenti: da un immobile si arriva al
 
 ### Trovare un elemento negli elenchi
 
-Le voci del menu laterale sono raccolte in quattro categorie: **Patrimonio**, **Utenze e forniture**, **Bilancio** e **Impostazioni**; **Dashboard**, **Mappa** e **Guida** restano sempre visibili. Un clic sul nome di una categoria la apre o la chiude, e il menu ricorda le categorie aperte anche dopo aver ricaricato la pagina. La categoria della pagina che stai guardando si apre da sola; se la chiudi, un pallino accanto al nome ricorda che la pagina aperta è lì dentro.
+Le voci del menu laterale sono raccolte in quattro categorie: **Patrimonio**, **Utenze e forniture**, **Bilancio** e **Impostazioni**; **Dashboard**, **Mappa** e **Guida** restano sempre visibili. Un clic sul nome di una categoria la apre o la chiude, e il menu ricorda le categorie aperte anche dopo aver ricaricato la pagina. La categoria della pagina che stai guardando si apre da sola; se la chiudi, un pallino accanto al nome ricorda che la pagina aperta è lì dentro. La voce della pagina aperta è evidenziata in azzurro, con una barra a sinistra, e il menu scorre da solo per mostrarla.
 
-Ogni voce del menu (Immobili, Utenze, Impianti, Fatture…) apre un elenco.
+Ogni voce del menu (Immobili, Utenze, Impianti, Fatture…) apre un elenco. Tutti gli elenchi sono fatti allo stesso modo: in alto una sola barra con ricerca, filtri, segnalazioni, scelta delle colonne, export e il pulsante per creare un elemento nuovo; sotto la tabella, che scorre da sola mentre la pagina resta ferma, e in fondo il cambio pagina.
 
 1. Scrivi nella ricerca libera per filtrare le righe già caricate.
-2. Usa i filtri in alto. Quelli meno usati sono in **Filtri avanzati**. I filtri attivi compaiono come etichette che puoi togliere con un clic.
-3. Scegli quante righe vedere per pagina (25, 50 o 100): la scelta viene ricordata.
+2. Usa i filtri nella barra. Quelli meno usati sono in **Filtri avanzati**. I filtri attivi compaiono come etichette che puoi togliere con un clic. I filtri sono collegati tra loro: scelto un filtro, gli altri propongono solo i valori presenti nelle righe rimaste, con quante righe hanno ciascun valore (per esempio, con Tipo = Acqua il filtro Fornitore propone solo i fornitori dell'acqua).
+3. Clicca l'intestazione di una colonna per ordinare l'elenco (un secondo clic inverte l'ordine): i numeri e le date si ordinano come tali, le righe senza valore vanno in fondo, e l'ordine scelto viene ricordato.
+4. Con il pulsante delle colonne scegli quali mostrare; le colonne meno usate (date, coordinate, codici tecnici) restano comunque nel file scaricato con l'export.
+5. Scegli quante righe vedere per pagina (25, 50 o 100): la scelta viene ricordata.
+
+Nelle righe, i tipi di utenza e gli stati (attivo, cessato, in scadenza…) sono etichette colorate, con gli stessi colori in tutto il programma; le utenze collegate sono contate per tipo con l'icona del tipo (per esempio un fulmine giallo con 3 = tre utenze luce). I numeri sono scritti con il punto per le migliaia e la virgola per i decimali. I testi lunghi sono tagliati con i puntini: passa con il mouse per leggerli per intero. Un clic su una riga apre la scheda; il menu ⋮ in fondo alla riga (per chi può modificare) ha **Apri** ed **Elimina**, o **Ripristina** per gli elementi eliminati.
 
 Il filtro **Mostra** permette di vedere gli elementi **Attivi** oppure quelli **Eliminati**.
 
@@ -45,8 +49,8 @@ Sopra gli elenchi compaiono le **segnalazioni**: dati incompleti o incoerenti da
 
 Eliminare un elemento non lo cancella davvero: sparisce dagli elenchi ma resta recuperabile.
 
-1. Per eliminare usa **Elimina** dalla riga o dalla scheda e conferma.
-2. Per recuperarlo imposta il filtro **Mostra** su **Eliminati**, trova l'elemento e premi **Riattiva**.
+1. Per eliminare usa **Elimina** dal menu ⋮ della riga o dalla scheda e conferma.
+2. Per recuperarlo imposta il filtro **Mostra** su **Eliminati**, trova l'elemento e scegli **Ripristina** dal menu ⋮ della riga.
 
 ### Registrare una fattura
 

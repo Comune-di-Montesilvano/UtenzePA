@@ -1,5 +1,7 @@
 import {ChangeDetectionStrategy, Component, EventEmitter, inject, Input, OnChanges, Output, SimpleChanges} from '@angular/core';
-import {MatExpansionModule} from '@angular/material/expansion';
+import {MatButtonModule} from '@angular/material/button';
+import {MatMenuModule} from '@angular/material/menu';
+import {MatTooltipModule} from '@angular/material/tooltip';
 import {MatIconModule} from '@angular/material/icon';
 import {Anomalies, AnomaliesService} from '../../services/anomalies.service';
 
@@ -28,46 +30,36 @@ interface Row {
   ids: Set<number>;
 }
 
-// Pannello "Segnalazioni (N)" sopra un elenco, chiuso di default. Un clic su
-// una riga filtra l'elenco sui record di quell'anomalia (selected).
+// Pulsante "Segnalazioni (N)" nella barra dei filtri, con le anomalie in un
+// menu. Un clic su una voce filtra l'elenco sui record di quell'anomalia (selected).
 @Component({
   selector: 'app-list-signals',
   standalone: true,
-  imports: [MatExpansionModule, MatIconModule],
+  imports: [MatButtonModule, MatIconModule, MatMenuModule, MatTooltipModule],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (withRecords.length) {
-      <mat-expansion-panel class="ls">
-        <mat-expansion-panel-header>
-          <mat-panel-title>
-            <mat-icon class="ls-icon">report</mat-icon>
-            Segnalazioni ({{ withRecords.length }})
-          </mat-panel-title>
-        </mat-expansion-panel-header>
-        <ul class="ls-list">
-          @for (r of withRecords; track r.id) {
-            <li>
-              <button type="button" class="ls-row" [class.active]="r.id === activeKey" (click)="pick(r)">
-                <span>{{ r.def.label }}</span>
-                <span class="ls-count">{{ r.count }}</span>
-              </button>
-            </li>
-          }
-        </ul>
-      </mat-expansion-panel>
+      <button mat-stroked-button type="button" class="ls-btn" [matMenuTriggerFor]="menu"
+              matTooltip="Segnalazioni" [attr.aria-label]="'Segnalazioni: ' + withRecords.length">
+        <mat-icon>report</mat-icon><span class="ls-count">{{ withRecords.length }}</span>
+      </button>
+      <mat-menu #menu="matMenu" class="ls-menu">
+        @for (r of withRecords; track r.id) {
+          <button mat-menu-item type="button" [class.ls-active]="r.id === activeKey" (click)="pick(r)">
+            <span class="ls-row"><span>{{ r.def.label }}</span><span class="ls-count">{{ r.count }}</span></span>
+          </button>
+        }
+      </mat-menu>
     }
   `,
   styles: [`
-    :host { display: block; margin-top: 0.75rem; }
-    .ls { box-shadow: none !important; border: 1px solid light-dark(#fcd34d, #78591a); background: light-dark(#fffbeb, #2a2210); }
-    .ls-icon { color: light-dark(#b45309, #fcd34d); margin-right: 8px; }
-    .ls-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-    .ls-row { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px;
-      border: 0; background: transparent; padding: 8px 12px; border-radius: 6px; cursor: pointer; font: inherit; color: light-dark(#374151, #d4d4d8); text-align: left; }
-    .ls-row:hover { background: var(--tone-warn-bg); }
-    .ls-row.active { background: var(--tone-disputed-bg); font-weight: 600; }
-    .ls-count { min-width: 24px; padding: 0 8px; border-radius: 10px; background: light-dark(#b45309, #fcd34d); color: light-dark(#fff, #1c1c1e);
-      font-size: 0.75rem; line-height: 20px; text-align: center; }
+    :host { display: contents; }
+    .ls-btn { min-width: 0; padding: 0 12px; color: var(--tone-warn-fg); border-color: color-mix(in srgb, var(--tone-warn-fg) 45%, transparent);
+      background: var(--tone-warn-bg); }
+    .ls-count { display: inline-block; min-width: 20px; margin-left: 4px; padding: 0 6px; border-radius: 10px;
+      background: var(--tone-warn-fg); color: var(--tone-warn-bg); font-size: 0.75rem; line-height: 20px; text-align: center; }
+    .ls-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%; }
+    .ls-active { font-weight: 600; background: var(--tone-warn-bg); }
   `],
 })
 export class ListSignalsComponent implements OnChanges {

@@ -1,48 +1,36 @@
-<app-list-toolbar [count]="data.length"
+<ng-template #toolbar>
+<app-list-toolbar [count]="data.length" [inline]="true"
                   [createLabel]="accountingActive ? null : 'Nuovo capitolo'"
                   [columns]="allColumns"
                   [selectedColumns]="selectedColumns"
                   [compareColumns]="compareColumns"
+                  [defaultColumns]="defaultColumns"
                   (selectedColumnsChange)="selectedColumns = $event; onColumnsChange()"
                   (create)="openCreateDialog()"></app-list-toolbar>
+</ng-template>
 
 @if (loading) {
   <mat-progress-bar mode="indeterminate"></mat-progress-bar>
 }
 
-<table mat-table [dataSource]="dataSource" matSort #sort="matSort" class="mat-elevation-z1">
+<div class="app-list-scroll">
+<table mat-table [dataSource]="dataSource" matSort #sort="matSort" [matSortActive]="savedSort.active" [matSortDirection]="savedSort.direction" class="mat-elevation-z1 app-list-table">
 
-  <ng-container matColumnDef="actions">
-    <th mat-header-cell *matHeaderCellDef>Azioni</th>
-    <td mat-cell *matCellDef="let item">
-      @if (!item.deleted) {
-        <button mat-icon-button (click)="openEditDialog(item)" [appHasRole]="['Admin', 'Operatore', 'Lettore']"
-                matTooltip="Modifica" aria-label="Modifica">
-          <mat-icon>edit</mat-icon>
-        </button>
-      }
-      @if (!(accountingActive && item.source === accountingSource)) {
-      <button mat-icon-button
-              [class.mat-action-success]="item.deleted"
-              [class.mat-action-danger]="!item.deleted"
-              (click)="item.deleted ? restoreItem(item) : openDeleteDialog(item)"
-              [appHasRole]="['Admin', 'Operatore']"
-              [matTooltip]="item.deleted ? 'Ripristina' : 'Elimina'"
-              [attr.aria-label]="item.deleted ? 'Ripristina' : 'Elimina'">
-        <mat-icon>{{ item.deleted ? 'restore' : 'delete' }}</mat-icon>
-      </button>
-      }
+  <ng-container matColumnDef="actions" stickyEnd>
+    <th mat-header-cell *matHeaderCellDef class="col-actions"><span class="cdk-visually-hidden">Azioni</span></th>
+    <td mat-cell *matCellDef="let item" class="col-actions">
+      <app-row-menu [deleted]="item.deleted" [canDelete]="!(accountingActive && item.source === accountingSource)"
+                    (open)="item.deleted || openEditDialog(item)" (remove)="openDeleteDialog(item)" (restore)="restoreItem(item)"></app-row-menu>
     </td>
-  </ng-container>
-
-  <ng-container matColumnDef="id">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>ID</th>
-    <td mat-cell *matCellDef="let item">{{ item.id }}</td>
   </ng-container>
 
   <ng-container matColumnDef="chapter_code">
     <th mat-header-cell *matHeaderCellDef mat-sort-header>Cod. Capitolo</th>
-    <td mat-cell *matCellDef="let item">{{ item.chapter_code }}</td>
+    <td mat-cell *matCellDef="let item">
+      <span class="cell-title">{{ item.chapter_code }}@if (item.article != null) { / {{ item.article }} }</span>
+      @if (item.deleted) { <app-status-badge size="sm" [info]="deletedTag"></app-status-badge> }
+      @if (item.pdc) { <span class="cell-sub">PDC {{ item.pdc }}</span> }
+    </td>
   </ng-container>
 
   <ng-container matColumnDef="article">
@@ -56,25 +44,31 @@
   </ng-container>
 
   <ng-container matColumnDef="description">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Descrizione</th>
-    <td mat-cell *matCellDef="let item">{{ item.description }}</td>
+    <th mat-header-cell *matHeaderCellDef mat-sort-header class="cell-grow">Descrizione</th>
+    <td mat-cell *matCellDef="let item" class="cell-long">@if (item.description) {<span class="clamp" [matTooltip]="item.description" matTooltipShowDelay="400">{{ item.description }}</span>}</td>
   </ng-container>
 
   <ng-container matColumnDef="utility_types">
     <th mat-header-cell *matHeaderCellDef>Tipi utenza</th>
-    <td mat-cell *matCellDef="let item">{{ item.utilityTypesLabel }}</td>
+    <td mat-cell *matCellDef="let item" [matTooltip]="item.utilityTypesLabel ?? ''" matTooltipShowDelay="400" class="cell-chips">
+      @for (ut of item.utilityTypes ?? []; track ut.id) {
+        <app-type-chip [type]="ut.hard_type" [label]="ut.name"></app-type-chip>
+      } @empty {
+        <span class="cell-muted">Tutti i tipi</span>
+      }
+    </td>
   </ng-container>
 
   <ng-container matColumnDef="adjusted_budget">
-    <th mat-header-cell *matHeaderCellDef>Assestato {{ year }}</th>
-    <td mat-cell *matCellDef="let item" style="text-align: right;">{{ eur(yearByChapter.get(item.id)?.adjusted_budget) }}</td>
+    <th mat-header-cell *matHeaderCellDef class="num">Assestato {{ year }}</th>
+    <td mat-cell *matCellDef="let item" class="num">{{ eur(yearByChapter.get(item.id)?.adjusted_budget) }}</td>
   </ng-container>
 
   <ng-container matColumnDef="available">
-    <th mat-header-cell *matHeaderCellDef><span class="tip" matTooltip="Assestato meno impegnato: quanto si può ancora impegnare">Da impegnare {{ year }}</span></th>
-    <td mat-cell *matCellDef="let item" style="text-align: right;">
+    <th mat-header-cell *matHeaderCellDef class="num"><span class="tip" matTooltip="Assestato meno impegnato: quanto si può ancora impegnare">Da impegnare {{ year }}</span></th>
+    <td mat-cell *matCellDef="let item" class="num">
       @if (yearByChapter.get(item.id)?.over_budget) {
-        <span class="tone-danger" style="border-radius: 10px; padding: 1px 8px;">Oltre l'assestato</span>
+        <app-status-badge size="sm" [info]="overBudgetTag"></app-status-badge>
       } @else {
         {{ eur(yearByChapter.get(item.id)?.available) }}
         @if (yearByChapter.get(item.id)?.available != null && yearByChapter.get(item.id)?.commitments_without_amount) {
@@ -84,12 +78,14 @@
     </td>
   </ng-container>
 
-  <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-  <tr mat-row *matRowDef="let row; columns: displayedColumns;" [class.row-deleted]="row.deleted"></tr>
+  <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky: true"></tr>
+  <tr mat-row *matRowDef="let row; columns: displayedColumns;" [class.row-deleted]="row.deleted"
+      (appListRow)="row.deleted || openEditDialog(row)" [appListRowLink]="rowLink(row)" [appListRowLastOpened]="row.id === lastOpenedId"></tr>
 
   <tr class="mat-row" *matNoDataRow>
     <td class="mat-cell" [attr.colspan]="displayedColumns.length">Nessun capitolo di spesa trovato.</td>
   </tr>
 </table>
+</div>
 
 <mat-paginator #paginator [pageSizeOptions]="rowsPerPageOptions" [pageSize]="pageSize" showFirstLastButtons (page)="onPage($event)"></mat-paginator>

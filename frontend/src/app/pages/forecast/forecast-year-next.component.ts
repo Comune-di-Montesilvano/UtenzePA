@@ -7,6 +7,7 @@ import {
   chapterLabel, eur, FORECAST_HINTS, Move, nextMoveRows, nextSentence, simulateMoves, stepText,
 } from './forecast.helpers';
 import type {CurrentRow, TypeView} from './forecast.model';
+import {formatNumber} from '../../core/helpers/number-format';
 
 // Scheda «anno prossimo»: quanto serve contro lo stanziato, spostamenti e
 // richiesta in più. Aumenti e prezzi si cambiano in Parametri.
@@ -134,7 +135,7 @@ export class ForecastYearNextComponent implements OnChanges {
   }
 
   pct(p: number | null): string {
-    return p === null ? '—' : `${p > 0 ? '+' : ''}${p.toLocaleString('it-IT')} %`;
+    return p === null ? '—' : `${p > 0 ? '+' : ''}${formatNumber(p, 0, 3)} %`;
   }
 
   label(id: number | null): string {

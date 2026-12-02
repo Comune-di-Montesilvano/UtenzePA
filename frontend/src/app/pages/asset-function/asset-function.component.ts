@@ -1,4 +1,5 @@
 import {ChangeDetectionStrategy, Component, ViewChild} from '@angular/core';
+import {NgTemplateOutlet} from '@angular/common';
 import {ActivatedRoute} from '@angular/router';
 import {AbstractComponent} from '../../core/components/abstract.component';
 import {AssetFunction} from './entity/asset-function.entity';
@@ -10,7 +11,7 @@ import {assetFunctionFilters} from './asset-function-filters';
 @Component({
   selector: 'app-asset-function',
   standalone: true,
-  imports: [DataTableAssetFunctionComponent, ListFiltersComponent],
+  imports: [NgTemplateOutlet, DataTableAssetFunctionComponent, ListFiltersComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './asset-function.component.html'
 })

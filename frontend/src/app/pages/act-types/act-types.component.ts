@@ -8,6 +8,8 @@ import {MatTooltipModule} from '@angular/material/tooltip';
 import {MatFormFieldModule} from '@angular/material/form-field';
 import {MatInputModule} from '@angular/material/input';
 import {HasRoleDirective} from '../../core/directives/has-role.directive';
+import {RowMenuComponent} from '../../core/components/list/row-menu.component';
+import {AuthService} from '../../services/auth.service';
 import {ConfirmDialogComponent, ConfirmDialogData} from '../../core/components/confirm-dialog.component';
 import {ToastService} from '../../core/services/toast.service';
 import {ActService} from '../acts/act.service';
@@ -18,12 +20,12 @@ import {ActType} from '../acts/act.model';
   selector: 'app-act-types',
   standalone: true,
   imports: [ReactiveFormsModule, MatButtonModule, MatIconModule, MatTooltipModule, MatFormFieldModule, MatInputModule,
-    HasRoleDirective],
+    HasRoleDirective, RowMenuComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
-    <div style="padding: 1rem; max-width: 900px;">
-      <h1>Tipi di atto</h1>
-      <p class="list-subtitle">Tipi proposti quando si registra un atto (menu Atti). Un tipo usato da un atto non si può eliminare.</p>
+    <div style="max-width: 900px;">
+      <div class="app-list-head"><h1>Tipi di atto</h1>
+        <p class="list-subtitle">Tipi proposti quando si registra un atto (menu Atti). Un tipo usato da un atto non si può eliminare.</p></div>
 
       @if (!editing) {
         <button mat-stroked-button type="button" (click)="startEdit()" [appHasRole]="['Admin']">
@@ -51,26 +53,25 @@ import {ActType} from '../acts/act.model';
         </form>
       }
 
-      <table style="width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.875rem;">
+      <table class="app-simple-table">
         <thead>
-          <tr style="text-align: left; border-bottom: 1px solid var(--app-border);">
-            <th style="padding: 6px;">Nome</th>
-            <th style="padding: 6px; width: 100px;">Ordine</th>
-            <th style="padding: 6px; width: 110px;"></th>
+          <tr>
+            <th>Nome</th>
+            <th class="num">Ordine</th>
+            <th class="num"><span class="cdk-visually-hidden">Azioni</span></th>
           </tr>
         </thead>
         <tbody>
           @for (t of types; track t.id) {
-            <tr style="border-bottom: 1px solid var(--app-surface-2);">
-              <td style="padding: 6px;">{{ t.name }}</td>
-              <td style="padding: 6px;">{{ t.sort_order }}</td>
-              <td style="padding: 6px; text-align: right; white-space: nowrap;">
-                <button mat-icon-button type="button" (click)="startEdit(t)" matTooltip="Modifica" aria-label="Modifica" [appHasRole]="['Admin']"><mat-icon>edit</mat-icon></button>
-                <button mat-icon-button type="button" (click)="remove(t)" matTooltip="Elimina" aria-label="Elimina" [appHasRole]="['Admin']"><mat-icon>delete</mat-icon></button>
+            <tr class="clickable" (click)="canEdit && startEdit(t)">
+              <td><span class="cell-title">{{ t.name }}</span></td>
+              <td class="num">{{ t.sort_order }}</td>
+              <td class="col-actions" (click)="$event.stopPropagation()">
+                <app-row-menu [roles]="['Admin']" (open)="startEdit(t)" (remove)="remove(t)"></app-row-menu>
               </td>
             </tr>
           } @empty {
-            <tr><td colspan="3" style="padding: 1rem; color: var(--app-muted);">Nessun tipo di atto.</td></tr>
+            <tr><td colspan="3" class="cell-empty">Nessun tipo di atto.</td></tr>
           }
         </tbody>
       </table>
@@ -82,6 +83,8 @@ export class ActTypesComponent implements OnInit {
   private service = inject(ActService);
   private dialog = inject(MatDialog);
   private toast = inject(ToastService);
+  // Solo gli Admin modificano: per gli altri la riga non si apre.
+  readonly canEdit = inject(AuthService).getCurrentUser()?.role === 'Admin';
 
   types: ActType[] = [];
   editing = false;

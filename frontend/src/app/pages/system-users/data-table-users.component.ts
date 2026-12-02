@@ -1,4 +1,8 @@
-import {Component, Type, ChangeDetectionStrategy} from '@angular/core';
+import {Component, Type, ChangeDetectionStrategy, TemplateRef, ViewChild} from '@angular/core';
+import {userStatus} from '../../core/helpers/entity-status';
+import {StatusBadgeComponent} from '../../core/components/entity-sheet/status-badge.component';
+import {RowMenuComponent} from '../../core/components/list/row-menu.component';
+import {ListRowDirective} from '../../core/components/list/list-row.directive';
 import {DatePipe} from '@angular/common';
 import {MatTableModule} from '@angular/material/table';
 import {MatSortModule} from '@angular/material/sort';
@@ -7,7 +11,6 @@ import {MatButtonModule} from '@angular/material/button';
 import {MatIconModule} from '@angular/material/icon';
 import {MatTooltipModule} from '@angular/material/tooltip';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
-import {HasRoleDirective} from '../../core/directives/has-role.directive';
 import {ScreenSizeService} from '../../services/screen-size.service';
 import {SystemUser} from './entity/system-user.entity';
 import {ListToolbarComponent} from '../../core/components/list/list-toolbar.component';
@@ -18,7 +21,7 @@ import {ConfirmDialogComponent} from '../../core/components/confirm-dialog.compo
 @Component({
   selector: 'app-data-table-users',
   standalone: true,
-  imports: [ListToolbarComponent, 
+  imports: [StatusBadgeComponent, ListRowDirective, RowMenuComponent, ListToolbarComponent, 
     DatePipe,
     MatTableModule,
     MatSortModule,
@@ -26,15 +29,16 @@ import {ConfirmDialogComponent} from '../../core/components/confirm-dialog.compo
     MatButtonModule,
     MatIconModule,
     MatTooltipModule,
-    MatProgressBarModule,
-    HasRoleDirective
+    MatProgressBarModule
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './data-table-users.component.html'
 })
 export class DataTableUsersComponent extends AbstractDataTableComponent<SystemUser> {
+  @ViewChild('toolbar', {static: true}) toolbarTpl!: TemplateRef<unknown>;
+  readonly userTag = userStatus;
 
-  displayedColumns = ['actions', 'id', 'firstName', 'lastName', 'email', 'role', 'status', 'lastLogin', 'create_date'];
+  displayedColumns = ['lastName', 'email', 'role', 'status', 'lastLogin', 'create_date', 'actions'];
 
   constructor(screen: ScreenSizeService) {
     super(screen);

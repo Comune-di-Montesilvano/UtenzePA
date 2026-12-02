@@ -1,4 +1,5 @@
-<app-list-toolbar [count]="data.length"
+<ng-template #toolbar>
+<app-list-toolbar [count]="data.length" [inline]="true"
                   createLabel="Nuova utenza"
                   [columns]="allColumns"
                   [selectedColumns]="selectedColumns"
@@ -7,68 +8,61 @@
                   [exportable]="true"
                   (export)="exportToCSV()"
                   (create)="openCreateDialog()"></app-list-toolbar>
+</ng-template>
 
 @if (loading) {
   <mat-progress-bar mode="indeterminate"></mat-progress-bar>
 }
 
-<div style="overflow-x: auto;">
-<table mat-table [dataSource]="dataSource" matSort #sort="matSort" class="mat-elevation-z1">
+<div class="app-list-scroll">
+<table mat-table [dataSource]="dataSource" matSort #sort="matSort" [matSortActive]="savedSort.active" [matSortDirection]="savedSort.direction" class="mat-elevation-z1 app-list-table">
 
-  <ng-container matColumnDef="actions">
-    <th mat-header-cell *matHeaderCellDef>Azioni</th>
-    <td mat-cell *matCellDef="let item">
-      <button mat-icon-button (click)="openEditDialog(item)" [appHasRole]="['Admin', 'Operatore', 'Lettore']"
-              matTooltip="Modifica" aria-label="Modifica">
-        <mat-icon>edit</mat-icon>
-      </button>
-      <button mat-icon-button
-              [class.mat-action-success]="item.deleted"
-              [class.mat-action-danger]="!item.deleted"
-              (click)="item.deleted ? restoreItem(item) : openDeleteDialog(item)"
-              [appHasRole]="['Admin', 'Operatore']"
-              [matTooltip]="item.deleted ? 'Ripristina' : 'Elimina'"
-              [attr.aria-label]="item.deleted ? 'Ripristina' : 'Elimina'">
-        <mat-icon>{{ item.deleted ? 'restore' : 'delete' }}</mat-icon>
-      </button>
+  <ng-container matColumnDef="actions" stickyEnd>
+    <th mat-header-cell *matHeaderCellDef class="col-actions"><span class="cdk-visually-hidden">Azioni</span></th>
+    <td mat-cell *matCellDef="let item" class="col-actions">
+      <app-row-menu [deleted]="item.deleted" (open)="openEditDialog(item)" (remove)="openDeleteDialog(item)" (restore)="restoreItem(item)"></app-row-menu>
     </td>
   </ng-container>
 
-  <ng-container matColumnDef="id">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>ID</th>
-    <td mat-cell *matCellDef="let item">{{ item.id }}</td>
-  </ng-container>
-
   <ng-container matColumnDef="utility_id">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Codice (POD/PDR/Matricola)</th>
-    <td mat-cell *matCellDef="let item">{{ item.utility_id }}</td>
+    <th mat-header-cell *matHeaderCellDef mat-sort-header>POD/PDR</th>
+    <td mat-cell *matCellDef="let item">
+      <span class="cell-title">{{ item.utility_id }}</span>
+      @if (item.meter_number && item.meter_number !== item.utility_id) { <span class="cell-sub">Matr. {{ item.meter_number }}</span> }
+      @if (item.deleted) { <app-status-badge size="sm" [info]="deletedTag"></app-status-badge> }
+    </td>
   </ng-container>
 
   <ng-container matColumnDef="utilityType.name">
     <th mat-header-cell *matHeaderCellDef mat-sort-header>Tipo Utenza</th>
-    <td mat-cell *matCellDef="let item">{{ item.utilityType?.name }}</td>
-  </ng-container>
-
-  <ng-container matColumnDef="supplier">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Fornitore</th>
     <td mat-cell *matCellDef="let item">
-      {{ partyName(item.supplier) }}
-      @if (item.next_supplier) {
-        <div class="next-supplier">dal {{ item.next_supply_start_date | date: 'dd/MM/yyyy' }}: {{ partyName(item.next_supplier) }}@if (item.next_contract_draft) { (bozza)}</div>
+      @if (item.utilityType; as type) {
+        <app-type-chip [type]="type.hard_type" [label]="type.name" [off]="isCeased(item)"></app-type-chip>
       }
+      @if (item.meter_removed) { <app-status-badge size="sm" [info]="meterRemovedTag"></app-status-badge> }
     </td>
   </ng-container>
 
+  <ng-container matColumnDef="supplier">
+    <th mat-header-cell *matHeaderCellDef mat-sort-header class="cell-grow">Fornitore</th>
+    <td mat-cell *matCellDef="let item" class="cell-long">{{ partyName(item.supplier) }}@if (item.next_supplier) {<span class="cell-sub">dal {{ item.next_supply_start_date | date: 'dd/MM/yyyy' }}: {{ partyName(item.next_supplier) }}@if (item.next_contract_draft) { (bozza)}</span>}</td>
+  </ng-container>
+
   <ng-container matColumnDef="asset.asset_name">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Fabbricato Associato</th>
-    <td mat-cell *matCellDef="let item">{{ assetNames(item) }}</td>
+    <th mat-header-cell *matHeaderCellDef mat-sort-header class="cell-grow">Fabbricato Associato</th>
+    <td mat-cell *matCellDef="let item" class="cell-long">@if (assetNames(item)) {<span class="clamp" [matTooltip]="assetNames(item)" matTooltipShowDelay="400">{{ assetNames(item) }}</span>}</td>
+  </ng-container>
+
+  <ng-container matColumnDef="plants">
+    <th mat-header-cell *matHeaderCellDef mat-sort-header class="cell-grow">Impianto</th>
+    <td mat-cell *matCellDef="let item" class="cell-long">@if (plantNames(item)) {<span class="clamp" [matTooltip]="plantNames(item)" matTooltipShowDelay="400">{{ plantNames(item) }}</span>}</td>
   </ng-container>
 
   <ng-container matColumnDef="cost_info">
     <th mat-header-cell *matHeaderCellDef mat-sort-header>A carico di</th>
     <td mat-cell *matCellDef="let item">
       <app-status-badge size="sm" [info]="costStatus(item.cost_info)"></app-status-badge>
-      {{ payerName(item) }}
+      @if (payerName(item)) {<span class="cell-sub cell-sub-short" [matTooltip]="payerName(item)" matTooltipShowDelay="400">{{ payerName(item) }}</span>}
     </td>
   </ng-container>
 
@@ -87,19 +81,9 @@
     <td mat-cell *matCellDef="let item">{{ item.supplier_address }}</td>
   </ng-container>
 
-  <ng-container matColumnDef="utilityType.description">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Tipo Uso Contatore</th>
-    <td mat-cell *matCellDef="let item">{{ item.utilityType?.description }}</td>
-  </ng-container>
-
   <ng-container matColumnDef="consipAgreement.name">
     <th mat-header-cell *matHeaderCellDef mat-sort-header>Convenzione CONSIP</th>
     <td mat-cell *matCellDef="let item">{{ item.consipAgreement?.name }}</td>
-  </ng-container>
-
-  <ng-container matColumnDef="consip_order">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Numero ordine (ODA)</th>
-    <td mat-cell *matCellDef="let item">{{ item.consip_order }}</td>
   </ng-container>
 
   <ng-container matColumnDef="cig_contract">
@@ -108,14 +92,19 @@
   </ng-container>
 
 
-  <ng-container matColumnDef="wbs_gas_element">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Elemento WBS Gas</th>
-    <td mat-cell *matCellDef="let item">{{ item.wbs_gas_element }}</td>
+  <ng-container matColumnDef="arera_category">
+    <th mat-header-cell *matHeaderCellDef mat-sort-header>Tipologia ARERA</th>
+    <td mat-cell *matCellDef="let item" class="cell-long">@if (item.arera_category) {<span class="clamp">{{ areraLabel(item.arera_category) }}</span>}@if (item.gas_use_category) {<span class="cell-sub">Uso gas {{ item.gas_use_category }}</span>}</td>
+  </ng-container>
+
+  <ng-container matColumnDef="internet_technology">
+    <th mat-header-cell *matHeaderCellDef mat-sort-header>Tecnologia internet</th>
+    <td mat-cell *matCellDef="let item">@if (item.internet_technology) {{{ internetText(item) }}}</td>
   </ng-container>
 
   <ng-container matColumnDef="power_kw_electric">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Potenza (kW)</th>
-    <td mat-cell *matCellDef="let item">{{ item.power_kw_electric }}</td>
+    <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="num">Potenza (kW)</th>
+    <td mat-cell *matCellDef="let item" class="num">{{ quantity(item.power_kw_electric, 2) }}</td>
   </ng-container>
 
   <ng-container matColumnDef="voltage_kw_electric">
@@ -134,133 +123,53 @@
   </ng-container>
 
   <ng-container matColumnDef="estimated_annual_consumption">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Consumo annuo presunto</th>
-    <td mat-cell *matCellDef="let item">{{ item.estimated_annual_consumption }}</td>
-  </ng-container>
-
-  <ng-container matColumnDef="reported_consumption_year">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Consumo annuo comunicato</th>
-    <td mat-cell *matCellDef="let item">{{ item.reported_consumption_year }}</td>
+    <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="num">Consumo annuo presunto</th>
+    <td mat-cell *matCellDef="let item" class="num">{{ quantity(item.estimated_annual_consumption) }}</td>
   </ng-container>
 
   <ng-container matColumnDef="actual_consumption">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Consumo effettivo</th>
-    <td mat-cell *matCellDef="let item">{{ item.actual_consumption }}</td>
+    <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="num">Consumo effettivo</th>
+    <td mat-cell *matCellDef="let item" class="num">{{ quantity(item.actual_consumption) }}</td>
   </ng-container>
 
   <ng-container matColumnDef="security_deposit">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Deposito Cauzionale</th>
-    <td mat-cell *matCellDef="let item">@if (item.security_deposit != null) { {{ item.security_deposit | formatAmount }} }</td>
-  </ng-container>
-
-  <ng-container matColumnDef="supply_active">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Fornitura Attiva</th>
-    <td mat-cell *matCellDef="let item">
-      @if (isTransferred(item)) {
-        <!-- Volturata: né attiva né cessata per il Comune -->
-        <mat-icon style="color: var(--app-muted)" matTooltip="Volturata a un terzo: né attiva né cessata per il Comune">swap_horiz</mat-icon>
-      } @else {
-        <mat-icon [style.color]="item.supply_active ? '#22c55e' : '#ef4444'">
-          {{ item.supply_active ? 'check_circle' : 'cancel' }}
-        </mat-icon>
-      }
-    </td>
-  </ng-container>
-
-  <ng-container matColumnDef="meter_removed">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Contatore Rimosso</th>
-    <td mat-cell *matCellDef="let item">
-      <mat-icon [style.color]="item.meter_removed ? '#22c55e' : '#ef4444'">
-        {{ item.meter_removed ? 'check_circle' : 'cancel' }}
-      </mat-icon>
-    </td>
-  </ng-container>
-
-
-  <ng-container matColumnDef="water_concession">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Concessione acqua</th>
-    <td mat-cell *matCellDef="let item">{{ item.water_concession | date: 'dd/MM/yyyy' }}</td>
-  </ng-container>
-
-  <ng-container matColumnDef="supply_start_date">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Decorrenza fornitura</th>
-    <td mat-cell *matCellDef="let item">{{ item.supply_start_date | date: 'dd/MM/yyyy' }}</td>
-  </ng-container>
-
-  <ng-container matColumnDef="supply_expiry_date">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Scadenza affidamento</th>
-    <td mat-cell *matCellDef="let item">{{ item.supply_expiry_date | date: 'dd/MM/yyyy' }}</td>
-  </ng-container>
-
-  <ng-container matColumnDef="management_expiry_date">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Scadenza Gestione</th>
-    <td mat-cell *matCellDef="let item">{{ item.management_expiry_date | date: 'dd/MM/yyyy' }}</td>
-  </ng-container>
-
-  <ng-container matColumnDef="takeover_termination_date">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Data voltura/cessazione</th>
-    <td mat-cell *matCellDef="let item">{{ item.takeover_termination_date | date: 'dd/MM/yyyy' }}</td>
+    <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="num">Deposito Cauzionale</th>
+    <td mat-cell *matCellDef="let item" class="num">@if (item.security_deposit != null) { {{ item.security_deposit | formatAmount }} }</td>
   </ng-container>
 
   <ng-container matColumnDef="disconnectable">
     <th mat-header-cell *matHeaderCellDef mat-sort-header>Disalimentabilità</th>
-    <td mat-cell *matCellDef="let item">{{ item.disconnectable === true ? 'Sì' : item.disconnectable === false ? 'No' : '' }}</td>
+    <td mat-cell *matCellDef="let item">@if (disconnectableTag(item.disconnectable); as t) { <app-status-badge size="sm" [info]="t"></app-status-badge> }</td>
   </ng-container>
 
   <ng-container matColumnDef="maintenance_info">
     <th mat-header-cell *matHeaderCellDef mat-sort-header>Manutenzione</th>
     <td mat-cell *matCellDef="let item">
       <app-status-badge size="sm" [info]="maintenanceStatus(item.maintenance_info)"></app-status-badge>
-      {{ maintenanceName(item) }}
+      @if (maintenanceName(item)) {<span class="cell-sub cell-sub-short" [matTooltip]="maintenanceName(item)" matTooltipShowDelay="400">{{ maintenanceName(item) }}</span>}
     </td>
   </ng-container>
 
   <ng-container matColumnDef="budgetChapter.description">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Capitolo di Spesa</th>
-    <td mat-cell *matCellDef="let item">
-      @if (item.budgetChapter?.label) {
-        <span [matTooltip]="item.budgetChapter!.label">{{ $safeNavigationMigration(item.budgetChapter?.label) | truncate: maxDescLength }}</span>
-      }
-    </td>
-  </ng-container>
-
-  <ng-container matColumnDef="latitude">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Latitudine</th>
-    <td mat-cell *matCellDef="let item">{{ item.latitude }}</td>
-  </ng-container>
-
-  <ng-container matColumnDef="longitude">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Longitudine</th>
-    <td mat-cell *matCellDef="let item">{{ item.longitude }}</td>
+    <th mat-header-cell *matHeaderCellDef mat-sort-header class="cell-grow">Capitolo di Spesa</th>
+    <td mat-cell *matCellDef="let item" class="cell-long">@if (item.budgetChapter?.label) {<span class="clamp" [matTooltip]="item.budgetChapter?.label" matTooltipShowDelay="400">{{ item.budgetChapter?.label }}</span>}</td>
   </ng-container>
 
   <ng-container matColumnDef="asset.parties">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Controparti</th>
-    <td mat-cell *matCellDef="let item">
-      @if (getPartiesNames(item)) {
-        <span [matTooltip]="getPartiesNames(item)">{{ getPartiesNames(item) | truncate: maxDescLength }}</span>
-      }
-    </td>
+    <th mat-header-cell *matHeaderCellDef mat-sort-header class="cell-grow">Controparti</th>
+    <td mat-cell *matCellDef="let item" class="cell-long">@if (getPartiesNames(item)) {<span class="clamp" [matTooltip]="getPartiesNames(item)" matTooltipShowDelay="400">{{ getPartiesNames(item) }}</span>}</td>
   </ng-container>
 
 
   <ng-container matColumnDef="notes">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Note</th>
-    <td mat-cell *matCellDef="let item">
-      @if (item.notes) {
-        <span [matTooltip]="item.notes">{{ item.notes | truncate: maxDescLength }}</span>
-      }
-    </td>
+    <th mat-header-cell *matHeaderCellDef mat-sort-header class="cell-grow">Note</th>
+    <td mat-cell *matCellDef="let item" class="cell-long">@if (item.notes) {<span class="clamp" [matTooltip]="item.notes" matTooltipShowDelay="400">{{ item.notes }}</span>}</td>
   </ng-container>
 
 
-  <ng-container matColumnDef="expiryStatus">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Stato</th>
-    <td mat-cell *matCellDef="let item">{{ getLabel(item.expiryStatus) }}</td>
-  </ng-container>
-
-  <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-  <tr mat-row *matRowDef="let row; columns: displayedColumns;" [class.row-deleted]="row.deleted"></tr>
+  <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky: true"></tr>
+  <tr mat-row *matRowDef="let row; columns: displayedColumns;" [class.row-deleted]="row.deleted"
+      (appListRow)="openEditDialog(row)" [appListRowLink]="rowLink(row)" [appListRowLastOpened]="row.id === lastOpenedId"></tr>
 
   <tr class="mat-row" *matNoDataRow>
     <td class="mat-cell" [attr.colspan]="displayedColumns.length">Nessuna utenza trovata.</td>
@@ -270,24 +179,3 @@
 
 <mat-paginator #paginator [pageSizeOptions]="rowsPerPageOptions" [pageSize]="pageSize" showFirstLastButtons (page)="onPage($event)"></mat-paginator>
 
-<style>
-  .row-deleted {
-    background-color: light-dark(#fcebeb, #3f1515);
-    opacity: 0.7;
-    text-decoration: line-through;
-  }
-
-  .status-badge {
-    display: inline-block;
-    padding: 0.15rem 0.6rem;
-    border-radius: 1rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-
-  .status-badge-warn {
-    background-color: var(--tone-warn-bg);
-    color: var(--tone-warn-fg);
-  }
-</style>
