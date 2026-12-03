@@ -56,6 +56,14 @@ export class ContractsService extends BaseService<Contract, CreateContractDto, U
           utilityId: filters.utility_id,
         });
       }
+      if (filters.utility_type_id_fk) {
+        qb.innerJoin(
+          `${alias}.utilities`,
+          'typed_utility',
+          'typed_utility.utility_type_id_fk = :utilityTypeId AND typed_utility.deleted = 0',
+          { utilityTypeId: filters.utility_type_id_fk },
+        );
+      }
       if (filters.supply_expiry_date_range) {
         const range = filters.supply_expiry_date_range;
         if (range[0])
