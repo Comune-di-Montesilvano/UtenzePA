@@ -1,7 +1,7 @@
 import {inject, Injectable} from '@angular/core';
 import {ComponentType} from '@angular/cdk/portal';
 import {MatDialog} from '@angular/material/dialog';
-import {catchError, from, map, Observable, of, switchMap} from 'rxjs';
+import {catchError, from, map, MonoTypeOperatorFunction, Observable, of, switchMap, tap} from 'rxjs';
 import {isSheetRefresh, openSheet, SheetRefresh} from '../components/entity-sheet/sheet-utils';
 import {EDIT_DIALOG_POSITION, EditDialogData} from '../components/abstract-data-table.component';
 import {AuthService} from '../../services/auth.service';
@@ -83,6 +83,7 @@ export class EntityNavigatorService {
     return this.assets.getById(id).pipe(
       switchMap(item => this.sheet<EditDialogData<Asset>, Asset>(ASSET_DIALOG, {mode: 'edit', item})),
       switchMap(r => (r ? this.assets.update(r.id, r) : of(null))),
+      this.done('Immobile salvato'),
       catchError(err => this.fail("Errore apertura/salvataggio dell'immobile", err)),
     );
   }
@@ -92,6 +93,7 @@ export class EntityNavigatorService {
       switchMap(item => this.sheet<EditDialogData<Utility>, Utility | SheetRefresh>(UTILITY_DIALOG, {mode: 'edit', item})),
       // Chiusa senza salvare ma con lo storico cambiato: conta come salvata.
       switchMap(r => (isSheetRefresh(r) ? this.utilities.getById(id) : r ? this.utilities.update(r.id, r) : of(null))),
+      this.done('Utenza salvata'),
       catchError(err => this.fail("Errore apertura/salvataggio dell'utenza", err)),
     );
   }
@@ -99,6 +101,7 @@ export class EntityNavigatorService {
   createUtility(prefill: Utility): Observable<Utility | null> {
     return this.sheet<EditDialogData<Utility>, Utility>(UTILITY_DIALOG, {mode: 'create', item: prefill}).pipe(
       switchMap(r => (r ? this.utilities.create({...r, ...this.authorship()}) : of(null))),
+      this.done('Utenza creata'),
       catchError(err => this.fail("Errore nella creazione dell'utenza", err)),
     );
   }
@@ -107,6 +110,7 @@ export class EntityNavigatorService {
   openPlant(id: number): Observable<boolean> {
     return this.sheet<{plantId: number}, Plant | null>(PLANT_DIALOG, {plantId: id}).pipe(
       map(saved => !!saved),
+      this.done('Impianto salvato'),
     );
   }
 
@@ -114,36 +118,39 @@ export class EntityNavigatorService {
   createPlant(assetId: number | null): Observable<Plant | null> {
     return this.sheet<{plantId: null; assetId: number | null}, Plant | null>(
       PLANT_DIALOG, {plantId: null, assetId},
-    ).pipe(map(p => p ?? null));
+    ).pipe(map(p => p ?? null), this.done('Impianto creato'));
   }
 
   // Il dialog complesso salva da sé e chiude con il complesso se ha salvato.
   openComplex(id: number): Observable<boolean> {
     return this.sheet<{complexId: number}, Complex | null>(COMPLEX_DIALOG, {complexId: id}).pipe(
       map(saved => !!saved),
+      this.done('Complesso salvato'),
     );
   }
 
   createComplex(prefill: Partial<ComplexPayload> = {}): Observable<Complex | null> {
     return this.sheet<{complexId: null; prefill: Partial<ComplexPayload>}, Complex | null>(
       COMPLEX_DIALOG, {complexId: null, prefill},
-    ).pipe(map(c => c ?? null));
+    ).pipe(map(c => c ?? null), this.done('Complesso creato'));
   }
 
   // Il dialog atto salva da sé e chiude con l'atto se ha salvato.
   openAct(id: number): Observable<boolean> {
-    return this.sheet<{actId: number}, Act | null>(ACT_DIALOG, {actId: id}).pipe(map(saved => !!saved));
+    return this.sheet<{actId: number}, Act | null>(ACT_DIALOG, {actId: id}).pipe(map(saved => !!saved),
+      this.done('Atto salvato'));
   }
 
   createAct(prefill: Partial<ActPayload> = {}): Observable<Act | null> {
     return this.sheet<{actId: null; prefill: Partial<ActPayload>}, Act | null>(ACT_DIALOG, {actId: null, prefill})
-      .pipe(map(a => a ?? null));
+      .pipe(map(a => a ?? null), this.done('Atto creato'));
   }
 
   openSupplyContract(id: number): Observable<Contract | null> {
     return this.contracts.getById(id).pipe(
       switchMap(item => this.sheet<EditDialogData<Contract>, Contract>(CONTRACT_DIALOG, {mode: 'edit', item})),
       switchMap(r => (r ? this.contracts.update(r.id, r) : of(null))),
+      this.done('Contratto di fornitura salvato'),
       catchError(err => this.fail('Errore apertura/salvataggio del contratto di fornitura', err)),
     );
   }
@@ -161,6 +168,7 @@ export class EntityNavigatorService {
       {mode: 'create', item: Contract.create(prefill), preselectedUtilityIds: utilityIds, replacesContract},
     ).pipe(
       switchMap(r => (r ? this.contracts.create(r) : of(null))),
+      this.done('Contratto di fornitura creato'),
       catchError(err => this.fail('Errore nella creazione del contratto di fornitura', err)),
     );
   }
@@ -169,6 +177,7 @@ export class EntityNavigatorService {
     return this.invoices.getById(id).pipe(
       switchMap(item => this.sheet<EditDialogData<Invoice>, Invoice>(INVOICE_DIALOG, {mode: 'edit', item})),
       switchMap(r => (r ? this.invoices.update(r.id, r) : of(null))),
+      this.done('Fattura salvata'),
       catchError(err => this.fail('Errore apertura/salvataggio della fattura', err)),
     );
   }
@@ -177,6 +186,7 @@ export class EntityNavigatorService {
     return this.thirdParties.getById(id).pipe(
       switchMap(item => this.sheet<EditDialogData<ThirdParty>, ThirdParty>(THIRD_PARTY_DIALOG, {mode: 'edit', item})),
       switchMap(r => (r ? this.thirdParties.update(r.id, r) : of(null))),
+      this.done('Soggetto salvato'),
       catchError(err => this.fail('Errore apertura/salvataggio del soggetto', err)),
     );
   }
@@ -186,6 +196,7 @@ export class EntityNavigatorService {
       switchMap(item => this.sheet<EditDialogData<UtilizerGrant>, UtilizerGrant | SheetRefresh>(GRANT_DIALOG, {mode: 'edit', item})),
       // Chiusa senza salvare ma con decisioni di voltura cambiate: conta come salvata.
       switchMap(r => (isSheetRefresh(r) ? this.grants.getById(id) : r ? this.grants.update(r.id, r) : of(null))),
+      this.done('Contratto immobiliare salvato'),
       catchError(err => this.fail('Errore apertura/salvataggio del contratto immobiliare', err)),
     );
   }
@@ -195,6 +206,7 @@ export class EntityNavigatorService {
       GRANT_DIALOG, {mode: 'create', item: UtilizerGrant.create(prefill)},
     ).pipe(
       switchMap(r => (r ? this.grants.create(r) : of(null))),
+      this.done('Contratto immobiliare creato'),
       catchError(err => this.fail('Errore nella creazione del contratto immobiliare', err)),
     );
   }
@@ -202,6 +214,7 @@ export class EntityNavigatorService {
   createThirdParty(prefill: Partial<ThirdParty> = {}): Observable<ThirdParty | null> {
     return this.sheet<EditDialogData<ThirdParty>, ThirdParty>(THIRD_PARTY_DIALOG, {mode: 'create', item: ThirdParty.create(prefill)}).pipe(
       switchMap(r => (r ? this.thirdParties.create({...r, ...this.authorship()}) : of(null))),
+      this.done('Soggetto creato'),
       catchError(err => this.fail('Errore nella creazione del soggetto', err)),
     );
   }
@@ -209,6 +222,7 @@ export class EntityNavigatorService {
   createAsset(prefill: Partial<Asset> = {}): Observable<Asset | null> {
     return this.sheet<EditDialogData<Asset>, Asset>(ASSET_DIALOG, {mode: 'create', item: Asset.create(prefill)}).pipe(
       switchMap(r => (r ? this.assets.create({...r, ...this.authorship()}) : of(null))),
+      this.done('Immobile creato'),
       catchError(err => this.fail("Errore nella creazione dell'immobile", err)),
     );
   }
@@ -216,6 +230,7 @@ export class EntityNavigatorService {
   createInvoice(prefill: Partial<Invoice> = {}): Observable<Invoice | null> {
     return this.sheet<EditDialogData<Invoice>, Invoice>(INVOICE_DIALOG, {mode: 'create', item: Invoice.create(prefill)}).pipe(
       switchMap(r => (r ? this.invoices.create({...r, ...this.authorship()}) : of(null))),
+      this.done('Fattura creata'),
       catchError(err => this.fail('Errore nella creazione della fattura', err)),
     );
   }
@@ -224,6 +239,7 @@ export class EntityNavigatorService {
     return this.chapters.getById(id).pipe(
       switchMap(item => this.sheet<EditDialogData<BudgetChapter>, BudgetChapter>(BUDGET_CHAPTER_DIALOG, {mode: 'edit', item})),
       switchMap(r => (r ? this.chapters.update(r.id, BudgetChapter.toPayload(r)) : of(null))),
+      this.done('Capitolo salvato'),
       catchError(err => this.fail('Errore apertura/salvataggio del capitolo', err)),
     );
   }
@@ -231,6 +247,7 @@ export class EntityNavigatorService {
   createBudgetChapter(): Observable<BudgetChapter | null> {
     return this.sheet<EditDialogData<BudgetChapter>, BudgetChapter>(BUDGET_CHAPTER_DIALOG, {mode: 'create', item: BudgetChapter.create()}).pipe(
       switchMap(r => (r ? this.chapters.create({...BudgetChapter.toPayload(r), ...this.authorship()}) : of(null))),
+      this.done('Capitolo creato'),
       catchError(err => this.fail('Errore nella creazione del capitolo', err)),
     );
   }
@@ -240,6 +257,7 @@ export class EntityNavigatorService {
     return this.consip.getById(id).pipe(
       switchMap(item => this.sheet<EditDialogData<ConsipAgreement>, unknown>(CONSIP_DIALOG, {mode: 'edit', item})),
       switchMap(r => (r instanceof ConsipAgreement ? this.consip.update(r.id, ConsipAgreement.toPayload(r)) : of(null))),
+      this.done('Convenzione salvata'),
       catchError(err => this.fail('Errore apertura/salvataggio della convenzione CONSIP', err)),
     );
   }
@@ -247,6 +265,7 @@ export class EntityNavigatorService {
   createConsipAgreement(prefill: Partial<ConsipAgreement> = {}): Observable<ConsipAgreement | null> {
     return this.sheet<EditDialogData<ConsipAgreement>, ConsipAgreement>(CONSIP_DIALOG, {mode: 'create', item: ConsipAgreement.create(prefill)}).pipe(
       switchMap(r => (r ? this.consip.create({...ConsipAgreement.toPayload(r), ...this.authorship()}) : of(null))),
+      this.done('Convenzione creata'),
       catchError(err => this.fail('Errore nella creazione della convenzione CONSIP', err)),
     );
   }
@@ -254,6 +273,7 @@ export class EntityNavigatorService {
   createUtilityType(prefill: Partial<UtilityType> = {}): Observable<UtilityType | null> {
     return this.simple<EditDialogData<UtilityType>, UtilityType>(UTILITY_TYPE_DIALOG, {mode: 'create', item: UtilityType.create(prefill)}).pipe(
       switchMap(r => (r ? this.utilityTypes.create({...UtilityType.toPayload(r), ...this.authorship()}) : of(null))),
+      this.done('Tipo utenza creato'),
       catchError(err => this.fail('Errore nella creazione del tipo utenza', err)),
     );
   }
@@ -261,6 +281,7 @@ export class EntityNavigatorService {
   createAssetNature(prefill: Partial<AssetNature> = {}): Observable<AssetNature | null> {
     return this.simple<EditDialogData<AssetNature>, AssetNature>(NATURE_DIALOG, {mode: 'create', item: AssetNature.create(prefill)}).pipe(
       switchMap(r => (r ? this.natures.create({...AssetNature.toPayload(r), ...this.authorship()}) : of(null))),
+      this.done('Tipologia creata'),
       catchError(err => this.fail('Errore nella creazione della tipologia', err)),
     );
   }
@@ -272,6 +293,7 @@ export class EntityNavigatorService {
       switchMap(r => (r ? this.functions.update(r.id, {
         ...AssetFunction.toPayload(r), updated_by_user_id: this.authorship().updated_by_user_id,
       }) : of(null))),
+      this.done('Funzione salvata'),
       catchError(err => this.fail('Errore apertura/salvataggio della funzione', err)),
     );
   }
@@ -295,6 +317,7 @@ export class EntityNavigatorService {
           map(() => fn),
         );
       }),
+      this.done('Funzione creata'),
       catchError(err => this.fail('Errore nella creazione della funzione', err)),
     );
   }
@@ -303,6 +326,7 @@ export class EntityNavigatorService {
     return this.commitmentService.getById(id).pipe(
       switchMap(item => this.sheet<EditDialogData<Commitment>, Commitment>(COMMITMENT_DIALOG, {mode: 'edit', item})),
       switchMap(r => (r ? this.commitmentService.update(r.id, Commitment.toPayload(r)) : of(null))),
+      this.done('Impegno salvato'),
       catchError(err => this.fail("Errore apertura/salvataggio dell'impegno", err)),
     );
   }
@@ -311,6 +335,7 @@ export class EntityNavigatorService {
   createCommitment(prefill: Partial<Commitment> = {}): Observable<Commitment | null> {
     return this.sheet<EditDialogData<Commitment>, Commitment>(COMMITMENT_DIALOG, {mode: 'create', item: Commitment.create(prefill)}).pipe(
       switchMap(r => (r ? this.commitmentService.create(Commitment.toPayload(r)) : of(null))),
+      this.done('Impegno creato'),
       catchError(err => this.fail("Errore nella creazione dell'impegno", err)),
     );
   }
@@ -326,6 +351,13 @@ export class EntityNavigatorService {
     return from(loadChunk(load)).pipe(
       switchMap(component => this.dialog.open<unknown, D, R>(component, {width, maxWidth: width, position: EDIT_DIALOG_POSITION, data}).afterClosed()),
     );
+  }
+
+  // Conferma visibile dopo un salvataggio riuscito (gli errori li mostra fail()).
+  private done<T>(summary: string): MonoTypeOperatorFunction<T> {
+    return tap(r => {
+      if (r) this.toast.add({severity: 'success', summary});
+    });
   }
 
   private authorship(): {created_by_user_id?: number; updated_by_user_id?: number} {
