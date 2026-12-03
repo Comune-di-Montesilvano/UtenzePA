@@ -3,6 +3,9 @@ import {inject} from '@angular/core';
 import {map} from 'rxjs';
 import {DELETED_FILTER, FilterDef} from '../../core/components/list/filter-def';
 import {ContractsService} from '../contracts/contract.service';
+import {ThirdPartiesService} from '../third-parties/third-parties.service';
+import {PartyRole} from '../third-parties/third-party.model';
+import {partyName} from '../../core/helpers/party-name.helper';
 import {BudgetChaptersService} from '../budget-chapters/budget-chapters.service';
 import {UtilityService} from '../utilities/utility.service';
 import {SDI_STATUS_LABELS, SDI_STATUS_NONE, SdiStatus} from './sdi-status';
@@ -15,17 +18,27 @@ const byLabel = (a: {label: string}, b: {label: string}) => (a.label ?? '').loca
 // in InvoicesComponent.mapSearchParams. Da chiamare in un injection context.
 export function invoiceFilters(): FilterDef[] {
   const contracts = inject(ContractsService);
+  const parties = inject(ThirdPartiesService);
   const chapters = inject(BudgetChaptersService);
   const utilities = inject(UtilityService);
   const year = new Date().getFullYear();
   return [
+    {key: 'supplier_id_fk', label: 'Fornitore', type: 'select', inline: true,
+      options: () => parties.search({deleted: false, roles: PartyRole.SUPPLIER} as never).pipe(map(list => list
+        .map(p => ({label: partyName(p), value: p.id}))
+        .sort(byLabel)))},
+    // Sotto il CIG la convenzione del contratto, altrimenti il fornitore.
     {key: 'contratto_id_fk', label: 'Contratto di fornitura', type: 'select', inline: true,
       options: () => contracts.search({deleted: false}).pipe(map(list => list
-        .map(c => ({label: c.cig_contract || `Contratto senza CIG (id ${c.id})`, value: c.id}))
+        .map(c => {
+          const sub = c.consipAgreement?.name || partyName(c.supplier) || undefined;
+          const label = c.cig_contract || `Contratto senza CIG (id ${c.id})`;
+          return {label, value: c.id, sublabel: sub, searchText: `${label} ${sub ?? ''}`};
+        })
         .sort(byLabel)))},
     {key: 'year', label: 'Anno', type: 'select', inline: true,
       options: Array.from({length: year - 2018}, (_, i) => year - i).map(y => ({label: String(y), value: y}))},
-    {key: 'sdi_status', label: 'Stato SDI', type: 'select', inline: true,
+    {key: 'sdi_status', label: 'Stato SDI', type: 'select', group: 'Documento',
       options: [
         ...Object.values(SdiStatus).map(s => ({label: SDI_STATUS_LABELS[s], value: s})),
         {label: 'Senza messaggio SDI', value: SDI_STATUS_NONE},

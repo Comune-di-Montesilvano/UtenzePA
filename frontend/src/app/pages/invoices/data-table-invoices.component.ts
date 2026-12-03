@@ -76,6 +76,8 @@ export class DataTableInvoicesComponent extends AbstractDataTableComponent<Invoi
   ]);
 
   private static readonly STORAGE_KEY = 'columns:invoices:v2';
+  // Di default le più recenti in alto.
+  protected override defaultSort = {active: 'invoice_date', direction: 'desc' as const};
   private readonly invoices = inject(InvoicesService);
 
   selectedColumns: IColumnDef[] = this.loadColumnSelection(

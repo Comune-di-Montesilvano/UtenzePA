@@ -105,8 +105,12 @@ export abstract class AbstractDataTableComponent<T extends { id: any; name?: str
   // prima verifica della vista darebbe NG0100).
   savedSort: {active: string; direction: SortDirection} = {active: '', direction: ''};
 
+  // Ordinamento quando l'utente non ne ha scelto uno (es. fatture per data).
+  protected defaultSort: {active: string; direction: SortDirection} = {active: '', direction: ''};
+
   private readSort(): void {
-    this.savedSort = readSavedSort(this.listKey());
+    const saved = readSavedSort(this.listKey());
+    this.savedSort = saved.active ? saved : this.defaultSort;
   }
 
   private rememberSort(sort: MatSort): void {

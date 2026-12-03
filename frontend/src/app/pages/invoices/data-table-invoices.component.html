@@ -15,7 +15,7 @@
 }
 
 <div class="app-list-scroll">
-<table mat-table [dataSource]="dataSource" matSort [matSortActive]="savedSort.active" [matSortDirection]="savedSort.direction" matSortActive="invoice_date" matSortDirection="desc" #sort="matSort" class="app-list-table mat-elevation-z1">
+<table mat-table [dataSource]="dataSource" matSort [matSortActive]="savedSort.active" [matSortDirection]="savedSort.direction" #sort="matSort" class="app-list-table mat-elevation-z1">
 
     <ng-container matColumnDef="actions" stickyEnd>
     <th mat-header-cell *matHeaderCellDef class="col-actions"><span class="cdk-visually-hidden">Azioni</span></th>
