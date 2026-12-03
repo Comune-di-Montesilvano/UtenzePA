@@ -17,6 +17,7 @@ import {LocationMapComponent} from '../../core/components/location-map.component
 import {PhotoGalleryComponent} from '../../core/components/photo-gallery.component';
 import {EntityHistoryComponent} from '../../core/components/entity-history.component';
 import {TOption} from '../../core/types/option.interface';
+import {normalizeToponym, toponymOptions} from '../../core/helpers/toponym';
 import {AssetService} from '../assets/asset.service';
 import {Asset} from '../assets/entity/asset.entity';
 import {UtilityService} from '../utilities/utility.service';
@@ -36,7 +37,7 @@ import {
   PLANT_STATUS_LABEL,
   PLANT_TYPE_ICON,
   PLANT_TYPE_LABEL,
-  PLANT_TYPES,
+  PLANT_TYPE_OPTIONS,
   PlantElectricalData,
   PlantElevatorData,
   PlantPayload,
@@ -75,6 +76,9 @@ export interface PlantEditDialogData {
   plantId: number | null;
   // Immobile precompilato (nuovo impianto dal dialog immobile).
   assetId?: number | null;
+  // Posizione precompilata (nuovo impianto dal clic destro sulla mappa).
+  latitude?: string | null;
+  longitude?: string | null;
 }
 
 const COUNT_FIELDS: {key: 'outdoor_units' | 'indoor_units' | 'fan_coils' | 'air_handling_units' | 'chillers_heat_pumps'; label: string}[] = [
@@ -128,7 +132,8 @@ export class PlantEditDialogComponent implements OnInit {
   @ViewChild(MatTabGroup) tabGroup?: MatTabGroup;
   @ViewChildren(MatTab) tabList?: QueryList<MatTab>;
 
-  readonly types = PLANT_TYPES;
+  readonly typeOptions = PLANT_TYPE_OPTIONS;
+  toponymOptions: TOption[] = toponymOptions();
   readonly typeLabel = PLANT_TYPE_LABEL;
   readonly typeIcon = PLANT_TYPE_ICON;
   readonly statuses = Object.keys(PLANT_STATUS_LABEL) as PlantStatus[];
@@ -189,8 +194,8 @@ export class PlantEditDialogComponent implements OnInit {
     toponym: [''],
     address: [''],
     civic_number: [''],
-    latitude: [null as string | null],
-    longitude: [null as string | null],
+    latitude: [this.data.latitude ?? null as string | null],
+    longitude: [this.data.longitude ?? null as string | null],
     notes: [''],
     utility_ids: [[] as (string | number | boolean)[]],
     thermal: this.fb.group({
@@ -594,7 +599,7 @@ export class PlantEditDialogComponent implements OnInit {
       status: p.status,
       spending_destination_id: p.spending_destination_id ?? null,
       asset_ids: (p.assets ?? []).map(a => a.id),
-      toponym: p.toponym ?? '',
+      toponym: normalizeToponym(p.toponym),
       address: p.address ?? '',
       civic_number: p.civic_number ?? '',
       latitude: p.latitude ?? null,

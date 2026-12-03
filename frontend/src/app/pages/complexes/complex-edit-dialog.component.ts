@@ -21,6 +21,7 @@ import {LinkedColumn, LinkedTableComponent, RowIcon} from '../../core/components
 import {assetStatus, grantStatus, plantStatus, StatusInfo, utilityStatus} from '../../core/helpers/entity-status';
 import {hasInvalid, isEditorRole, lastModifiedLabel, selectTab} from '../../core/components/entity-sheet/sheet-utils';
 import {TOption} from '../../core/types/option.interface';
+import {normalizeToponym, toponymOptions} from '../../core/helpers/toponym';
 import {AuthService} from '../../services/auth.service';
 import {EntityNavigatorService} from '../../core/services/entity-navigator.service';
 import {AssetService} from '../assets/asset.service';
@@ -79,6 +80,7 @@ export class ComplexEditDialogComponent implements OnInit {
   // Campi cache per app-linked-table e anteprime (mai getter).
   private allAssets: Asset[] = [];
   assetOptions: TOption[] = [];
+  toponymOptions: TOption[] = toponymOptions();
   assetRows: Asset[] = [];
   utilityRows: Utility[] = [];
   plantRows: Plant[] = [];
@@ -184,11 +186,13 @@ export class ComplexEditDialogComponent implements OnInit {
   }
 
   private patch(c: Complex): void {
+    // Un toponimo salvato fuori elenco resta visibile e sceglibile.
+    this.toponymOptions = toponymOptions(c.toponym);
     this.form.patchValue({
       name: c.name,
       complex_type: c.complex_type,
       kind: c.kind ?? 'PHYSICAL',
-      toponym: c.toponym ?? '',
+      toponym: normalizeToponym(c.toponym),
       address: c.address ?? '',
       civic_number: c.civic_number ?? '',
       latitude: c.latitude,

@@ -1,7 +1,7 @@
 export type PlantType = 'THERMAL' | 'ELEVATOR' | 'FIRE_PROTECTION' | 'PHOTOVOLTAIC' | 'PUBLIC_LIGHTING'
   | 'TRAFFIC_LIGHT' | 'LIFTING_PUMP' | 'FOUNTAIN' | 'ELECTRICAL_CABIN' | 'WATER_KIOSK' | 'VIDEO_SURVEILLANCE'
   | 'BIKE_STATION' | 'POWER_POINT' | 'WATER_POINT' | 'SEWAGE' | 'IRRIGATION' | 'POWERED_STREET_FURNITURE'
-  | 'COMPACTOR' | 'STORMWATER' | 'ELECTRICAL_SYSTEM';
+  | 'COMPACTOR' | 'STORMWATER' | 'ELECTRICAL_SYSTEM' | 'ALARM_SYSTEM';
 export type PlantStatus = 'ACTIVE' | 'DECOMMISSIONED' | 'TO_VERIFY';
 export type InspectionStatus = 'OVERDUE' | 'DUE_SOON' | 'OK' | 'NO_DATE';
 export type PositionQuality = 'PRECISE' | 'FROM_ASSET' | 'ESTIMATED' | 'MISSING';
@@ -30,6 +30,7 @@ export const PLANT_TYPE_LABEL: Record<PlantType, string> = {
   COMPACTOR: 'Ecocompattatore',
   STORMWATER: 'Impianto raccolta acque meteoriche',
   ELECTRICAL_SYSTEM: 'Impianto elettrico',
+  ALARM_SYSTEM: 'Impianto di allarme',
 };
 
 // Ligature Material Icons.
@@ -54,9 +55,15 @@ export const PLANT_TYPE_ICON: Record<PlantType, string> = {
   COMPACTOR: 'recycling',
   STORMWATER: 'thunderstorm',
   ELECTRICAL_SYSTEM: 'bolt',
+  ALARM_SYSTEM: 'notifications_active',
 };
 
 export const PLANT_TYPES = Object.keys(PLANT_TYPE_LABEL) as PlantType[];
+
+// Tipi in ordine alfabetico con l'icona, per menu e filtri.
+export const PLANT_TYPE_OPTIONS: {label: string; value: PlantType; icon: string}[] = PLANT_TYPES
+  .map(t => ({label: PLANT_TYPE_LABEL[t], value: t, icon: PLANT_TYPE_ICON[t]}))
+  .sort((a, b) => a.label.localeCompare(b.label, 'it'));
 
 export const PLANT_STATUS_LABEL: Record<PlantStatus, string> = {
   ACTIVE: 'Attivo',
