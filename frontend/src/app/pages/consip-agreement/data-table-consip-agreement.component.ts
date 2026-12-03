@@ -21,7 +21,7 @@ import {BooleanYesNoPipe} from '../../core/pipes/boolean-yes-no-pipe';
 import {partyName} from '../../core/helpers/party-name.helper';
 import type {IColumnDef} from '../../core/interfaces/column-def.interface';
 import {StatusBadgeComponent} from '../../core/components/entity-sheet/status-badge.component';
-import {agreementBadge, SUPPLY_KIND_LABEL} from './agreement-status';
+import {agreementBadge, compareAgreements, SUPPLY_KIND_LABEL} from './agreement-status';
 
 @Component({
   selector: 'app-data-table-consip-agreement',
@@ -49,6 +49,8 @@ export class DataTableConsipAgreementComponent extends AbstractDataTableComponen
   readonly kindLabel = SUPPLY_KIND_LABEL;
 
   private static readonly STORAGE_KEY = 'columns:consip-agreement';
+  // Di default: attive, poi con contratti in corso, poi per scadenza (compareAgreements).
+  protected override defaultSort = {active: 'status', direction: 'asc' as const};
 
   readonly allColumns: IColumnDef[] = [
     {field: 'name', header: 'Nome'},
@@ -79,6 +81,11 @@ export class DataTableConsipAgreementComponent extends AbstractDataTableComponen
     super(screen);
     this.dataSource.sortingDataAccessor = (a: ConsipAgreement, column: string): string | number =>
       column === 'supplier' ? partyName(a.supplier) : (this.getNestedValue(a, column) ?? '') as string | number;
+    // Colonna Stato: ordine per stato e poi per scadenza, non alfabetico.
+    const base = this.dataSource.sortData;
+    this.dataSource.sortData = (data, sort) => sort.active === 'status' && sort.direction
+      ? [...data].sort((a, b) => (sort.direction === 'asc' ? 1 : -1) * compareAgreements(a, b))
+      : base(data, sort);
   }
 
   override itemInstance(): ConsipAgreement {
