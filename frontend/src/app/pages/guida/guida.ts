@@ -31,6 +31,7 @@ export const GUIDA_PER_PAGINA: Record<string, string> = {
   'third-parties': 'trovare-un-elemento-negli-elenchi',
   'map': 'consultare-la-mappa',
   'system-users': 'ruoli',
+  'audit-log': 'consultare-il-log-attività-solo-amministratori',
   'backup-import': 'fare-un-backup-solo-amministratori',
   'invoice-import': 'importare-le-fatture-dalla-pec-solo-amministratori',
   'accounting-import': 'collegare-la-contabilità-solo-amministratori',

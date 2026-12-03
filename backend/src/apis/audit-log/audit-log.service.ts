@@ -137,7 +137,14 @@ export class AuditLogService {
       qb.andWhere('audit_logs.created_at >= :dateFrom', { dateFrom: filters.dateFrom });
     }
     if (filters.dateTo) {
-      qb.andWhere('audit_logs.created_at <= :dateTo', { dateTo: filters.dateTo });
+      // Solo data ('AAAA-MM-GG') = giorno compreso fino a mezzanotte.
+      if (/^\d{4}-\d{2}-\d{2}$/.test(filters.dateTo)) {
+        qb.andWhere('audit_logs.created_at < DATE_ADD(:dateTo, INTERVAL 1 DAY)', {
+          dateTo: filters.dateTo,
+        });
+      } else {
+        qb.andWhere('audit_logs.created_at <= :dateTo', { dateTo: filters.dateTo });
+      }
     }
 
     qb.orderBy('audit_logs.created_at', 'DESC')

@@ -19,7 +19,7 @@ export class QueryAuditLogDto {
   @IsOptional()
   @Transform(toOptionalInt)
   @IsInt()
-  @Min(1)
+  @Min(-1) // -1 = utente di sistema (SYSTEM_USER_ID)
   userId?: number;
 
   @IsOptional()

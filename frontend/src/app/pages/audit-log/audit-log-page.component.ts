@@ -7,11 +7,18 @@ import { MatInputModule } from '@angular/material/input';
 import { MatTableModule } from '@angular/material/table';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { AuditLogService } from '../../services/audit-log.service';
 import { EntityNavigatorService } from '../../core/services/entity-navigator.service';
 import { AuditLogEntry } from '../../core/entities/audit-log-entry.entity';
 import { TOption } from '../../core/types/option.interface';
 import { Observable } from 'rxjs';
+import { SystemUsersService } from '../system-users/system-users.service';
+import { toIsoDate } from '../../core/helpers/date.helper';
+
+// Utente di sistema (SYSTEM_USER_ID nel backend): autore delle scritture
+// automatiche, escluso dall'elenco utenti.
+const SYSTEM_USER = { id: -1, label: 'UtenzePA (automatico)' };
 
 
 // Valori = `protected readonly entityName` di ciascun service backend
@@ -56,13 +63,15 @@ const ENTITY_OPTIONS: TOption[] = [
     MatTableModule,
     MatPaginatorModule,
     MatButtonModule,
+    MatDatepickerModule,
     DatePipe,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './audit-log-page.component.html',
   styles: [`
     .audit-entity { flex: 0 1 260px; min-width: 180px; }
-    .audit-user { flex: 0 1 140px; min-width: 110px; }
+    .audit-user { flex: 0 1 240px; min-width: 180px; }
+    .audit-date { flex: 0 1 170px; min-width: 150px; }
     .lf-bar mat-form-field { --mat-form-field-outlined-container-shape: 8px; }
   `],
 })
@@ -70,8 +79,10 @@ export class AuditLogPageComponent implements OnInit {
   private fb = inject(FormBuilder);
   private auditLogService = inject(AuditLogService);
   private navigator = inject(EntityNavigatorService);
+  private usersService = inject(SystemUsersService);
 
   entityOptions = ENTITY_OPTIONS;
+  userOptions: { id: number; label: string }[] = [SYSTEM_USER];
   displayedColumns = ['created_at', 'entity_name', 'entity_id', 'user', 'action', 'summary'];
 
   entries: AuditLogEntry[] = [];
@@ -83,10 +94,34 @@ export class AuditLogPageComponent implements OnInit {
   filterForm = this.fb.group({
     entity: [ENTITY_OPTIONS[0].value as string],
     userId: [null as number | null],
+    dateFrom: [null as Date | null],
+    dateTo: [null as Date | null],
   });
 
   ngOnInit(): void {
     this.load();
+    // Filtro per nome, non per id; l'utente di sistema in fondo.
+    this.usersService.search().subscribe({
+      next: (users) => {
+        this.userOptions = [
+          ...users
+            .map((u) => ({ id: u.id, label: [u.lastName, u.firstName].filter(Boolean).join(' ') }))
+            .sort((a, b) => a.label.localeCompare(b.label, 'it')),
+          SYSTEM_USER,
+        ];
+      },
+      error: () => undefined,
+    });
+  }
+
+  hasFilters(): boolean {
+    const { entity, userId, dateFrom, dateTo } = this.filterForm.value;
+    return !!entity || userId != null || !!dateFrom || !!dateTo;
+  }
+
+  clearFilters(): void {
+    this.filterForm.reset({ entity: '', userId: null, dateFrom: null, dateTo: null });
+    this.onFilterChange();
   }
 
   onFilterChange(): void {
@@ -164,9 +199,16 @@ export class AuditLogPageComponent implements OnInit {
   }
 
   private load(): void {
-    const { entity, userId } = this.filterForm.value;
+    const { entity, userId, dateFrom, dateTo } = this.filterForm.value;
     this.auditLogService
-      .search({ entity: entity || undefined, userId: userId ?? undefined, page: this.page, pageSize: this.pageSize })
+      .search({
+        entity: entity || undefined,
+        userId: userId ?? undefined,
+        dateFrom: dateFrom ? toIsoDate(dateFrom) : undefined,
+        dateTo: dateTo ? toIsoDate(dateTo) : undefined,
+        page: this.page,
+        pageSize: this.pageSize,
+      })
       .subscribe({
         next: (result) => {
           this.entries = result.items;

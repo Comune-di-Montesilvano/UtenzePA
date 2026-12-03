@@ -17,8 +17,31 @@
       </mat-form-field>
 
       <mat-form-field appearance="outline" subscriptSizing="dynamic" class="audit-user">
-        <input matInput type="number" formControlName="userId" (change)="onFilterChange()" placeholder="ID utente" aria-label="ID utente">
+        <mat-select formControlName="userId" (selectionChange)="onFilterChange()" aria-label="Utente">
+          <mat-option [value]="null">Tutti gli utenti</mat-option>
+          @for (u of userOptions; track u.id) {
+            <mat-option [value]="u.id">{{ u.label }}</mat-option>
+          }
+        </mat-select>
       </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="audit-date">
+        <input matInput [matDatepicker]="fromPicker" formControlName="dateFrom" (dateChange)="onFilterChange()"
+               placeholder="Dal (gg/mm/aaaa)" aria-label="Dal">
+        <mat-datepicker-toggle matIconSuffix [for]="fromPicker"></mat-datepicker-toggle>
+        <mat-datepicker #fromPicker></mat-datepicker>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="audit-date">
+        <input matInput [matDatepicker]="toPicker" formControlName="dateTo" (dateChange)="onFilterChange()"
+               placeholder="Al (gg/mm/aaaa)" aria-label="Al">
+        <mat-datepicker-toggle matIconSuffix [for]="toPicker"></mat-datepicker-toggle>
+        <mat-datepicker #toPicker></mat-datepicker>
+      </mat-form-field>
+
+      @if (hasFilters()) {
+        <button mat-button type="button" (click)="clearFilters()">Azzera filtri</button>
+      }
     </form>
 
     <div class="app-list-body">
