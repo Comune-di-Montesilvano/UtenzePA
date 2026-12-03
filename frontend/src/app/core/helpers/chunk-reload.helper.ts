@@ -20,10 +20,26 @@ export function reloadOnChunkError(error: unknown): boolean {
   return true;
 }
 
-// Import dinamico che ricarica la pagina se il chunk non esiste più.
+// Import dinamico che ricarica la pagina se il chunk non esiste più. Durante
+// il ricaricamento la promessa resta in sospeso: niente toast di errore né
+// segnalazione a GlitchTip per un errore che il ricaricamento risolve.
 export function loadChunk<T>(load: () => Promise<T>): Promise<T> {
   return load().catch(error => {
-    reloadOnChunkError(error);
+    if (reloadOnChunkError(error)) return new Promise<T>(() => undefined);
     throw error;
   });
+}
+
+// ErrorHandler globale: un chunk mancante sfuggito a loadChunk (rotte lazy,
+// import senza helper) ricarica la pagina invece di finire in GlitchTip;
+// tutto il resto passa all'handler di Sentry.
+export function chunkAwareErrorHandler(inner: {handleError(error: unknown): void}): {handleError(error: unknown): void} {
+  return {
+    handleError(error: unknown): void {
+      // Promesse rifiutate: Zone le avvolge con l'errore in `rejection`.
+      const cause = (error as {rejection?: unknown} | null)?.rejection ?? error;
+      if (reloadOnChunkError(cause)) return;
+      inner.handleError(error);
+    },
+  };
 }

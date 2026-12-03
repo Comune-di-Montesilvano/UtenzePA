@@ -20,6 +20,7 @@ import {getItalianPaginatorIntl} from './core/services/it-paginator-intl';
 import {ItDateAdapter} from './core/adapters/it-date-adapter';
 import { BrandingService } from './services/branding.service';
 import { firstValueFrom } from 'rxjs';
+import {chunkAwareErrorHandler} from './core/helpers/chunk-reload.helper';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -40,7 +41,7 @@ export const appConfig: ApplicationConfig = {
     },
     {
       provide: ErrorHandler,
-      useValue: Sentry.createErrorHandler(),
+      useValue: chunkAwareErrorHandler(Sentry.createErrorHandler()),
     },
     {
       provide: Sentry.TraceService,
