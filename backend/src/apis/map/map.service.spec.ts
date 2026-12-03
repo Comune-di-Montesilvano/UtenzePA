@@ -280,7 +280,7 @@ describe('MapService', () => {
       ]);
     });
 
-    it('impianto dentro un immobile: posizione dell’immobile, source geocoded', async () => {
+    it('impianto dentro un immobile con GPS: posizione dell’immobile, non stimata', async () => {
       plantRepo.find.mockResolvedValue([
         {
           id: 3,
@@ -289,12 +289,33 @@ describe('MapService', () => {
           type: 'THERMAL',
           address: null,
           ...noCoords,
+          // geocodifica dell'impianto ignorata: vale l'immobile
+          geocoded_latitude: '42.9',
+          geocoded_longitude: '14.9',
           assets: [{ ...noCoords, latitude: '42.6', longitude: '14.2', address: 'via Y' }],
         },
       ]);
       const { points } = await service.getPoints({ showAssets: false, showUtilities: false });
       expect(points[0]).toEqual(
-        expect.objectContaining({ id: 3, lat: '42.6', source: 'geocoded', address: 'via Y' }),
+        expect.objectContaining({ id: 3, lat: '42.6', source: 'gps', address: 'via Y' }),
+      );
+    });
+
+    it('impianto dentro un immobile solo geocodificato: stimata come l’immobile', async () => {
+      plantRepo.find.mockResolvedValue([
+        {
+          id: 3,
+          code: 'E1',
+          name: 'Impianto elettrico',
+          type: 'ELECTRICAL_SYSTEM',
+          address: null,
+          ...noCoords,
+          assets: [{ ...noCoords, geocoded_latitude: '42.6', geocoded_longitude: '14.2' }],
+        },
+      ]);
+      const { points } = await service.getPoints({ showAssets: false, showUtilities: false });
+      expect(points[0]).toEqual(
+        expect.objectContaining({ id: 3, lat: '42.6', source: 'geocoded' }),
       );
     });
 

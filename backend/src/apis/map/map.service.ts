@@ -68,6 +68,26 @@ interface Position {
 
 const isSet = (v: string | null | undefined): v is string => v != null && v.trim() !== '';
 
+// Impianto senza coordinate proprie dentro un immobile (elettrico, antincendio,
+// termico...): la posizione è quella dell'immobile, precisa se l'immobile ha il
+// GPS; stimata solo se lo è quella dell'immobile o se viene dall'indirizzo
+// dell'impianto.
+function plantSource(
+  quality: PositionQuality,
+  asset: { latitude: string | null; longitude: string | null } | null,
+): 'gps' | 'geocoded' {
+  if (quality === PositionQuality.PRECISE) return 'gps';
+  if (
+    quality === PositionQuality.FROM_ASSET &&
+    asset &&
+    isSet(asset.latitude) &&
+    isSet(asset.longitude)
+  ) {
+    return 'gps';
+  }
+  return 'geocoded';
+}
+
 @Injectable()
 export class MapService {
   constructor(
@@ -155,7 +175,7 @@ export class MapService {
             address: plant.address ?? asset?.address ?? null,
             lat: position.lat,
             lng: position.lng,
-            source: position.quality === PositionQuality.PRECISE ? 'gps' : 'geocoded',
+            source: plantSource(position.quality, asset),
             plantType: plant.type,
             ...(asset?.id ? { assetId: asset.id } : {}),
             ...(plant.status === PlantStatus.DECOMMISSIONED ? { inactive: true } : {}),
@@ -255,7 +275,7 @@ export class MapService {
             address: plant.address ?? plantAsset?.address ?? null,
             lat: position.lat,
             lng: position.lng,
-            source: position.quality === PositionQuality.PRECISE ? 'gps' : 'geocoded',
+            source: plantSource(position.quality, plantAsset),
             assetId: null,
             plantId: plant.id,
           });
