@@ -1,6 +1,6 @@
 # UtenzePA – Guida per gli operatori
 
-_Ultimo aggiornamento: 2026-12-02_
+_Ultimo aggiornamento: 2026-12-03_
 
 ## Cos'è e chi lo usa
 
@@ -33,7 +33,7 @@ Ogni riga funziona allo stesso modo:
 
 ### Trovare un elemento negli elenchi
 
-Le voci del menu laterale sono raccolte in quattro categorie: **Patrimonio**, **Utenze e forniture**, **Bilancio** e **Impostazioni**; **Dashboard**, **Mappa** e **Guida** restano sempre visibili. Un clic sul nome di una categoria la apre o la chiude, e il menu ricorda le categorie aperte anche dopo aver ricaricato la pagina. La categoria della pagina che stai guardando si apre da sola; se la chiudi, un pallino accanto al nome ricorda che la pagina aperta è lì dentro. La voce della pagina aperta è evidenziata in azzurro, con una barra a sinistra, e il menu scorre da solo per mostrarla. Il tema (chiaro, scuro o come il sistema) e **Esci** sono nel menu che si apre con le tue iniziali, in alto a destra.
+Le voci del menu laterale sono raccolte in quattro categorie: **Patrimonio**, **Utenze e forniture**, **Bilancio** e **Impostazioni**; **Dashboard**, **Mappa** e **Guida** restano sempre visibili. All'inizio le categorie sono chiuse: un clic sul nome di una categoria la apre o la chiude, e il menu ricorda quelle che hai aperto anche dopo aver ricaricato la pagina. La categoria della pagina che stai guardando si apre da sola, senza restare aperta quando passi a un'altra categoria; se la chiudi, un pallino accanto al nome ricorda che la pagina aperta è lì dentro. La voce della pagina aperta è evidenziata in azzurro, con una barra a sinistra, e il menu scorre da solo per mostrarla. Il tema (chiaro, scuro o come il sistema) e **Esci** sono nel menu che si apre con le tue iniziali, in alto a destra.
 
 Ogni voce del menu (Immobili, Utenze, Impianti, Fatture…) apre un elenco. Tutti gli elenchi sono fatti allo stesso modo: in alto una sola barra con ricerca, filtri, segnalazioni, scelta delle colonne, export e il pulsante per creare un elemento nuovo; sotto la tabella, che scorre da sola mentre la pagina resta ferma, e in fondo il cambio pagina.
 

@@ -1,7 +1,6 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { missingInspections } from '@apis/plants/plant.calc';
 import { GroundingClass, PlantStatus, PlantType } from '@apis/plants/enum/plant.enum';
-import { todayIso } from '@apis/utilizer-grant/real-estate-contract.calc';
 import { REMOTE_READING_STALE_DAYS } from '@apis/utility/meter-info';
 import { DataSource } from 'typeorm';
 import {
@@ -348,8 +347,8 @@ export class AnomaliesService {
     const functionsWithoutMefType = await typed<{ id: unknown; name: string }>(
       q.functionsWithoutMefType(m),
     );
-    const fireOverdue = await typed<PlantRow>(q.fireEquipmentOverdue(m, todayIso()));
-    const reactivePenalty = await typed<UtilityAnomaly>(q.reactivePenalty(m, todayIso()));
+    const fireOverdue = await typed<PlantRow>(q.fireEquipmentOverdue(m, romeDay(this.now())));
+    const reactivePenalty = await typed<UtilityAnomaly>(q.reactivePenalty(m, romeDay(this.now())));
     // Verifiche obbligatorie per legge (plant.calc missingInspections): si
     // leggono i dati che le determinano e i nomi delle verifiche con data, il
     // confronto è in Node come nella scheda impianto.
@@ -486,7 +485,7 @@ export class AnomaliesService {
     const paidElsewhere = await utilitiesPaidOnOtherChapters(m, romeDaysAgo(365));
     const inCharge = await q.utilitiesInChargeList(m);
     const remoteStale = await typed<UtilityAnomaly & { last_reading: string | null }>(
-      q.remoteMetersStale(m, todayIso(), REMOTE_READING_STALE_DAYS),
+      q.remoteMetersStale(m, romeDay(this.now()), REMOTE_READING_STALE_DAYS),
     );
     const derivedAll = this.derivation ? await this.derivation.currentResults() : new Map();
     // Destinazioni non ancora usate (nessuna utenza ne trova una): niente segnalazioni.

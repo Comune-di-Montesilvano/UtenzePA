@@ -66,6 +66,10 @@ describe('loadOpenGroups', () => {
   const defaults = new Set(DEFAULT_OPEN_GROUPS);
   const storage = (value: string | null) => ({getItem: () => value});
 
+  it('all groups closed by default', () => {
+    expect(DEFAULT_OPEN_GROUPS).toEqual([]);
+  });
+
   it('falls back to defaults on missing or bad data', () => {
     expect(loadOpenGroups(null)).toEqual(defaults);
     expect(loadOpenGroups(storage(null))).toEqual(defaults);
