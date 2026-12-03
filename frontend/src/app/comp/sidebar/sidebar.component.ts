@@ -49,9 +49,11 @@ export class SidebarComponent implements OnInit {
   // Voci solo per gli amministratori (le API rispondono 403 agli altri).
   readonly groups: NavGroup[] = buildNavGroups(this.authService.getCurrentUser()?.role === 'Admin');
 
-  // Gruppi aperti, ricordati nel browser; il gruppo della pagina corrente si
-  // apre da solo a ogni navigazione verso una sua pagina.
+  // Gruppi aperti a mano, ricordati nel browser (di default tutti chiusi).
   openGroups = loadOpenGroups(this.storage);
+  // Gruppo della pagina corrente, aperto da solo a ogni navigazione verso una
+  // sua pagina: non si salva, così il menu non si riempie di gruppi aperti.
+  autoGroupId: string | null = null;
   activeGroupId: string | null = null;
   private lastUrl: string | null = null;
 
@@ -82,12 +84,13 @@ export class SidebarComponent implements OnInit {
   }
 
   isOpen(id: string): boolean {
-    return this.openGroups.has(id);
+    return this.openGroups.has(id) || this.autoGroupId === id;
   }
 
   toggleGroup(id: string): void {
-    if (this.openGroups.has(id)) {
+    if (this.isOpen(id)) {
       this.openGroups.delete(id);
+      if (this.autoGroupId === id) this.autoGroupId = null;
     } else {
       this.openGroups.add(id);
     }
@@ -98,10 +101,7 @@ export class SidebarComponent implements OnInit {
     this.activeGroupId = groupForUrl(this.groups, url);
     const toOpen = groupToOpen(this.groups, this.lastUrl, url);
     this.lastUrl = url;
-    if (toOpen && !this.openGroups.has(toOpen)) {
-      this.openGroups.add(toOpen);
-      saveOpenGroups(this.storage, this.openGroups);
-    }
+    if (toOpen) this.autoGroupId = toOpen;
   }
 
 }

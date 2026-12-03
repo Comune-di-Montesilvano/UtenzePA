@@ -21,8 +21,12 @@ export interface NavGroup {
   sections: NavSection[];
 }
 
-export const SIDEBAR_GROUPS_KEY = 'utenzepa-sidebar-groups';
-export const DEFAULT_OPEN_GROUPS: string[] = ['patrimonio', 'forniture'];
+// v2: prima si salvavano anche i gruppi aperti dalla navigazione; chiave nuova
+// per ripartire con tutto chiuso.
+export const SIDEBAR_GROUPS_KEY = 'utenzepa-sidebar-groups-v2';
+// Nessun gruppo aperto finché l'utente non ne apre uno (si apre comunque
+// quello della pagina corrente, senza salvarlo).
+export const DEFAULT_OPEN_GROUPS: string[] = [];
 
 export const TOP_LINKS: NavLink[] = [
   {label: 'Dashboard', icon: 'home', route: '/dashboard'},
