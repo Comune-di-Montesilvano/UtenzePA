@@ -81,8 +81,9 @@ export const PLANT_TYPE_TABS: Partial<Record<PlantType, PlantTab[]>> = {
   FIRE_PROTECTION: ['fire_equipment', 'inspections'],
   ELECTRICAL_SYSTEM: ['technical', 'inspections'],
 };
-export function plantTabs(type: PlantType): PlantTab[] {
-  return PLANT_TYPE_TABS[type] ?? DEFAULT_PLANT_TABS;
+// Tipo non ancora scelto (impianto nuovo) = tab comuni.
+export function plantTabs(type: PlantType | null): PlantTab[] {
+  return (type && PLANT_TYPE_TABS[type]) || DEFAULT_PLANT_TABS;
 }
 
 export const POSITION_LABEL: Record<PositionQuality, string> = {
