@@ -37,7 +37,8 @@
           <!-- Ricercabile, in ordine alfabetico (PLANT_TYPE_OPTIONS). -->
           <div class="span-2">
             <app-filterable-select label="Tipo" placeholder="Cerca tipo..." [options]="typeOptions"
-              formControlName="type" errorMessage="Scegli il tipo">
+              formControlName="type"
+              [errorMessage]="form.controls.type.invalid && form.controls.type.touched ? 'Scegli il tipo' : null">
             </app-filterable-select>
             @if (typeLocked()) {
               <p class="sheet-hint">Tipo bloccato: ci sono presidi antincendio</p>
