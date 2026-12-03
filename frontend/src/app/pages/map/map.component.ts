@@ -41,7 +41,7 @@ import { CoordinateHelper } from '../../core/helpers/coordinate.helper';
 import { StreetViewHelper } from '../../core/helpers/street-view.helper';
 import { ToastService } from '../../core/services/toast.service';
 import { loadChunk } from '../../core/helpers/chunk-reload.helper';
-import { PLANT_STATUS_LABEL, PLANT_TYPE_ICON, PLANT_TYPE_LABEL, PLANT_TYPES, PlantStatus } from '../plants/plant.model';
+import { PLANT_STATUS_LABEL, PLANT_TYPE_ICON, PLANT_TYPE_LABEL, PLANT_TYPE_OPTIONS, PlantStatus } from '../plants/plant.model';
 
 // Marker immobile: icona Material Icons della funzione dell'immobile,
 // ICON_FALLBACK se la funzione manca o non ha icona.
@@ -169,7 +169,7 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
   showPlants = new FormControl(true, { nonNullable: true });
   showComplexes = new FormControl(true, { nonNullable: true });
   plantTypes = new FormControl<string[]>([], {nonNullable: true});
-  plantTypeOptions: TOption[] = PLANT_TYPES.map((t) => ({ label: PLANT_TYPE_LABEL[t], value: t, icon: PLANT_TYPE_ICON[t] }));
+  plantTypeOptions: TOption[] = PLANT_TYPE_OPTIONS;
   utilityTypeIds = new FormControl<number[]>([], {nonNullable: true});
   natureIds = new FormControl<number[]>([], {nonNullable: true});
   functionIds = new FormControl<number[]>([], {nonNullable: true});
@@ -1132,7 +1132,7 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
-  // Popup "Aggiungi immobile qui / Aggiungi contatore qui" al click destro
+  // Popup "Aggiungi immobile / contatore / impianto qui" al click destro
   // su un punto vuoto della mappa — stesso pattern DOM/delega di
   // openAssetOrPicker (innerHTML raw, bind dei click dopo l'apertura).
   private openAddPicker(latlng: L.LatLng): void {
@@ -1143,6 +1143,7 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
     const items = [
       { label: 'Aggiungi immobile qui', action: () => this.createAssetAt(lat, lng) },
       { label: 'Aggiungi contatore qui', action: () => this.createUtilityAt(lat, lng) },
+      { label: 'Aggiungi impianto qui', action: () => this.createPlantAt(lat, lng) },
       { label: 'Apri Street View qui', action: () => StreetViewHelper.open(lat, lng) },
     ];
     const listHtml = items
@@ -1174,6 +1175,14 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
           .create({ ...result, created_by_user_id: userId, updated_by_user_id: userId })
           .subscribe(() => this.reload());
       });
+  }
+
+  // Il dialog impianto salva da sé (resta aperto dopo la creazione per
+  // verifiche e foto); alla chiusura si ricaricano i punti.
+  private createPlantAt(lat: string, lng: string): void {
+    this.navigator.createPlant(null, { latitude: lat, longitude: lng }).subscribe((plant) => {
+      if (plant) this.reload();
+    });
   }
 
   private createUtilityAt(lat: string, lng: string): void {

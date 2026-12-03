@@ -279,6 +279,10 @@ Tutte e due si filtrano nell'elenco utenze (Filtri avanzati → Caratteristiche 
 
 Un'utenza compare sulla mappa con le sue coordinate. Se non le ha, usa la posizione dell'immobile collegato, poi quella dell'impianto collegato.
 
+Clic destro su un punto vuoto della mappa: **Aggiungi immobile qui**, **Aggiungi contatore qui** o **Aggiungi impianto qui** aprono la scheda nuova con le coordinate del punto già compilate.
+
+Nella scheda di un impianto il campo **Tipo** si cerca scrivendo (es. «allarme») e i tipi sono in ordine alfabetico; c'è anche **Impianto di allarme**. Il **Toponimo** (Via, Viale, Piazza…) si sceglie dall'elenco, come negli immobili.
+
 ### Gestire i complessi
 
 Un **complesso** raggruppa immobili gestiti o censiti come un insieme: una palazzina di alloggi, un plesso scolastico, un impianto sportivo con più edifici. Il tipo segue i tipi di compendio del censimento MEF.

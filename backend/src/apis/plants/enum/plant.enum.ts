@@ -19,6 +19,7 @@ export enum PlantType {
   COMPACTOR = 'COMPACTOR',
   STORMWATER = 'STORMWATER',
   ELECTRICAL_SYSTEM = 'ELECTRICAL_SYSTEM',
+  ALARM_SYSTEM = 'ALARM_SYSTEM',
 }
 
 // Impianto elettrico: alimentazione, classificazione del luogo per il DPR

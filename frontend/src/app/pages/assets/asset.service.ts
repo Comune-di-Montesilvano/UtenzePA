@@ -4,6 +4,7 @@ import {environment} from '../../../environments/environment';
 import {Asset} from './entity/asset.entity';
 import {AbstractService} from '../../core/services/abstract.service';
 import {TOption} from '../../core/types/option.interface';
+import {toponymOptions} from '../../core/helpers/toponym';
 
 @Injectable(
   {
@@ -78,14 +79,6 @@ export class AssetService extends AbstractService<Asset> {
   }
 
   toponymOptions(): TOption[] {
-    return [
-      {label: 'Contrada', value: 'Contrada'},
-      {label: 'Corso', value: 'Corso'},
-      {label: 'Largo', value: 'Largo'},
-      {label: 'Piazza', value: 'Piazza'},
-      {label: 'Strada', value: 'Strada'},
-      {label: 'Via', value: 'Via'},
-      {label: 'Viale', value: 'Viale'}
-    ]
+    return toponymOptions();
   }
 }

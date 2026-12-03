@@ -56,7 +56,12 @@
           <div class="sheet-grid">
             <mat-form-field>
               <mat-label>Toponimo</mat-label>
-              <input matInput formControlName="toponym">
+              <mat-select formControlName="toponym">
+                <mat-option value="">—</mat-option>
+                @for (opt of toponymOptions; track opt.value) {
+                  <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+                }
+              </mat-select>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Indirizzo</mat-label>

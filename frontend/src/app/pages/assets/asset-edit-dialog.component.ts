@@ -23,6 +23,7 @@ import {AssetFunction} from '../asset-function/entity/asset-function.entity';
 import {ASSET_STATUS_OPTIONS, AssetStatus} from './enum/asset-status.enum';
 import {AssetService} from './asset.service';
 import {TOption} from '../../core/types/option.interface';
+import {normalizeToponym, toponymOptions} from '../../core/helpers/toponym';
 import {destinationOptions, SpendingDestinationService} from '../spending-destinations/spending-destination.service';
 import {FilterableSelectComponent} from '../../core/components/filterable-select.component';
 import {HardType, HardTypeMatIcon} from '../utility-types/enum/hard-type.enum';
@@ -184,7 +185,8 @@ export class AssetEditDialogComponent implements OnInit {
   // (resta nell'anomalia "Immobili senza natura o funzione").
   mustClassify = this.isNew || (this.data.item.nature_id != null && this.data.item.function_id != null);
   categoryOptions: TOption[] = this.assetService.categoryOptions();
-  toponomyOptions: TOption[] = this.assetService.toponymOptions();
+  // Valore salvato in minuscolo («via») = voce dell'elenco; fuori elenco resta sceglibile.
+  toponomyOptions: TOption[] = toponymOptions(this.data.item.toponym);
   ownershipOptions: TOption[] = [
     {label: 'Sì', value: 1},
     {label: 'No', value: 0}
@@ -213,7 +215,7 @@ export class AssetEditDialogComponent implements OnInit {
     spending_destination_id: [this.data.item.spending_destination_id ?? null],
     status: [this.data.item.status ?? AssetStatus.ATTIVO, Validators.required],
     ownership: [this.data.item.ownership ?? 1],
-    toponym: [this.data.item.toponym ?? null],
+    toponym: [normalizeToponym(this.data.item.toponym) || null],
     address: [this.data.item.address ?? null],
     civic_number: [this.data.item.civic_number ?? null],
     municipality: [this.data.item.municipality ?? null],

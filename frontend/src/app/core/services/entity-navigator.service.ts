@@ -115,9 +115,13 @@ export class EntityNavigatorService {
   }
 
   // Restituisce l'impianto salvato (il dialog resta aperto dopo la creazione).
-  createPlant(assetId: number | null): Observable<Plant | null> {
-    return this.sheet<{plantId: null; assetId: number | null}, Plant | null>(
-      PLANT_DIALOG, {plantId: null, assetId},
+  // position: coordinate precompilate (clic destro sulla mappa).
+  createPlant(
+    assetId: number | null,
+    position: {latitude: string; longitude: string} | null = null,
+  ): Observable<Plant | null> {
+    return this.sheet<{plantId: null; assetId: number | null; latitude?: string; longitude?: string}, Plant | null>(
+      PLANT_DIALOG, {plantId: null, assetId, ...(position ?? {})},
     ).pipe(map(p => p ?? null), this.done('Impianto creato'));
   }
 
