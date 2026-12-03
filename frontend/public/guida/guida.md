@@ -362,6 +362,10 @@ Il tab **Catasto e patrimonio** della scheda immobile raccoglie i dati catastali
 
 Nell'elenco immobili puoi cercare per foglio e particella (valore esatto), natura giuridica e utilizzo, e aggiungere le colonne **Catasto**, **Natura giuridica**, **Utilizzo** e **Id MEF**.
 
+### Consultare il log attività (solo amministratori)
+
+**Impostazioni → Log attività** elenca chi ha creato, modificato o eliminato cosa, e gli accessi e le uscite. Si filtra per **entità** (immobili, utenze, accessi…), per **utente** (per nome; «UtenzePA (automatico)» sono le scritture automatiche, come l'import delle fatture) e per **periodo** (**Dal** / **Al**, giorni compresi). **Azzera filtri** torna all'elenco completo. Un clic sul record apre la sua scheda.
+
 ### Fare un backup (solo amministratori)
 
 Da **Impostazioni → Backup e manutenzione** puoi creare un backup, scaricarlo, eliminarlo o ripristinarlo. Ogni notte l'applicazione crea da sola un backup dei soli dati e cancella quelli vecchi: restano il più recente di ciascuno degli ultimi 7 giorni, delle ultime 4 settimane e degli ultimi 12 mesi (anche i backup creati a mano seguono questa regola: per tenerne uno più a lungo, scaricalo). Con **Includi foto** e **Includi gli allegati** il backup contiene anche i file: può diventare di molti GB.

@@ -155,6 +155,28 @@ describe('AuditLogService', () => {
         '71011979',
       ]);
     });
+
+    it('filtro per data: il giorno «al» è compreso, utente di sistema ammesso', async () => {
+      const qb = buildQb([]);
+      repo.createQueryBuilder.mockReturnValue(qb);
+
+      await service.search({
+        userId: -1,
+        dateFrom: '2026-12-01',
+        dateTo: '2026-12-03',
+        page: 1,
+        pageSize: 10,
+      } as any);
+
+      expect(qb.andWhere).toHaveBeenCalledWith('audit_logs.user_id = :userId', { userId: -1 });
+      expect(qb.andWhere).toHaveBeenCalledWith('audit_logs.created_at >= :dateFrom', {
+        dateFrom: '2026-12-01',
+      });
+      expect(qb.andWhere).toHaveBeenCalledWith(
+        'audit_logs.created_at < DATE_ADD(:dateTo, INTERVAL 1 DAY)',
+        { dateTo: '2026-12-03' },
+      );
+    });
   });
 
   describe('recordAccess', () => {
