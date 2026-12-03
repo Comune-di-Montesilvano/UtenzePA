@@ -185,7 +185,8 @@ export class PlantEditDialogComponent implements OnInit {
   private destinations = inject(SpendingDestinationService);
 
   form = this.fb.group({
-    type: ['FOUNTAIN' as PlantType, Validators.required],
+    // Nessun tipo preselezionato: lo sceglie l'operatore.
+    type: [null as PlantType | null, Validators.required],
     code: ['', [Validators.required, Validators.maxLength(100)]],
     name: ['', [Validators.required, Validators.maxLength(255)]],
     status: ['ACTIVE' as PlantStatus],
@@ -332,7 +333,8 @@ export class PlantEditDialogComponent implements OnInit {
   subtitle(): string {
     const v = this.form.getRawValue();
     const street = [v.toponym, v.address, v.civic_number].filter(Boolean).join(' ');
-    return [PLANT_TYPE_LABEL[this.currentType()], street].filter(Boolean).join(' · ');
+    const type = this.currentType();
+    return [type ? PLANT_TYPE_LABEL[type] : '', street].filter(Boolean).join(' · ');
   }
 
   lastModified(): string | null {
@@ -404,8 +406,14 @@ export class PlantEditDialogComponent implements OnInit {
     this.proposeGroundingClass();
   }
 
-  currentType(): PlantType {
-    return this.form.controls.type.value as PlantType;
+  // Icona della scheda: generica finché il tipo non è scelto.
+  sheetIcon(): string {
+    const type = this.currentType();
+    return type ? PLANT_TYPE_ICON[type] : 'settings_input_component';
+  }
+
+  currentType(): PlantType | null {
+    return this.form.controls.type.value;
   }
 
   hasTab(tab: PlantTab): boolean {
