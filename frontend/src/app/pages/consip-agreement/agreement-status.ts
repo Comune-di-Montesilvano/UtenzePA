@@ -26,6 +26,26 @@ export const STATUS_OPTIONS: {label: string; value: AgreementStatus}[] = [
   {label: 'Senza date', value: 'UNKNOWN'},
 ];
 
+// Ordine dell'elenco: attive, poi scadute con contratti in corso, poi in
+// arrivo, scadute e senza date; a parità, scadenza dalla più lontana.
+const STATUS_RANK: Record<AgreementStatus, number> = {
+  ACTIVE: 0, EXPIRED_IN_USE: 1, UPCOMING: 2, EXPIRED: 3, UNKNOWN: 4,
+};
+
+export function compareAgreements(
+  a: {status?: AgreementStatus; expiration_date?: DateLike},
+  b: {status?: AgreementStatus; expiration_date?: DateLike},
+): number {
+  const rank = (x: {status?: AgreementStatus}) => (x.status ? STATUS_RANK[x.status] : 5);
+  const day = (v: DateLike) => (v ? (typeof v === 'string' ? v.slice(0, 10) : toDay(v)) : '');
+  return rank(a) - rank(b) || day(b.expiration_date).localeCompare(day(a.expiration_date));
+}
+
+function toDay(d: Date): string {
+  const p = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
 export interface AgreementRef {
   id: number;
   name: string;
@@ -39,13 +59,15 @@ export interface Recommendation {
   next: AgreementRef | null;
 }
 
+// Una voce del riquadro compatto: nomi brevi, le date nel tooltip.
 export interface RecommendationLine {
   kind: string;
   label: string;
-  current: string;
+  currentName: string | null;
   currentId: number | null;
-  next: string | null;
+  nextName: string | null;
   nextId: number | null;
+  tooltip: string;
 }
 
 type DateLike = Date | string | null | undefined;
@@ -87,14 +109,19 @@ export function agreementBadge(
 }
 
 export function recommendationLines(list: Recommendation[]): RecommendationLine[] {
-  return list.map(r => ({
-    kind: r.kind,
-    label: SUPPLY_KIND_LABEL[r.kind] ?? r.kind,
-    current: r.current
-      ? r.current.name + (r.current.expiration_date ? ` fino al ${dayIt(r.current.expiration_date)}` : '')
-      : 'Nessuna convenzione attiva',
-    currentId: r.current?.id ?? null,
-    next: r.next ? `poi ${r.next.name} dal ${dayIt(r.next.activation_date)}` : null,
-    nextId: r.next?.id ?? null,
-  }));
+  return list.map(r => {
+    const now = r.current
+      ? `${r.current.name}: aderibile ${r.current.expiration_date ? `fino al ${dayIt(r.current.expiration_date)}` : 'senza scadenza indicata'}`
+      : 'Nessuna convenzione attiva';
+    const then = r.next ? `; poi ${r.next.name} dal ${dayIt(r.next.activation_date)}` : '';
+    return {
+      kind: r.kind,
+      label: SUPPLY_KIND_LABEL[r.kind] ?? r.kind,
+      currentName: r.current?.name ?? null,
+      currentId: r.current?.id ?? null,
+      nextName: r.next?.name ?? null,
+      nextId: r.next?.id ?? null,
+      tooltip: now + then,
+    };
+  });
 }

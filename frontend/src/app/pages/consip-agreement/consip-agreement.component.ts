@@ -10,11 +10,13 @@ import {ConsipAgreement} from './entity/consip-agreement.entity';
 import {Observable} from 'rxjs';
 import {RecommendationLine, recommendationLines} from './agreement-status';
 import {EntityNavigatorService} from '../../core/services/entity-navigator.service';
+import {MatIconModule} from '@angular/material/icon';
+import {MatTooltipModule} from '@angular/material/tooltip';
 
 @Component({
   selector: 'app-consip-agreement',
   standalone: true,
-  imports: [NgTemplateOutlet, 
+  imports: [NgTemplateOutlet, MatIconModule, MatTooltipModule,
     DataTableConsipAgreementComponent,
     ListFiltersComponent,
   ],
@@ -22,16 +24,21 @@ import {EntityNavigatorService} from '../../core/services/entity-navigator.servi
   templateUrl: './consip-agreement.component.html',
   styles: [`
     .agreement-advice {
-      margin: 12px 0 16px;
-      padding: 12px 16px;
-      border: 1px solid var(--app-border);
-      border-left: 4px solid var(--tone-ok-fg);
-      border-radius: 8px;
-      background: var(--app-surface);
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+      margin: 4px 0 10px; font-size: 0.85rem;
     }
-    .agreement-advice h2 { margin: 0 0 6px; font-size: 1rem; font-weight: 600; }
-    .agreement-advice ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
-    .agreement-advice a { color: inherit; text-decoration: underline; }
+    .aa-title { display: inline-flex; align-items: center; gap: 4px; color: var(--app-muted); font-weight: 600; }
+    .aa-title mat-icon { font-size: 18px; width: 18px; height: 18px; color: var(--tone-ok-fg); }
+    .aa-item {
+      display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 10px;
+      border: 1px solid var(--app-border); border-radius: 999px; background: var(--app-surface);
+    }
+    .aa-kind { font-weight: 600; }
+    .aa-item a { color: var(--app-link); text-decoration: none; }
+    .aa-item a:hover { text-decoration: underline; }
+    .aa-none { color: var(--tone-warn-fg); }
+    .aa-next { color: var(--app-muted); }
+    .aa-next-link { opacity: 0.8; }
   `],
 })
 export class ConsipAgreementComponent extends AbstractComponent<ConsipAgreement> {

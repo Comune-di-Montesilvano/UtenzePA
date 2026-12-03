@@ -5,23 +5,24 @@
   </div>
 
   @if (recommended.length) {
-    <section class="agreement-advice" aria-label="Per un'utenza nuova">
-      <h2>Per un'utenza nuova aderire a</h2>
-      <ul>
-        @for (r of recommended; track r.kind) {
-          <li>
-            <strong>{{ r.label }}:</strong>&nbsp;
-            @if (r.currentId !== null) {
-              <a href="" (click)="$event.preventDefault(); openAgreement(r.currentId)">{{ r.current }}</a>
-            } @else {
-              <span class="tone-warn">{{ r.current }}</span>
-            }
-            @if (r.next) {
-              &nbsp;·&nbsp;<a href="" (click)="$event.preventDefault(); openAgreement(r.nextId)">{{ r.next }}</a>
-            }
-          </li>
-        }
-      </ul>
+    <!-- Riga compatta: tipo + convenzione a cui aderire; date nel tooltip. -->
+    <section class="agreement-advice" aria-label="Convenzioni a cui aderire per un'utenza nuova">
+      <span class="aa-title"><mat-icon aria-hidden="true">tips_and_updates</mat-icon>Per un'utenza nuova</span>
+      @for (r of recommended; track r.kind) {
+        <span class="aa-item" [matTooltip]="r.tooltip">
+          <span class="aa-kind">{{ r.label }}</span>
+          @if (r.currentId !== null) {
+            <a href="" (click)="$event.preventDefault(); openAgreement(r.currentId)">{{ r.currentName }}</a>
+          } @else {
+            <span class="aa-none">nessuna attiva</span>
+          }
+          @if (r.nextId !== null) {
+            <span class="aa-next" aria-hidden="true">→</span>
+            <a href="" class="aa-next-link" (click)="$event.preventDefault(); openAgreement(r.nextId)"
+               [attr.aria-label]="'poi ' + r.nextName">{{ r.nextName }}</a>
+          }
+        </span>
+      }
     </section>
   }
   <app-list-filters [defs]="filterDefs" [values]="filterValues" placeholder="Cerca nome, CIG master, descrizione..."
