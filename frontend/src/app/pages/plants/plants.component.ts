@@ -30,6 +30,7 @@ import {
   POSITION_LABEL,
 } from './plant.model';
 import {PlantEditDialogComponent, PlantEditDialogData} from './plant-edit-dialog.component';
+import {ToastService} from '../../core/services/toast.service';
 import {openSheet} from '../../core/components/entity-sheet/sheet-utils';
 import {ListFiltersComponent} from '../../core/components/list/list-filters.component';
 import {ListToolbarComponent} from '../../core/components/list/list-toolbar.component';
@@ -166,6 +167,7 @@ const readPageSize = (): number => {
 export class PlantsComponent implements OnInit, AfterViewInit {
   private service = inject(PlantService);
   private dialog = inject(MatDialog);
+  private toast = inject(ToastService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
 
@@ -283,6 +285,7 @@ export class PlantsComponent implements OnInit, AfterViewInit {
       plantId: item?.id ?? plantId ?? null,
     }).afterClosed().subscribe(saved => {
       if (saved) {
+        this.toast.add({severity: 'success', summary: 'Impianto salvato'});
         this.reload();
         this.signalsToken++;
       }

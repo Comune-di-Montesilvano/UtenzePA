@@ -54,7 +54,7 @@ Sopra gli elenchi compaiono le **segnalazioni**: dati incompleti o incoerenti da
 ### Aprire e modificare una scheda
 
 1. Clicca una riga dell'elenco: si apre la scheda dell'elemento, divisa in schede (tab) elencate nella colonna a sinistra; quella aperta è evidenziata con il colore dell'elemento. Ad esempio un'utenza ha Riepilogo, Fornitura, Dati tecnici, Immobili, Impianti, Contratti di fornitura, Consumi, Fatture, Note, Foto, Storico. Sul telefono i tab stanno in alto, su più righe. Il numero accanto a un tab conta gli elementi collegati; un pallino segnala che il tab ha dati (es. note compilate).
-2. Modifica i campi e premi **Salva**. Se un campo non è valido, il tab che lo contiene è segnato con un pallino rosso.
+2. Modifica i campi e premi **Salva**: in alto compare un messaggio di conferma (es. «Utenza salvata»), sia dall'elenco sia quando la scheda è aperta dalla dashboard o da un'altra scheda. Se un campo non è valido, il tab che lo contiene è segnato con un pallino rosso.
 3. Dai tab dei collegamenti (es. Immobili, Utenze) puoi collegare un elemento esistente o crearne uno nuovo al volo. **Scollega** chiede sempre conferma e il collegamento viene rimosso al salvataggio della scheda.
 4. Il tab **Storico** mostra chi ha modificato cosa e quando.
 

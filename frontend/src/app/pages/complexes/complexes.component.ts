@@ -209,7 +209,9 @@ export class ComplexesComponent implements OnInit, AfterViewInit {
     openSheet<ComplexEditDialogComponent, ComplexEditDialogData, Complex | null>(this.dialog, ComplexEditDialogComponent, {
       complexId: item?.id ?? complexId ?? null,
     }).afterClosed().subscribe(saved => {
-      if (saved) this.reload();
+      if (!saved) return;
+      this.toast.add({severity: 'success', summary: 'Complesso salvato'});
+      this.reload();
     });
   }
 

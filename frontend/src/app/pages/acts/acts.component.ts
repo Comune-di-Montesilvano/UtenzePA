@@ -218,7 +218,9 @@ export class ActsComponent implements OnInit, AfterViewInit {
     openSheet<ActEditDialogComponent, ActEditDialogData, Act | null>(this.dialog, ActEditDialogComponent, {
       actId: item?.id ?? actId ?? null,
     }).afterClosed().subscribe(saved => {
-      if (saved) this.reload();
+      if (!saved) return;
+      this.toast.add({severity: 'success', summary: 'Atto salvato'});
+      this.reload();
     });
   }
 
