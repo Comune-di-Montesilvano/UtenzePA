@@ -84,6 +84,17 @@ describe('ContractsService', () => {
         { utilityId: 42 },
       );
     });
+
+    it('filtra per tipo utenza (almeno una utenza non cancellata del tipo)', async () => {
+      await service.findAll({ utility_type_id_fk: 3 } as never);
+
+      expect(qb.innerJoin).toHaveBeenCalledWith(
+        'contract.utilities',
+        'typed_utility',
+        'typed_utility.utility_type_id_fk = :utilityTypeId AND typed_utility.deleted = 0',
+        { utilityTypeId: 3 },
+      );
+    });
   });
 
   describe('create', () => {

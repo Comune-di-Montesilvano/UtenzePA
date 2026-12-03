@@ -8,6 +8,12 @@ export class SearchContractDto {
   @Type(() => Number)
   utility_id?: number;
 
+  // Contratti con almeno un'utenza (non cancellata) di questo tipo.
+  @IsOptional()
+  @IsInt()
+  @Type(() => Number)
+  utility_type_id_fk?: number;
+
   @IsOptional()
   @IsInt()
   @Type(() => Number)
