@@ -65,6 +65,10 @@ Eliminare un elemento non lo cancella davvero: sparisce dagli elenchi ma resta r
 1. Per eliminare usa **Elimina** dal menu ⋮ della riga o dalla scheda e conferma.
 2. Per recuperarlo imposta il filtro **Mostra** su **Eliminati**, trova l'elemento e scegli **Ripristina** dal menu ⋮ della riga.
 
+### Cercare una fattura
+
+L'elenco **Fatture** parte dalle più recenti (ordine per data, dalla più nuova); un clic sull'intestazione di una colonna cambia l'ordine, e l'ordine scelto resta. Nella barra ci sono i filtri **Fornitore**, **Contratto di fornitura** e **Anno**. Nel menu dei contratti, sotto il CIG, c'è il nome della convenzione CONSIP del contratto o, se non ne ha una, il fornitore; si può cercare anche per quei nomi. Stato SDI, pagamento, numero, protocollo e gli altri filtri sono in **Filtri avanzati**.
+
 ### Registrare una fattura
 
 1. Apri **Fatture** (l'elenco parte dalle fatture più recenti) e crea una nuova fattura.
