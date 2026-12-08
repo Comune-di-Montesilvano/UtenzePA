@@ -15,7 +15,7 @@
 
 ################################################################################
 # Use node image for base image for all stages.
-FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS base
+FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS base
 
 
 # Corepack gestisce pnpm (versione pinnata in package.json → "packageManager").
@@ -86,7 +86,7 @@ RUN pnpm install --frozen-lockfile --prod --ignore-scripts && \
 ################################################################################
 # Production stage - use regular Node alpine instead of distroless
 # to ensure bcrypt native bindings work correctly
-FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS production
+FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS production
 
 # Build metadata arguments (set during build time)
 ARG BUILD_DATE
@@ -156,7 +156,7 @@ CMD ["node", "dist/main.js"]
 
 ################################################################################
 # DEVELOPMENT STAGE
-FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS development
+FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS development
 
 # VCS_REF opzionale: non passata di default da docker-compose.override.yml,
 # valorizzabile a mano (es. build.args in override o
