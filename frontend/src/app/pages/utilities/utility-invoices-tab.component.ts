@@ -14,10 +14,15 @@ interface Row {
   number: string;
   iso: string;
   period: string;
+  start: string;
+  end: string;
   consumption: number | null;
   amount: number;
   chapter: string;
 }
+
+const periodLabel = (start: string, end: string): string =>
+  start || end ? `${dateIt(start || end)} – ${dateIt(end || start)}` : '';
 
 type ChapterRef = {chapter_code?: string | null; article?: number | string | null} | null | undefined;
 const chapterCode = (c: ChapterRef): string => (c?.chapter_code ? `${c.chapter_code}/${c.article ?? 0}` : '');
@@ -30,8 +35,9 @@ const eur = (n: number): string => formatEuro(n);
 const isoOf = (v: Date | string | null | undefined): string =>
   !v ? '' : typeof v === 'string' ? v.slice(0, 10) : (DateHelper.toLocalIsoString(v) ?? '');
 
-// Tab "Fatture" della scheda utenza: una riga per fattura, periodo e capitolo (le righe
-// della stessa bolletta, es. energia, trasporto, oneri e imposte, sommate) e totale per anno.
+// Tab "Fatture" della scheda utenza: una riga per fattura e capitolo (le righe della stessa
+// bolletta sommate: energia, trasporto, oneri e imposte, ma anche conguaglio, acconto e
+// restituzione acconti), periodo dal primo inizio all'ultima fine delle righe, totale per anno.
 // Nessuna riga sull'utenza: le fatture dei suoi contratti con righe senza utenza (canoni,
 // servizi), mai quelle con righe su altre utenze dello stesso contratto.
 @Component({
@@ -124,7 +130,9 @@ export class UtilityInvoicesTabComponent implements OnInit {
                 invoiceId: inv.id,
                 number: inv.invoice_id,
                 iso: isoOf(inv.invoice_date),
-                period: l.period_start || l.period_end ? `${dateIt(l.period_start)} – ${dateIt(l.period_end)}` : '',
+                period: '',
+                start: isoOf(l.period_start),
+                end: isoOf(l.period_end),
                 consumption: l.consumption !== null && l.consumption !== undefined ? Number(l.consumption) : null,
                 amount: Number(l.amount),
                 chapter,
@@ -132,7 +140,7 @@ export class UtilityInvoicesTabComponent implements OnInit {
           });
         const grouped = new Map<string, Row>();
         for (const r of rows) {
-          const key = `${r.invoiceId}|${r.period}|${r.chapter}`;
+          const key = `${r.invoiceId}|${r.chapter}`;
           const same = grouped.get(key);
           if (!same) {
             grouped.set(key, {...r});
@@ -140,7 +148,12 @@ export class UtilityInvoicesTabComponent implements OnInit {
           }
           same.amount = Math.round((same.amount + r.amount) * 100) / 100;
           if (r.consumption !== null) same.consumption = (same.consumption ?? 0) + r.consumption;
+          const first = r.start || r.end;
+          const last = r.end || r.start;
+          if (first && (!same.start || first < same.start)) same.start = first;
+          if (last && (!same.end || last > same.end)) same.end = last;
         }
+        for (const r of grouped.values()) r.period = periodLabel(r.start, r.end);
         this.rows = [...grouped.values()].sort((a, b) => b.iso.localeCompare(a.iso));
         this.groups = keepOpen(groupByYear(this.rows, r => (r.iso ? Number(r.iso.slice(0, 4)) : null),
           rows => eur(Math.round(rows.reduce((sum, r) => sum + r.amount, 0) * 100) / 100)), this.groups);
