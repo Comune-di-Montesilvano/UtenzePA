@@ -17,7 +17,7 @@ Nato per il Comune di Montesilvano, ma pensato per il riuso: nome ente, tipo, co
 
 ## Screenshot
 
-Tema chiaro o scuro secondo il sistema, oppure scelto dalla voce **Tema** della barra laterale. Le immagini seguono il tema di GitHub.
+Tema chiaro o scuro secondo il sistema, oppure scelto dalla voce **Tema** della barra laterale. Le immagini seguono il tema di GitHub. Dati personali e di contratto oscurati.
 
 | Login | Dashboard |
 |---|---|
@@ -27,9 +27,21 @@ Tema chiaro o scuro secondo il sistema, oppure scelto dalla voce **Tema** della 
 |---|---|
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/03-mappa-dark.png"><img src="docs/screenshots/03-mappa.png" alt="Mappa"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/04-immobili-dark.png"><img src="docs/screenshots/04-immobili.png" alt="Immobili"></picture> |
 
-| Utenze |
+| Utenze | Scheda utenza: consumi |
+|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/05-utenze-dark.png"><img src="docs/screenshots/05-utenze.png" alt="Utenze"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/06-scheda-utenza-dark.png"><img src="docs/screenshots/06-scheda-utenza.png" alt="Scheda utenza, consumi"></picture> |
+
+| Scheda immobile | Impianti |
+|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/07-scheda-immobile-dark.png"><img src="docs/screenshots/07-scheda-immobile.png" alt="Scheda immobile"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/08-impianti-dark.png"><img src="docs/screenshots/08-impianti.png" alt="Impianti"></picture> |
+
+| Scheda impianto | Fabbisogno |
+|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/09-scheda-impianto-dark.png"><img src="docs/screenshots/09-scheda-impianto.png" alt="Scheda impianto"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/10-fabbisogno-dark.png"><img src="docs/screenshots/10-fabbisogno.png" alt="Fabbisogno"></picture> |
+
+| Capitolo di spesa: statistiche delle utenze |
 |---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/05-utenze-dark.png"><img src="docs/screenshots/05-utenze.png" alt="Utenze"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/11-scheda-capitolo-dark.png"><img src="docs/screenshots/11-scheda-capitolo.png" alt="Capitolo di spesa, statistiche delle utenze"></picture> |
 
 ## Architettura
 
