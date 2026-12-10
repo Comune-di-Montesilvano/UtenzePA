@@ -87,6 +87,9 @@ export interface ReadingCells {
   unit?: string;
   // Costante del contatore per lettura (righe con «Costante»), null = non scritta.
   constants?: (number | null)[];
+  // Tabella in righe con le letture su righe diverse (una data per riga): una
+  // lettura 0 è la posa di un contatore nuovo, non un contatore che riparte.
+  separateRows?: true;
 }
 
 export interface ReadingBands {
@@ -484,8 +487,11 @@ function rowConstant(values: number[]): number | null {
 // Letture delle righe, in ordine di data: con le fasce una lettura per data con i
 // totalizzatori (valore = somma; stimata se lo è una fascia).
 function rowsCells(rows: string[]): ReadingCells {
-  const all = rows.flatMap(rowReadings).filter((r) => r.date);
+  const perRow = rows.map((row) => rowReadings(row).filter((r) => r.date));
+  const all = perRow.flat();
   const cells: ReadingCells = { dates: [], values: [], types: [] };
+  const filled = perRow.filter((r) => r.length > 0);
+  if (filled.length > 1 && filled.every((r) => r.length === 1)) cells.separateRows = true;
   const constants: (number | null)[] = [];
   if (!all.some((r) => r.band !== null && r.band > 0)) {
     for (const r of all) {
@@ -930,9 +936,10 @@ export function extract(
           ...(constant ? { constant } : {}),
         });
       }
-      // Lettura iniziale 0 e finale: contatore che riparte da zero a ogni periodo
-      // (A2A «Energia attiva 0 Rilevata 1.417»), la finale è il consumo del periodo.
-      if (readings.length === 2 && isZeroReading(readings[0])) {
+      // Lettura iniziale 0 e finale nella stessa riga: contatore che riparte da zero
+      // a ogni periodo (A2A «Energia attiva 0 Rilevata 1.417»), la finale è il consumo
+      // del periodo. Su righe diverse lo 0 è la posa di un contatore nuovo (ACA): letture.
+      if (readings.length === 2 && isZeroReading(readings[0]) && !cells?.separateRows) {
         const [, end] = readings;
         readings = [];
         const used = utility ?? '';
