@@ -7,6 +7,10 @@ import { normalizeInvoiceNumber } from '@apis/accounting-import/invoice-number';
 import { invoiceCompetenceYear } from '@apis/spending/line-year';
 import * as q from './invoice-matcher.queries';
 import type { UtilityRow } from './invoice-matcher.queries';
+import { outOfPeriod } from '@apis/utility-supply/out-of-period';
+import type { SupplyEventLike } from '@apis/utility-supply/supply-state';
+
+const itDay = (day: string): string => `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`;
 
 export interface MatchedLine {
   utility_id_fk: number | null;
@@ -213,6 +217,43 @@ export class InvoiceMatcher {
         readings: line.readings ?? [],
         description: line.description ? line.description.slice(0, 255) : null,
         supply_code: line.utility ? line.utility.slice(0, 50) : null,
+      });
+    }
+
+    // Utenza cessata o volturata: righe fuori dai periodi a carico del Comune (es. voltura
+    // mai fatta dal fornitore, bolletta di chiusura). Una segnalazione per utenza.
+    const lineUtilityIds = [...new Set(lineUtilities.filter(Boolean).map((u) => u!.id))];
+    const events = lineUtilityIds.length
+      ? ((await q.supplyEventsOf(this.m, lineUtilityIds)) ?? new Map())
+      : new Map<number, SupplyEventLike[]>();
+    const outside = new Map<number, { index: number; from: string; to: string }>();
+    for (const [index, line] of extracted.lines.entries()) {
+      const utility = lineUtilities[index];
+      if (!utility) continue;
+      const period = {
+        period_start: line.periodStart,
+        period_end: line.periodEnd,
+        invoice_date: extracted.date,
+      };
+      if (!outOfPeriod(period, events.get(utility.id) ?? [])) continue;
+      const from = line.periodStart ?? line.periodEnd ?? extracted.date;
+      const to = line.periodEnd ?? from;
+      const known = outside.get(utility.id);
+      if (!known) outside.set(utility.id, { index, from, to });
+      else {
+        if (from < known.from) known.from = from;
+        if (to > known.to) known.to = to;
+      }
+    }
+    for (const [utilityId, o] of outside) {
+      const code =
+        extracted.lines.find((l, i) => lineUtilities[i]?.id === utilityId && l.utility)?.utility ??
+        String(utilityId);
+      issues.push({
+        type: ImportIssueType.UTILITY_NOT_ACTIVE,
+        lineIndex: o.index,
+        utilityId,
+        detail: `Utenza ${code} cessata o volturata: righe dal ${itDay(o.from)} al ${itDay(o.to)} fuori dai periodi a carico del Comune`,
       });
     }
 

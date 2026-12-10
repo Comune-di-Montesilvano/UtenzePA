@@ -15,4 +15,7 @@ export enum ImportIssueType {
   PDF_DATA_MISSING = 'PDF_DATA_MISSING',
   // Lettura del contatore più bassa della precedente (stesso contatore): non importata.
   READING_DECREASING = 'READING_DECREASING',
+  // Righe su un'utenza cessata o volturata, fuori dai periodi a carico del Comune
+  // (stessa regola e tolleranza dell'anomalia «Fatture fuori dai periodi di attività»).
+  UTILITY_NOT_ACTIVE = 'UTILITY_NOT_ACTIVE',
 }
