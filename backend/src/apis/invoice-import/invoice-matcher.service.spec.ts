@@ -42,6 +42,14 @@ function fakeDb(handlers: Record<string, Handler>) {
   mq.invoicesBySdi.mockImplementation(
     (_m, supplierId, sdi) => query('m_invoice_by_sdi', [supplierId, sdi]) as never,
   );
+  mq.supplyEventsOf.mockImplementation(async (_m, utilityIds) => {
+    const byUtility = new Map<number, never[]>();
+    for (const e of (await query('m_supply_events', [utilityIds])) as never[]) {
+      const id = (e as { utility_id_fk: number }).utility_id_fk;
+      byUtility.set(id, [...(byUtility.get(id) ?? []), e]);
+    }
+    return byUtility;
+  });
   return { query };
 }
 
@@ -420,5 +428,59 @@ describe('InvoiceMatcher: matricola del contatore', () => {
     const result = await matcher(withMeter('123')).match(invoice(), 46);
     expect(result.blocking).toEqual([]);
     expect(result.meterFills).toEqual([]);
+  });
+});
+
+describe('InvoiceMatcher: utenza cessata o volturata', () => {
+  const event = (type: string, effective_on: string) => ({
+    utility_id_fk: 812,
+    id: 1,
+    type,
+    third_party_id_fk: type === 'TRANSFER' ? 40 : null,
+    requested_on: effective_on,
+    effective_on,
+    date_unknown: false,
+    cancelled_on: null,
+    deleted: false,
+    utilizer_grant_id_fk: null,
+    create_date: '2024-01-01',
+  });
+  const withEvents = (events: unknown[]) => ({ ...baseHandlers(), m_supply_events: () => events });
+
+  it('volturata due anni prima: una segnalazione per utenza col periodo delle righe', async () => {
+    const result = await matcher(withEvents([event('TRANSFER', '2024-11-19')])).match(
+      invoice({
+        lines: [
+          line({ periodStart: '2026-06-01', periodEnd: '2026-06-30' }),
+          line({ periodStart: '2026-05-01', periodEnd: '2026-05-31' }),
+        ],
+      }),
+      46,
+    );
+    expect(result.issues).toEqual([
+      {
+        type: ImportIssueType.UTILITY_NOT_ACTIVE,
+        lineIndex: 0,
+        utilityId: 812,
+        detail:
+          'Utenza IT001E00000001 cessata o volturata: righe dal 01/05/2026 al 30/06/2026 fuori dai periodi a carico del Comune',
+      },
+    ]);
+  });
+
+  it('bolletta di chiusura entro 30 giorni dalla cessazione: nessuna segnalazione', async () => {
+    const result = await matcher(withEvents([event('CESSATION', '2026-06-10')])).match(
+      invoice(),
+      46,
+    );
+    expect(result.issues).toEqual([]);
+  });
+
+  it('cessata da mesi: segnalata', async () => {
+    const result = await matcher(withEvents([event('CESSATION', '2026-01-31')])).match(
+      invoice(),
+      46,
+    );
+    expect(result.issues.map((i) => i.type)).toEqual([ImportIssueType.UTILITY_NOT_ACTIVE]);
   });
 });

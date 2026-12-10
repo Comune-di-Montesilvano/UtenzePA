@@ -1,7 +1,10 @@
-import { EntityManager } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
 import { NOT_DRAFT_SQL } from '@apis/contracts/contract-draft';
 import { Invoice } from '@apis/invoices/entity/invoice.entity';
 import { ThirdParty } from '@apis/third-parties/entity/third-party.entity';
+import { UtilitySupplyEvent } from '@apis/utility-supply/entity/utility-supply-event.entity';
+import { toEventLike } from '@apis/utility-supply/supply-reconcile.service';
+import type { SupplyEventLike } from '@apis/utility-supply/supply-state';
 
 // Letture del matcher: anagrafiche e fatture dal punto di vista della fattura SDI.
 
@@ -197,4 +200,22 @@ export function invoicesBySdi(
     where: { deleted: false, supplier_id_fk: supplierId, sdi_identifier: sdiIdentifier },
     order: { id: 'ASC' },
   });
+}
+
+// Storico di attività e intestazione delle utenze delle righe (cessazioni, volture):
+// per segnalare le righe fuori dai periodi a carico del Comune.
+export async function supplyEventsOf(
+  m: EntityManager,
+  utilityIds: number[],
+): Promise<Map<number, SupplyEventLike[]>> {
+  const rows = await m.find(UtilitySupplyEvent, {
+    where: { utility_id_fk: In(utilityIds), deleted: false },
+  });
+  const byUtility = new Map<number, SupplyEventLike[]>();
+  for (const e of rows) {
+    const list = byUtility.get(e.utility_id_fk) ?? [];
+    list.push(toEventLike(e));
+    byUtility.set(e.utility_id_fk, list);
+  }
+  return byUtility;
 }
