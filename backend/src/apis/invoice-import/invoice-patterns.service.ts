@@ -268,6 +268,7 @@ function assertValidRules(rules: PatternRules): void {
 const MUTABLE_ISSUES: string[] = [
   ImportIssueType.PDF_DATA_MISSING,
   ImportIssueType.READING_DECREASING,
+  ImportIssueType.UTILITY_NOT_ACTIVE,
 ];
 
 // Badge del riscontro per ogni segnalazione dell'abbinamento.
@@ -282,6 +283,7 @@ const ISSUE_FIELD: Record<ImportIssueType, TargetField> = {
   [ImportIssueType.METER_MISMATCH]: 'meter',
   [ImportIssueType.PDF_DATA_MISSING]: 'readings',
   [ImportIssueType.READING_DECREASING]: 'readings',
+  [ImportIssueType.UTILITY_NOT_ACTIVE]: 'utility',
 };
 
 // Fonte «Testo del PDF allegato» nelle select di consumo e matricola.
@@ -572,14 +574,15 @@ export class InvoicePatternsService {
     return result;
   }
 
-  // Segnalazione «dati dal PDF non trovati» o «lettura più bassa» silenziata: non compare più tra le anomalie.
+  // Segnalazione «dati dal PDF non trovati», «lettura più bassa» o «utenza cessata o volturata»
+  // silenziata: non compare più tra le anomalie.
   async muteIssue(id: number): Promise<void> {
     const issues = this.dataSource.getRepository(InvoiceImportIssue);
     const issue = await issues.findOne({ select: { id: true, type: true }, where: { id } });
     if (!issue) throw new BadRequestException('Segnalazione non trovata.');
     if (!MUTABLE_ISSUES.includes(issue.type)) {
       throw new BadRequestException(
-        'Si possono silenziare solo i dati dal PDF non trovati e le letture più basse.',
+        'Si possono silenziare solo i dati dal PDF non trovati, le letture più basse e le righe su utenze cessate o volturate.',
       );
     }
     await issues.update(id, { muted: true });

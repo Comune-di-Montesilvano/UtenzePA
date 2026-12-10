@@ -980,6 +980,13 @@ const ANOMALY_GROUPS: Record<string, readonly (keyof Anomalies)[]> = {
                       } @else {
                         <li (click)="d.utility_id ? openUtility(d.utility_id) : d.invoice_id ? openInvoice(d.invoice_id) : openInvoiceImport()">
                           {{ issueLabel(d.type) }} · {{ d.number || 'senza fattura' }} · {{ d.detail }}
+                          @if (canEdit && d.type === 'UTILITY_NOT_ACTIVE') {
+                            <!-- Bolletta di chiusura o conguaglio legittimo: si silenzia. -->
+                            <button mat-icon-button class="mute-button" matTooltip="Silenzia: fattura verificata"
+                                    aria-label="Silenzia la segnalazione" (click)="$event.stopPropagation(); muteIssue(d.id)">
+                              <mat-icon>notifications_off</mat-icon>
+                            </button>
+                          }
                         </li>
                       }
                     }

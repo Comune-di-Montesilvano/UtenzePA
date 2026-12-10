@@ -9,7 +9,8 @@ export type ImportIssueType =
   | 'BATCH_NOT_SUPPORTED'
   | 'METER_MISMATCH'
   | 'PDF_DATA_MISSING'
-  | 'READING_DECREASING';
+  | 'READING_DECREASING'
+  | 'UTILITY_NOT_ACTIVE';
 
 export const IMPORT_ISSUE_LABELS: Record<ImportIssueType, string> = {
   UNKNOWN_UTILITY: 'Utenza sconosciuta',
@@ -22,6 +23,7 @@ export const IMPORT_ISSUE_LABELS: Record<ImportIssueType, string> = {
   METER_MISMATCH: 'Matricola diversa (import fermo)',
   PDF_DATA_MISSING: 'Dati dal PDF non trovati',
   READING_DECREASING: 'Lettura più bassa della precedente',
+  UTILITY_NOT_ACTIVE: 'Utenza cessata o volturata',
 };
 
 // Tipi legati a una fattura di UtenzePA (il lotto non ne ha una).
@@ -34,6 +36,7 @@ export const INVOICE_ISSUE_SIGNAL_TYPES: ImportIssueType[] = [
   'MIXED_CONTRACTS',
   'PDF_DATA_MISSING',
   'READING_DECREASING',
+  'UTILITY_NOT_ACTIVE',
 ];
 
 export const importIssueLabel = (type: string): string =>
