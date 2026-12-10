@@ -59,6 +59,11 @@ description:
       - https://raw.githubusercontent.com/Comune-di-Montesilvano/UtenzePA/main/docs/screenshots/03-mappa.png
       - https://raw.githubusercontent.com/Comune-di-Montesilvano/UtenzePA/main/docs/screenshots/04-immobili.png
       - https://raw.githubusercontent.com/Comune-di-Montesilvano/UtenzePA/main/docs/screenshots/05-utenze.png
+      - https://raw.githubusercontent.com/Comune-di-Montesilvano/UtenzePA/main/docs/screenshots/06-scheda-utenza.png
+      - https://raw.githubusercontent.com/Comune-di-Montesilvano/UtenzePA/main/docs/screenshots/07-scheda-immobile.png
+      - https://raw.githubusercontent.com/Comune-di-Montesilvano/UtenzePA/main/docs/screenshots/08-impianti.png
+      - https://raw.githubusercontent.com/Comune-di-Montesilvano/UtenzePA/main/docs/screenshots/10-fabbisogno.png
+      - https://raw.githubusercontent.com/Comune-di-Montesilvano/UtenzePA/main/docs/screenshots/11-scheda-capitolo.png
 
 legal:
   license: EUPL-1.2
