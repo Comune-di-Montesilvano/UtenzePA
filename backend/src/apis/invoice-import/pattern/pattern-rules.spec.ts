@@ -749,6 +749,25 @@ describe('extract: dati nel PDF allegato', () => {
     expect(missingPdfData(r, extract(aca, r, text), text)).toBeNull();
   });
 
+  it('lettura 0 e finale su due righe: contatore nuovo, restano due letture (ACA)', () => {
+    const text = [
+      'Data   Lettura   Tipo lettura',
+      '09/10/2025   0 mc   Rilevata',
+      '01/07/2026   106 mc   Rilevata',
+      'Consumo nel periodo di 265 giorni   106 mc',
+    ].join('\n');
+    const r: PatternRules = {
+      ...rules({}),
+      readingTable: { layout: 'rows', label: 'Data Lettura Tipo lettura' },
+    };
+    const line = extract(aca, r, text).lines[0];
+    expect(line.readings).toEqual([
+      { date: '2025-10-09', value: 0, estimated: false },
+      { date: '2026-07-01', value: 106, estimated: false },
+    ]);
+    expect(line.consumption).toBeNull();
+  });
+
   it('dati dal PDF non trovati: segnalati, tranne quelli che mancano per regola', () => {
     const table: PatternRules = {
       ...rules({ meter: fromPdf({ kind: 'textAfter', word: 'Contatore n.' }) }),
