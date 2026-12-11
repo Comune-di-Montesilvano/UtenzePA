@@ -23,7 +23,7 @@ function wireQueries(query: jest.Mock) {
 }
 
 // Segnalazioni dell'import scritte dal servizio (repository InvoiceImportIssue).
-const issuesRepo = { delete: jest.fn(), insert: jest.fn() };
+const issuesRepo = { delete: jest.fn(), insert: jest.fn(), findOneBy: jest.fn() };
 const dataSourceOf = (query: jest.Mock, manager: unknown = {}) => {
   wireQueries(query);
   return {
@@ -562,6 +562,35 @@ describe('InvoiceImportService con i pattern', () => {
     await service().runOnce();
     expect(applier.apply).not.toHaveBeenCalled();
     expect(messages.rows[0].status).toBe(SdiMessageStatus.PENDING);
+    expect(issuesRepo.insert).not.toHaveBeenCalled();
+  });
+
+  it('due pattern alla pari: nessuno usato, segnalazione PATTERN_AMBIGUOUS', async () => {
+    patterns.rows.push(
+      pricePattern({ name: 'Canone' }),
+      pricePattern({ id: 4, name: 'Revisione' }),
+    );
+    await service().runOnce();
+    expect(applier.apply).not.toHaveBeenCalled();
+    const id = messages.rows[0].id;
+    expect(messages.rows[0].status).toBe(SdiMessageStatus.PENDING);
+    expect(issuesRepo.insert).toHaveBeenCalledWith({
+      sdi_message_id_fk: id,
+      type: ImportIssueType.PATTERN_AMBIGUOUS,
+      invoice_id_fk: null,
+      detail: expect.stringContaining('«Canone», «Revisione»'),
+      muted: false,
+    });
+  });
+
+  it('pari merito già segnalato e silenziato: resta silenziato', async () => {
+    patterns.rows.push(
+      pricePattern({ name: 'Canone' }),
+      pricePattern({ id: 4, name: 'Revisione' }),
+    );
+    issuesRepo.findOneBy.mockResolvedValueOnce({ detail: 'vecchio testo', muted: true });
+    await service().runOnce();
+    expect(issuesRepo.insert).toHaveBeenCalledWith(expect.objectContaining({ muted: true }));
   });
 
   it('nessun amministratore attivo: errore sul messaggio, nessuna fattura', async () => {

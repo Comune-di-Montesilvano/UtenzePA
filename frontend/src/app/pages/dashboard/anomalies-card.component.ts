@@ -966,8 +966,8 @@ const ANOMALY_GROUPS: Record<string, readonly (keyof Anomalies)[]> = {
                   </mat-expansion-panel-header>
                   <ul class="anomaly-list">
                     @for (d of data.invoice_import_issues.items; track $index) {
-                      @if (d.type === 'PDF_DATA_MISSING' || d.type === 'READING_DECREASING') {
-                        <!-- Il PDF va controllato nell'editor; caso isolato: si silenzia. -->
+                      @if (d.type === 'PDF_DATA_MISSING' || d.type === 'READING_DECREASING' || d.type === 'PATTERN_AMBIGUOUS') {
+                        <!-- PDF o pattern da controllare nell'editor; caso isolato: si silenzia. -->
                         <li (click)="openPatternEditor(d.message_id)">
                           {{ issueLabel(d.type) }} · {{ d.number || 'senza fattura' }} · {{ d.detail }}
                           @if (canEdit) {

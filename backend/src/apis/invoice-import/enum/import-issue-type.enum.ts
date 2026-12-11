@@ -18,4 +18,7 @@ export enum ImportIssueType {
   // Righe su un'utenza cessata o volturata, fuori dai periodi a carico del Comune
   // (stessa regola e tolleranza dell'anomalia «Fatture fuori dai periodi di attività»).
   UTILITY_NOT_ACTIVE = 'UTILITY_NOT_ACTIVE',
+  // Due o più pattern del fornitore riconoscono la fattura alla pari: non se ne usa
+  // nessuno e la fattura resta ferma finché non se ne corregge o elimina uno.
+  PATTERN_AMBIGUOUS = 'PATTERN_AMBIGUOUS',
 }

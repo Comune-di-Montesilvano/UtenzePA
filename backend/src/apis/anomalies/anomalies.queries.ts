@@ -806,6 +806,7 @@ export function importIssues(m: EntityManager): Promise<Row[]> {
     )
     .andWhere("(ii.type <> 'SUPPLIER_NAME_MISMATCH' OR tp.update_date <= ii.create_date)")
     .andWhere("(ii.type <> 'BATCH_NOT_SUPPORTED' OR m.status = 'PENDING')")
+    .andWhere("(ii.type <> 'PATTERN_AMBIGUOUS' OR m.status IN ('PENDING', 'LINKED'))")
     .andWhere(
       `(ii.type <> 'METER_MISMATCH' OR (m.status IN ('PENDING', 'LINKED') AND EXISTS ${otherMeter}))`,
     )
