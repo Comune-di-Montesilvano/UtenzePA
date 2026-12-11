@@ -9,6 +9,7 @@ import {
   patternMatches,
   PDF_PATH,
   pickPattern,
+  tiedPatterns,
   isCreditNote,
   isoDate,
   documentTypeOf,
@@ -990,6 +991,28 @@ describe('patternMatches e pickPattern', () => {
     expect(pickPattern(pod, [a, b])?.id).toBe(2);
     expect(pickPattern(pod, [a, { ...a, id: 3 }])).toBeNull();
     expect(pickPattern(aca, [b])).toBeNull();
+  });
+
+  it('tiedPatterns: solo i pattern in pari merito che si annullano', () => {
+    const generic: PatternRules = {
+      header: {},
+      line: { amount: { kind: 'field', path: 'PrezzoTotale' } },
+    };
+    const a = { id: 1, rules: generic, paths_count: 1, document_type: 'TD01' };
+    const b = {
+      id: 2,
+      rules: POD_RULES,
+      paths_count: rulePaths(POD_RULES).length,
+      document_type: 'TD01',
+    };
+    // Due pattern uguali: nessuno scelto, entrambi in pari merito.
+    expect(tiedPatterns(pod, [a, { ...a, id: 3 }]).map((p) => p.id)).toEqual([1, 3]);
+    // Uno più specifico vince: nessun pari merito, anche se gli altri sono uguali tra loro.
+    expect(tiedPatterns(pod, [a, { ...a, id: 3 }, b])).toEqual([]);
+    expect(tiedPatterns(pod, [a])).toEqual([]);
+    // Pari merito su un altro tipo documento: non conta.
+    expect(tiedPatterns(pod, [a, { ...a, id: 3, document_type: 'TD04' }])).toEqual([]);
+    expect(tiedPatterns(aca, [b, { ...b, id: 4 }])).toEqual([]);
   });
 
   it('pattern separati per tipo documento; tipo documento sempre dal tracciato', () => {

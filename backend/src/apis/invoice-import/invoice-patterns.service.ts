@@ -269,6 +269,7 @@ const MUTABLE_ISSUES: string[] = [
   ImportIssueType.PDF_DATA_MISSING,
   ImportIssueType.READING_DECREASING,
   ImportIssueType.UTILITY_NOT_ACTIVE,
+  ImportIssueType.PATTERN_AMBIGUOUS,
 ];
 
 // Badge del riscontro per ogni segnalazione dell'abbinamento.
@@ -284,6 +285,7 @@ const ISSUE_FIELD: Record<ImportIssueType, TargetField> = {
   [ImportIssueType.PDF_DATA_MISSING]: 'readings',
   [ImportIssueType.READING_DECREASING]: 'readings',
   [ImportIssueType.UTILITY_NOT_ACTIVE]: 'utility',
+  [ImportIssueType.PATTERN_AMBIGUOUS]: 'number',
 };
 
 // Fonte «Testo del PDF allegato» nelle select di consumo e matricola.

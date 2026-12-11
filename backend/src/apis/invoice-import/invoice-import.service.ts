@@ -18,6 +18,7 @@ import * as q from './invoice-import.queries';
 import {
   extract,
   pickPattern,
+  tiedPatterns,
   documentTypeOf,
   structureKey,
   missingPdfData,
@@ -441,6 +442,7 @@ export class InvoiceImportService {
         row.pattern_id_fk = null;
         await this.messagesRepo.update(row.id, { pattern_id_fk: null });
       }
+      await this.markAmbiguous(row, tiedPatterns(xml, usable));
       return;
     }
     if (ctx.author === undefined) ctx.author = await this.applier.importUserId();
@@ -479,6 +481,34 @@ export class InvoiceImportService {
       await this.messagesRepo.update(row.id, { error: row.error });
       this.logger.warn(`Fattura ${row.file_name}: ${row.error}`);
     }
+  }
+
+  /**
+   * Fattura senza pattern perché più pattern la riconoscono alla pari: segnalazione
+   * PATTERN_AMBIGUOUS (silenziata resta silenziata). Senza pari merito la si toglie.
+   */
+  private async markAmbiguous(row: SdiMessage, tied: InvoicePattern[]): Promise<void> {
+    const issues = this.dataSource.getRepository(InvoiceImportIssue);
+    const where = { sdi_message_id_fk: row.id, type: ImportIssueType.PATTERN_AMBIGUOUS };
+    if (!tied.length) {
+      await issues.delete(where);
+      return;
+    }
+    const names = tied.map((p) => `«${p.name}»`).join(', ');
+    const detail =
+      `Riconosciuta alla pari dai pattern ${names}: non se ne usa nessuno. Correggi o elimina quello in più.`.slice(
+        0,
+        500,
+      );
+    const existing = await issues.findOneBy(where);
+    if (existing?.detail === detail) return;
+    await issues.delete(where);
+    await issues.insert({
+      ...where,
+      invoice_id_fk: row.invoice_id_fk ?? null,
+      detail,
+      muted: existing?.muted ?? false,
+    });
   }
 
   private async read(state: InvoiceImportState, ctx: RunContext): Promise<ImportRunResult> {

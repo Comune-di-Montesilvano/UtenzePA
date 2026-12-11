@@ -1130,17 +1130,26 @@ export function isCreditNoteType(type: string | null | undefined): boolean {
   return CREDIT_NOTES.includes(type ?? '');
 }
 
-// Pattern separati per tipo documento: vale solo quello dello stesso TipoDocumento.
-export function pickPattern<
-  T extends { id: number; rules: PatternRules; paths_count: number; document_type: string },
->(xml: Buffer, patterns: T[]): T | null {
+type Candidate = { id: number; rules: PatternRules; paths_count: number; document_type: string };
+
+// Pattern che riconoscono la fattura con il massimo dei percorsi: più di uno = pari merito.
+function bestPatterns<T extends Candidate>(xml: Buffer, patterns: T[]): T[] {
   const type = documentTypeOf(xml) ?? '';
-  const matching = patterns
-    .filter((p) => p.document_type === type && patternMatches(xml, p.rules))
-    .sort((a, b) => b.paths_count - a.paths_count);
-  if (!matching.length) return null;
-  if (matching.length > 1 && matching[1].paths_count === matching[0].paths_count) return null;
-  return matching[0];
+  const matching = patterns.filter((p) => p.document_type === type && patternMatches(xml, p.rules));
+  const best = Math.max(...matching.map((p) => p.paths_count));
+  return matching.filter((p) => p.paths_count === best);
+}
+
+// Pattern separati per tipo documento: vale solo quello dello stesso TipoDocumento.
+export function pickPattern<T extends Candidate>(xml: Buffer, patterns: T[]): T | null {
+  const best = bestPatterns(xml, patterns);
+  return best.length === 1 ? best[0] : null;
+}
+
+// Pattern in pari merito che si annullano a vicenda (nessuno = fattura ferma): vuoto se non ce ne sono.
+export function tiedPatterns<T extends Candidate>(xml: Buffer, patterns: T[]): T[] {
+  const best = bestPatterns(xml, patterns);
+  return best.length > 1 ? best : [];
 }
 
 // Firma della struttura: percorsi distinti delle foglie, senza valori né allegati.
