@@ -3,8 +3,8 @@ publiccodeYmlVersion: "0"
 name: UtenzePA
 url: "https://github.com/Comune-di-Montesilvano/UtenzePA.git"
 landingURL: "https://github.com/Comune-di-Montesilvano/UtenzePA"
-softwareVersion: "v1.71.4"
-releaseDate: "2026-12-10"
+softwareVersion: "v1.71.5"
+releaseDate: "2026-12-11"
 logo: https://raw.githubusercontent.com/Comune-di-Montesilvano/UtenzePA/main/docs/assets/logo.svg
 
 platforms:

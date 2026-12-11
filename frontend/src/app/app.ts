@@ -31,6 +31,9 @@ export class App implements OnInit {
 
     this.idle.onIdleStart.subscribe(() => console.log('Utente inattivo...'));
     this.idle.onTimeout.subscribe(() => {
+      // Inattività condivisa tra le schede (ng-idle in localStorage): scade in
+      // tutte insieme, la prima esce e registra il TIMEOUT, le altre seguono.
+      if (!this.authService.authenticated) return;
       this.authService.logout('TIMEOUT');
       alert('Sessione scaduta per inattività');
       this.router.navigate(['/login']);
@@ -42,6 +45,7 @@ export class App implements OnInit {
     this.keepalive.interval(900);
     this.keepalive.onPing.subscribe(() => this.refreshToken());
     this.refreshToken();
+    this.followOtherTabs();
 
     // Ritorno sulla pagina (PC in sospensione, scheda in background): i timer
     // erano fermi, si verifica subito la sessione invece di aspettare un clic.
@@ -67,6 +71,17 @@ export class App implements OnInit {
         this.idle.stop();
         this.dialog.closeAll();
       });
+  }
+
+  // Login o uscita in un'altra scheda: questa la segue senza clic.
+  private followOtherTabs(): void {
+    this.authService.otherTab$.subscribe(event => {
+      if (event === 'logout') {
+        void this.router.navigate(['/login']);
+      } else if (this.router.url.startsWith('/login')) {
+        void this.router.navigate(['/']);
+      }
+    });
   }
 
   private refreshToken(): void {

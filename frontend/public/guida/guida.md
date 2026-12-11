@@ -1,6 +1,6 @@
 # UtenzePA – Guida per gli operatori
 
-_Ultimo aggiornamento: 2026-12-10_
+_Ultimo aggiornamento: 2026-12-11_
 
 ## Cos'è e chi lo usa
 
@@ -14,7 +14,9 @@ Ogni elemento ha una scheda con i suoi collegamenti: da un immobile si arriva al
 - **Credenziali**: con l'account di dominio inserisci il nome utente del PC (es. `nome.cognome`) e la sua password. Gli account locali entrano con l'email.
 - **Primo accesso con l'account di dominio**: l'utente viene creato in automatico in sola consultazione (ruolo Lettore). Per modificare i dati chiedi a un amministratore di cambiarti il ruolo.
 - **Password dimenticata?**: vale solo per gli account locali. Ricevi un codice OTP via email e scegli una nuova password. Per l'account di dominio la password è quella del PC.
-- **Inattività**: dopo 30 minuti senza attività l'applicazione esce da sola, chiude le schede aperte e torna al login.
+- **Più schede del browser**: dopo il login puoi aprire l'applicazione in altre schede o finestre dello stesso browser senza rientrare. Esci, o la scadenza per inattività, chiude la sessione in tutte le schede.
+- **Inattività**: dopo 30 minuti senza attività in nessuna delle schede l'applicazione esce da sola, chiude le schede aperte e torna al login. Lavorare in una scheda tiene attive anche le altre.
+- **Chiusura del browser**: senza Esci la sessione resta valida al massimo un'ora; su un PC condiviso usa sempre **Esci**.
 
 ## Operazioni frequenti
 
@@ -614,7 +616,7 @@ L'import non corregge mai le anagrafiche: segnala le differenze, che trovi in da
 
 ### L'applicazione mi ha riportato al login
 
-**Causa:** dopo 30 minuti di inattività l'applicazione esce da sola, per sicurezza. Il login compare appena scade, oppure quando torni sulla pagina (PC in sospensione, altra scheda del browser), senza dover prima fare clic.
+**Causa:** dopo 30 minuti di inattività l'applicazione esce da sola, per sicurezza; oppure hai fatto Esci in un'altra scheda dello stesso browser, che chiude la sessione ovunque. Il login compare appena scade, oppure quando torni sulla pagina (PC in sospensione, altra scheda del browser), senza dover prima fare clic.
 
 **Soluzione:** accedi di nuovo. I dati già salvati restano; quelli in una scheda non salvata vanno reinseriti.
 
