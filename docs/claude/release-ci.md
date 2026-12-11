@@ -53,7 +53,7 @@ Dettaglio delle regole riassunte in `CLAUDE.md` (sezione "Git, CI e release").
 - Spostare un tag dopo un fix: `git tag -d vX`, `git push origin :refs/tags/vX`, ricreare e ripushare (rifà partire `release.yml`). Sicuro solo senza consumer esterni noti.
 - Migration che si fermano su dati da sistemare: i dati si sistemano solo in locale, quindi in produzione va importato il DB locale *prima* di aggiornare le immagini, altrimenti l'API resta giù al primo avvio (v1.9.0: `InvoiceBudgetChapterFk` fermata da 20 righe orfane; risolto con la stessa DELETE dalla shell del container MySQL, password in `$MYSQL_ROOT_PASSWORD`). Scriverlo nelle note di rilascio.
 
-## Baseline CI/CD di ComunicaPA: checklist (2026-11-13)
+## Baseline CI/CD di ComunicaPA: checklist (2026-12-11)
 
 Riferimento: `docs/ci-cd-security-baseline.md` di ComunicaPA. ✅ = fatto, ⚠️ = parziale, ❌ = gap dichiarato.
 
@@ -73,14 +73,14 @@ Riferimento: `docs/ci-cd-security-baseline.md` di ComunicaPA. ✅ = fatto, ⚠�
 **Workflow**
 - ✅ `permissions: contents: read` in testa, scritture nei job. ✅ Action per SHA.
 - ✅ `persist-credentials: false` su ogni checkout, input via `env:`, nessun `pull_request_target`.
-- ⚠️ `harden-runner` in `audit` ovunque; `block` su `release.yml` dopo ~7 rebuild notturni (host della run v1.58.1 raccolti).
+- ✅ `harden-runner` in `block` su ogni job di `release.yml` (v1.71.5, come ComunicaPA): allowlist dal log DNS (`domain resolved:`) del post-step delle run in audit; Docker Hub con tutte le CDN dei layer (cloudflare, cloudfront, S3 `docker-images-prod.s3.dualstack.us-east-1.amazonaws.com`: cambia da una richiesta all'altra); `smoke` anche CDN Playwright e apt del runner (`install --with-deps`), Google Fonts e tile OSM caricati dal frontend nel Chromium. Host nuovo = job fallito su `blocked`: aggiungerlo all'allowlist del job. Gli altri workflow restano in `audit`.
 - ✅ `timeout-minutes` e `concurrency`. ✅ Scansioni pesanti delle immagini solo in coda, su main e in release.
 - ✅ Gate differenziali con script e base presi dalla base (`scripts/security/diff-gate.mjs`), test degli script (`security-scripts`) su copie fisse.
 
 **Dipendenze**
 - ✅ Lockfile congelato in CI. ✅ `pnpm-audit` HIGH+ e `dependency-review` sulle PR.
 - ✅ Dependabot su npm (3 progetti), Docker, compose (mysql) e Actions, con cooldown (`tinn` usa solo pacchetti Debian della base: aggiornati dal rebuild con `apt-get upgrade`).
-- ✅ Immagini base per digest, Trivy a versione fissa. ✅ Trivy fs (segreti, misconfig).
+- ✅ Immagini base per digest, Trivy a versione fissa: `trivy-version-check.yml` (lunedì) apre una PR di aggiornamento (commit verificato col token della App, permesso `workflows`) dopo 3 giorni dall'uscita, mai in auto-merge; pnpm/corepack con issue da `toolchain-version-check.yml`. ✅ Trivy fs (segreti, misconfig). ✅ `publiccode-validate.yml` con i controlli esterni del parser (logo e screenshot ora pubblicati con URL assoluti).
 - ✅ Eccezioni motivate e limitate (`.trivyignore.yaml` con `expired_at`/`paths`, override `pkg@<versione`).
 - ✅ Correzione autonoma (`security-autofix.yml`, script e `autofix.config.json` in `scripts/security`): 48h + provenienza, merge queue, file consentiti; refresh notturno dei lockfile con commit verificato.
 
