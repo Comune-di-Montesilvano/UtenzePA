@@ -54,11 +54,29 @@ jobs:
       # JSON app → cause del rebuild (label utenzepa.rebuild.reason).
       reasons: ${{ steps.check.outputs.reasons || steps.mode.outputs.reasons }}
     steps:
-      # Prima run in audit: gli host contattati (log del post-step, pagina insights della
-      # run) diventano l'allowlist di `egress-policy: block`.
+      # `egress-policy: block` su ogni job (come ComunicaPA): allowlist ricavate dal log DNS
+      # (`domain resolved:`) del post-step delle run in audit; l'infrastruttura Actions e' consentita
+      # in automatico. Un host nuovo = job fallito su `blocked`: aggiungerlo qui.
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          # Controllo cause: registry, Trivy (binario da get.trivy.dev → GitHub releases, DB da
+          # mirror.gcr.io, check versione) e mirror Alpine/Debian di `apk`/`apt-get update` nelle
+          # immagini latest. Host dal log DNS delle run in audit (v1.71.x).
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            get.trivy.dev:443
+            release-assets.githubusercontent.com:443
+            objects.githubusercontent.com:443
+            ghcr.io:443
+            pkg-containers.githubusercontent.com:443
+            mirror.gcr.io:443
+            check.trivy.dev:443
+            dl-cdn.alpinelinux.org:443
+            cdn.alpinelinux.org:443
+            deb.debian.org:80
+            deb.debian.org:443
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -197,7 +215,37 @@ jobs:
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          # Build: Docker Hub (tutte le CDN dei layer: la scelta cambia da una richiesta all'altra),
+          # npm, mirror Alpine/Debian, Google Fonts (font inline della build Angular), Trivy, Sigstore.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            release-assets.githubusercontent.com:443
+            objects.githubusercontent.com:443
+            *.githubapp.com:443
+            token.actions.githubusercontent.com:443
+            ghcr.io:443
+            pkg-containers.githubusercontent.com:443
+            registry-1.docker.io:443
+            auth.docker.io:443
+            production.cloudfront.docker.com:443
+            production.cloudflare.docker.com:443
+            docker-images-prod.s3.dualstack.us-east-1.amazonaws.com:443
+            mirror.gcr.io:443
+            registry.npmjs.org:443
+            dl-cdn.alpinelinux.org:443
+            cdn.alpinelinux.org:443
+            deb.debian.org:80
+            deb.debian.org:443
+            fonts.googleapis.com:443
+            fonts.gstatic.com:443
+            get.trivy.dev:443
+            check.trivy.dev:443
+            fulcio.sigstore.dev:443
+            rekor.sigstore.dev:443
+            timestamp.sigstore.dev:443
+            tuf-repo-cdn.sigstore.dev:443
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -411,7 +459,35 @@ jobs:
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          # Stack (mysql da Docker Hub), pnpm e pacchetto e2e da npm, Node e browser di Playwright
+          # (`install --with-deps`: CDN Playwright + apt del runner Ubuntu), CSS esterni e tile della
+          # mappa caricati dal frontend nel Chromium: bloccati, una richiesta appesa ritarda il load.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            release-assets.githubusercontent.com:443
+            objects.githubusercontent.com:443
+            ghcr.io:443
+            pkg-containers.githubusercontent.com:443
+            registry-1.docker.io:443
+            auth.docker.io:443
+            production.cloudfront.docker.com:443
+            production.cloudflare.docker.com:443
+            docker-images-prod.s3.dualstack.us-east-1.amazonaws.com:443
+            registry.npmjs.org:443
+            cdn.playwright.dev:443
+            playwright.download.prss.microsoft.com:443
+            storage.googleapis.com:443
+            archive.ubuntu.com:80
+            *.archive.ubuntu.com:80
+            security.ubuntu.com:80
+            esm.ubuntu.com:443
+            motd.ubuntu.com:443
+            packages.microsoft.com:443
+            fonts.googleapis.com:443
+            fonts.gstatic.com:443
+            *.tile.openstreetmap.org:443
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -521,7 +597,12 @@ jobs:
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            ghcr.io:443
+            pkg-containers.githubusercontent.com:443
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -560,7 +641,10 @@ jobs:
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
