@@ -297,9 +297,16 @@ export class InvoiceImportService {
    * più correggere rielaborando, e la fattura è già importata. La segnalazione si toglie.
    */
   private async forgetPdfIssues(messageId: number): Promise<void> {
-    await this.dataSource
-      .getRepository(InvoiceImportIssue)
-      .delete({ sdi_message_id_fk: messageId, type: ImportIssueType.PDF_DATA_MISSING });
+    try {
+      await this.dataSource
+        .getRepository(InvoiceImportIssue)
+        .delete({ sdi_message_id_fk: messageId, type: ImportIssueType.PDF_DATA_MISSING });
+    } catch (error) {
+      // Solo pulizia: non deve coprire l'esito della lettura.
+      this.logger.warn(
+        `Segnalazioni del messaggio ${messageId} non tolte: ${(error as Error).message}`,
+      );
+    }
   }
 
   private state(): Promise<InvoiceImportState | null> {
