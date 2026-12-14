@@ -770,12 +770,6 @@ export function importIssues(m: EntityManager): Promise<Row[]> {
     .from('invoice_lines', 'l')
     .where('l.invoice_id_fk = ii.invoice_id_fk AND l.utility_id_fk IS NULL')
     .getQuery();
-  const shares = q
-    .subQuery()
-    .select('1')
-    .from('invoice_commitment_shares', 'fs')
-    .where('fs.invoice_id_fk = ii.invoice_id_fk')
-    .getQuery();
   const normalized = (col: string) => `UPPER(TRIM(LEADING '0' FROM REPLACE(${col}, ' ', '')))`;
   const otherMeter = q
     .subQuery()
@@ -784,6 +778,7 @@ export function importIssues(m: EntityManager): Promise<Row[]> {
     .where("u.id = ii.utility_id_fk AND COALESCE(u.meter_number, '') <> ''")
     .andWhere(`${normalized('u.meter_number')} <> ${normalized('ii.value')}`)
     .getQuery();
+  // MISSING_COMMITMENT esclusa: la fattura senza impegno la segnala già invoices_without_commitment.
   return q
     .select([
       'ii.id AS id',
@@ -801,9 +796,7 @@ export function importIssues(m: EntityManager): Promise<Row[]> {
         OR (i.deleted = 0 AND i.import_locked = 0 AND COALESCE(i.sdi_status, '') <> 'REJECTED'))`,
     )
     .andWhere(`(ii.type <> 'UNKNOWN_UTILITY' OR EXISTS ${lineWithoutUtility})`)
-    .andWhere(
-      `(ii.type <> 'MISSING_COMMITMENT' OR (ii.invoice_id_fk IS NOT NULL AND NOT EXISTS ${shares}))`,
-    )
+    .andWhere("ii.type <> 'MISSING_COMMITMENT'")
     .andWhere("(ii.type <> 'SUPPLIER_NAME_MISMATCH' OR tp.update_date <= ii.create_date)")
     .andWhere("(ii.type <> 'BATCH_NOT_SUPPORTED' OR m.status = 'PENDING')")
     .andWhere("(ii.type <> 'PATTERN_AMBIGUOUS' OR m.status IN ('PENDING', 'LINKED'))")

@@ -6,6 +6,7 @@ import {
   ConsumptionKind,
   ConsumptionSource,
 } from '@apis/utility-consumptions/enum/consumption-kind.enum';
+import { InvoiceImportIssue } from './entity/invoice-import-issue.entity';
 import { ImportIssueType } from './enum/import-issue-type.enum';
 import type { MatchIssue } from './invoice-matcher.service';
 import type { ExtractedReading } from './pattern/pattern-rules';
@@ -23,6 +24,33 @@ const day = (value: unknown) =>
   value instanceof Date
     ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
     : String(value);
+
+// Consumi uguali a meno di arrotondamenti (mezza unità o 1 %).
+export function sameConsumption(stored: string | number | null, value: number): boolean {
+  if (stored === null) return false;
+  const a = Number(stored);
+  return Math.abs(a - value) <= Math.max(0.5, Math.max(Math.abs(a), Math.abs(value)) * 0.01);
+}
+
+// Lettura molto più bassa della precedente (meno di un decimo): contatore
+// sostituito senza matricola nuova in fattura, la serie riparte.
+export const METER_RESTART_SHARE = 0.1;
+export function isMeterRestart(value: number, previous: number): boolean {
+  return value < previous * METER_RESTART_SHARE;
+}
+
+const differentIssue = (
+  lineIndex: number,
+  start: string,
+  end: string,
+  value: number,
+  id: number,
+  stored: string | null,
+): MatchIssue => ({
+  type: ImportIssueType.PERIOD_COVERED,
+  lineIndex,
+  detail: `Periodo ${start} – ${end}: consumo in fattura ${value}, nella rilevazione ${id} ${stored === null ? 'assente' : Number(stored)}. Controlla quale è giusto.`,
+});
 
 // Consumo per fascia letto in fattura, da scrivere sulla rilevazione.
 export interface ConsumptionBands {
@@ -78,18 +106,43 @@ export class ConsumptionLinker {
       const value =
         Math.round(group.lines.reduce((sum, l) => sum + Number(l.consumption), 0) * 1000) / 1000;
 
-      let consumptionId =
-        owned.find(
-          (o) =>
-            Number(o.utility_id_fk) === utilityId &&
-            day(o.period_start) === start &&
-            day(o.period_end) === end &&
-            !used.has(o.id),
-        )?.id ?? null;
+      const mine = owned.find(
+        (o) =>
+          Number(o.utility_id_fk) === utilityId &&
+          day(o.period_start) === start &&
+          day(o.period_end) === end &&
+          !used.has(o.id),
+      );
+      // Rilevazione di un'altra fonte già usata da questa fattura: resta collegata
+      // finché il consumo coincide, il suo valore non si tocca.
+      if (mine && mine.source !== ConsumptionSource.INVOICE) {
+        used.add(mine.id);
+        if (!sameConsumption(mine.consumption, value)) {
+          issues.push(differentIssue(group.index, start, end, value, mine.id, mine.consumption));
+          continue;
+        }
+        utilityIds.add(utilityId);
+        await this.linkLines(manager, group.lines, mine.id);
+        continue;
+      }
+      let consumptionId = mine?.id ?? null;
       if (consumptionId === null) {
         consumptionId = await q.adoptable(manager, utilityId, start, end);
       }
       if (consumptionId === null) {
+        const shared = await q.sharable(manager, utilityId, start, end, invoiceId);
+        if (shared) {
+          if (!sameConsumption(shared.consumption, value)) {
+            issues.push(
+              differentIssue(group.index, start, end, value, shared.id, shared.consumption),
+            );
+            continue;
+          }
+          used.add(shared.id);
+          utilityIds.add(utilityId);
+          await this.linkLines(manager, group.lines, shared.id);
+          continue;
+        }
         // Le proprie rilevazioni non ancora riusate in questo giro non coprono; quelle riusate sì.
         const pending = previousIds.filter((id) => !used.has(id));
         const exclude = pending.length ? pending : [0];
@@ -128,11 +181,7 @@ export class ConsumptionLinker {
       }
       used.add(consumptionId);
       utilityIds.add(utilityId);
-      await manager.update(
-        InvoiceLine,
-        { id: In(group.lines.map((l) => l.id)) },
-        { consumption_id_fk: consumptionId },
-      );
+      await this.linkLines(manager, group.lines, consumptionId);
     }
 
     const leftovers = owned.map((o) => o.id).filter((id) => !used.has(id));
@@ -171,9 +220,11 @@ export class ConsumptionLinker {
       for (const r of [...list].sort((a, b) => a.date.localeCompare(b.date))) {
         const previous = await q.previousReading(manager, utilityId, r.date);
         const meter = meters.get(utilityId);
-        // Cambio contatore (matricola diversa): la lettura riparte, non è un errore.
+        // Cambio contatore (matricola diversa, o lettura che riparte da quasi zero):
+        // la serie riparte, non è un errore.
         const sameMeter = !previous?.meter_number || !meter || previous.meter_number === meter;
-        if (previous && sameMeter && r.value < Number(previous.reading_value)) {
+        const before = Number(previous?.reading_value);
+        if (previous && sameMeter && r.value < before && !isMeterRestart(r.value, before)) {
           issues.push({
             type: ImportIssueType.READING_DECREASING,
             lineIndex: null,
@@ -259,7 +310,12 @@ export class ConsumptionLinker {
       );
       const value =
         Math.round(group.reduce((sum, l) => sum + Number(l.consumption), 0) * 1000) / 1000;
-      await manager.update(UtilityConsumption, id, { consumption: value });
+      // Una rilevazione di un'altra fonte (portale, a mano) non la cambia la fattura.
+      await manager.update(
+        UtilityConsumption,
+        { id, source: ConsumptionSource.INVOICE },
+        { consumption: value },
+      );
     }
     const leftovers = [...new Set(linked.values())].filter((id) => !groups.has(id));
     if (leftovers.length) {
@@ -268,6 +324,59 @@ export class ConsumptionLinker {
         { id: In(leftovers), source: ConsumptionSource.INVOICE },
         { deleted: true },
       );
+    }
+    return [...utilityIds];
+  }
+
+  private linkLines(manager: EntityManager, lines: InvoiceLine[], consumptionId: number) {
+    return manager.update(
+      InvoiceLine,
+      { id: In(lines.map((l) => l.id)) },
+      { consumption_id_fk: consumptionId },
+    );
+  }
+
+  /**
+   * Segnalazioni «periodo già coperto» delle versioni precedenti: se la
+   * rilevazione dell'altra fonte ha lo stesso periodo e lo stesso consumo, le
+   * righe la usano e la segnalazione sparisce. Non serve la PEC (le righe sono
+   * già in UtenzePA). Restituisce le utenze toccate.
+   */
+  async adoptCovered(manager: EntityManager): Promise<number[]> {
+    const rows = await q.coveredIssues(manager);
+    const utilityIds = new Set<number>();
+    const byInvoice = new Map<number, InvoiceLine[]>();
+    for (const issue of rows) {
+      const invoiceId = Number(issue.invoice_id_fk);
+      if (!byInvoice.has(invoiceId)) {
+        byInvoice.set(
+          invoiceId,
+          await manager.find(InvoiceLine, {
+            where: { invoice_id_fk: invoiceId },
+            order: { id: 'ASC' },
+          }),
+        );
+      }
+      const lines = byInvoice.get(invoiceId)!;
+      const first = lines[Number(issue.line_index)];
+      if (!first?.utility_id_fk || !first.period_start || !first.period_end) continue;
+      const start = day(first.period_start);
+      const end = day(first.period_end);
+      const group = lines.filter(
+        (l) =>
+          l.consumption !== null &&
+          l.utility_id_fk === first.utility_id_fk &&
+          day(l.period_start) === start &&
+          day(l.period_end) === end,
+      );
+      if (!group.length || group.some((l) => l.consumption_id_fk)) continue;
+      const value =
+        Math.round(group.reduce((sum, l) => sum + Number(l.consumption), 0) * 1000) / 1000;
+      const shared = await q.sharable(manager, first.utility_id_fk, start, end, invoiceId);
+      if (!shared || !sameConsumption(shared.consumption, value)) continue;
+      await this.linkLines(manager, group, shared.id);
+      await manager.delete(InvoiceImportIssue, { id: issue.id });
+      utilityIds.add(Number(first.utility_id_fk));
     }
     return [...utilityIds];
   }

@@ -196,7 +196,44 @@ describe('chapterUtilityStats', () => {
     expect(stats.summary).toMatchObject({ change: null, compared_utilities: 0 });
   });
 
-  it('consumo molto sotto la mediana del tipo: costo unitario mai fuori norma', () => {
+  it('costo unitario oltre il doppio ma meno di 300 € in più sulla mediana: nella norma', () => {
+    const cheap = monthly(2025, 100, 1000);
+    // 0,3 €/kWh su 120 kWh l'anno: tre volte la mediana, 24 € in più.
+    const small = monthly(2025, 3, 10);
+    const stats = chapterUtilityStats(
+      [
+        utility(1, { ...cheap }),
+        utility(2, { ...cheap }),
+        utility(3, { ...cheap }),
+        utility(4, { ...small }),
+      ],
+      2025,
+      today,
+    );
+    expect(stats.utilities.find((u) => u.id === 4)!.outliers).toEqual([]);
+  });
+
+  it('consumo molto sotto la mediana ma molti euro in più: fuori norma comunque', () => {
+    const normal = monthly(2025, 100, 1000);
+    // 1.200 € per 120 kWh: 1.188 € in più del costo mediano.
+    const tiny = monthly(2025, 100, 10);
+    const stats = chapterUtilityStats(
+      [
+        utility(1, { ...normal }),
+        utility(2, { ...normal }),
+        utility(3, { ...normal }),
+        utility(4, { ...tiny }),
+      ],
+      2025,
+      today,
+    );
+    expect(stats.utilities.find((u) => u.id === 4)).toMatchObject({
+      low_consumption: true,
+      outliers: ['unit_cost'],
+    });
+  });
+
+  it('consumo molto sotto la mediana del tipo e pochi euro in più: nella norma', () => {
     const normal = monthly(2025, 100, 1000);
     const tiny = monthly(2025, 10, 1);
     const stats = chapterUtilityStats(

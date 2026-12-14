@@ -130,6 +130,36 @@ describe('ConsumptionLinker (integrazione)', () => {
       expect(await issues(byEstimate)).toEqual([]);
       expect(await issues(byDeleted)).toEqual([]);
     });
+
+    it('stesso periodo e consumo da un’altra fonte: la riga la usa; diverso o già usata da altri: segnalazione', async () => {
+      const same = await insertUtility(ds);
+      const portal = await period(same, '2025-01-01', '2025-01-31', {
+        source: 'IMPORT',
+        consumption: 120,
+      });
+      const invoice = await invoiceWithLine(same);
+      expect((await link(invoice)).issues).toEqual([]);
+      expect(await lineConsumption(invoice)).toBe(portal);
+      // Rielaborazione: resta collegata, valore intatto.
+      expect((await link(invoice, [portal])).issues).toEqual([]);
+      expect(await live(same)).toEqual([expect.objectContaining({ id: portal, consumption: 120 })]);
+
+      const different = await insertUtility(ds);
+      await period(different, '2025-01-01', '2025-01-31', { source: 'IMPORT', consumption: 90 });
+      const issues = (await link(await invoiceWithLine(different))).issues;
+      expect(issues).toEqual([
+        expect.objectContaining({
+          type: ImportIssueType.PERIOD_COVERED,
+          detail: expect.stringContaining('consumo in fattura 120'),
+        }),
+      ]);
+
+      // Già usata dalle righe di un'altra fattura: doppia fatturazione, segnalata.
+      const second = await invoiceWithLine(same);
+      expect((await link(second)).issues.map((i) => i.type)).toEqual([
+        ImportIssueType.PERIOD_COVERED,
+      ]);
+    });
   });
 
   describe('letture del contatore', () => {

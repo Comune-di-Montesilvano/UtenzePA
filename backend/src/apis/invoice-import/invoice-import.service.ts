@@ -154,6 +154,7 @@ export class InvoiceImportService {
       if (!this.configured || this.forcedOff || maintenance.active) return { ...EMPTY };
       const state = await this.state();
       if (!state?.enabled) return { ...EMPTY };
+      await this.tidyIssues();
       const relinked = await this.relinkPending();
       const ctx = this.newContext();
       const result = await this.read(state, ctx);
@@ -165,6 +166,20 @@ export class InvoiceImportService {
       return { ...EMPTY };
     } finally {
       this.running = false;
+    }
+  }
+
+  /**
+   * Segnalazioni che si chiudono senza rileggere la PEC: periodo coperto da una
+   * rilevazione uguale di un'altra fonte (le righe la usano). Avvio e ogni giro;
+   * non lancia mai.
+   */
+  async tidyIssues(): Promise<void> {
+    try {
+      const utilityIds = await this.linker.adoptCovered(this.dataSource.manager);
+      for (const utilityId of utilityIds) await this.recalc.recalcUtility(utilityId);
+    } catch (error) {
+      this.logger.warn(`Pulizia segnalazioni non riuscita: ${(error as Error).message}`);
     }
   }
 
@@ -248,6 +263,7 @@ export class InvoiceImportService {
       ? (await parsePecMessage(raw)).files.find((f) => f.fileName === row.file_name)
       : undefined;
     if (!file) {
+      await this.forgetPdfIssues(row.id);
       throw new BadRequestException(
         'Non più disponibile sulla PEC: cercare la fattura nel protocollo.',
       );
@@ -270,9 +286,27 @@ export class InvoiceImportService {
           ? (await parsePecMessage(raw)).files.find((f) => f.fileName === row.file_name)
           : undefined;
         if (file) files.set(row.id, file.content);
+        else await this.forgetPdfIssues(row.id);
       }
     });
     return files;
+  }
+
+  /**
+   * Messaggio sparito dalla PEC (retention): «dati dal PDF non trovati» non si può
+   * più correggere rielaborando, e la fattura è già importata. La segnalazione si toglie.
+   */
+  private async forgetPdfIssues(messageId: number): Promise<void> {
+    try {
+      await this.dataSource
+        .getRepository(InvoiceImportIssue)
+        .delete({ sdi_message_id_fk: messageId, type: ImportIssueType.PDF_DATA_MISSING });
+    } catch (error) {
+      // Solo pulizia: non deve coprire l'esito della lettura.
+      this.logger.warn(
+        `Segnalazioni del messaggio ${messageId} non tolte: ${(error as Error).message}`,
+      );
+    }
   }
 
   private state(): Promise<InvoiceImportState | null> {
@@ -358,6 +392,7 @@ export class InvoiceImportService {
       ? (await parsePecMessage(raw)).files.find((f) => f.fileName === row.file_name)
       : undefined;
     if (!file) {
+      await this.forgetPdfIssues(row.id);
       if (row.structure_key == null) {
         await this.messagesRepo.update(row.id, { structure_key: GONE_STRUCTURE });
       } else if (row.document_type == null) {
