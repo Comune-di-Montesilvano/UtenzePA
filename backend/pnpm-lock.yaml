@@ -283,8 +283,8 @@ importers:
         specifier: ^2.1.0
         version: 2.1.0
       helmet:
-        specifier: ^8.3.1
-        version: 8.3.1
+        specifier: ^9.0.0
+        version: 9.0.0
       imapflow:
         specifier: ^2.12.4
         version: 2.12.4
@@ -4058,9 +4058,9 @@ packages:
     resolution: {integrity: sha512-0fB3O3WMk38+PScbHLVp66jcNhsZ/ErtQ6u2lMYu/YxXgbBtl+oKOhGQHa4RpvE68k8IzbWkABzHnyAIjR758A==}
     engines: {node: '>=8.0.0'}
 
-  helmet@8.3.1:
-    resolution: {integrity: sha512-lanF8Fty4Q28Mg8A6FVPhBTgtEb+grzFhwLyc2VzWqHUN7/i1BAeObw7ChDB4aN+hSQJmF+w+53wYpuEV851lg==}
-    engines: {node: '>=18.0.0'}
+  helmet@9.0.0:
+    resolution: {integrity: sha512-qUB7OsI+3U0xCSYLJZE10TwIwG+I87WtJYUhSc/A/uEiWMYW8y425Ey8OODnZXm+P8WCr8qdtWEMHnH2D/bgfg==}
+    engines: {node: '>=22.0.0'}
 
   homedir-polyfill@1.0.3:
     resolution: {integrity: sha512-eSmmWE5bZTK2Nou4g0AI3zZ9rswp7GRKoKXS1BLUkvPviOqs4YTN1djQIqrXy9k5gEtdLPy86JjRwsNM9tnDcA==}
@@ -4747,8 +4747,8 @@ packages:
   minimist@1.2.8:
     resolution: {integrity: sha512-2yyAR8qBkN3YuheJanUpWC5U3bb5osDywNB8RzDVlDwDHbocAJveqqj1u8+SVD7jkWT4yvsHCpWqqWqAxb0zCA==}
 
-  minimizer-webpack-plugin@5.16.1:
-    resolution: {integrity: sha512-GTAiZx8Bhk8J2chYwvErMUKUvXc1JFs4FVgCAYpI7KJjlM/Eyd2iuLbbtK/wJ2CaP28Bpj3ALMglESW930wE1g==}
+  minimizer-webpack-plugin@5.16.0:
+    resolution: {integrity: sha512-jUhMjI2Bmz5M4QGZUfPSIoowY9fIl+bFqGm4ZKadKrEreK2JDVaqtBwPcwincRvWg4b0lawKzdcb8Ag/4+WLwg==}
     engines: {node: '>= 10.13.0'}
     peerDependencies:
       '@minify-html/node': '*'
@@ -10516,7 +10516,7 @@ snapshots:
     dependencies:
       libheif-js: 1.23.7
 
-  helmet@8.3.1: {}
+  helmet@9.0.0: {}
 
   homedir-polyfill@1.0.3:
     dependencies:
@@ -11355,7 +11355,7 @@ snapshots:
 
   minimist@1.2.8: {}
 
-  minimizer-webpack-plugin@5.16.1(postcss@8.5.35)(uglify-js@3.19.3)(webpack@5.113.0(postcss@8.5.35)(uglify-js@3.19.3)):
+  minimizer-webpack-plugin@5.16.0(postcss@8.5.35)(uglify-js@3.19.3)(webpack@5.113.0(postcss@8.5.35)(uglify-js@3.19.3)):
     dependencies:
       jest-worker: 27.5.1
       schema-utils: 4.8.7(webpack@5.113.0(postcss@8.5.35)(uglify-js@3.19.3))
@@ -12490,7 +12490,7 @@ snapshots:
       events: 3.3.0
       graceful-fs: 4.2.12
       mime-db: 1.54.0
-      minimizer-webpack-plugin: 5.16.1(postcss@8.5.35)(uglify-js@3.19.3)(webpack@5.113.0(postcss@8.5.35)(uglify-js@3.19.3))
+      minimizer-webpack-plugin: 5.16.0(postcss@8.5.35)(uglify-js@3.19.3)(webpack@5.113.0(postcss@8.5.35)(uglify-js@3.19.3))
       schema-utils: 4.8.7(webpack@5.113.0(postcss@8.5.35)(uglify-js@3.19.3))
       tapable: 2.3.6
       watchpack: 2.6.4
