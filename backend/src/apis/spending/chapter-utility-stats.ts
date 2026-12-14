@@ -68,7 +68,7 @@ export interface UtilityStats {
   consumption: number | null;
   unit_cost: number | null;
   // Consumo sotto LOW_CONSUMPTION_SHARE della mediana del tipo: costo unitario
-  // non significativo (quota fissa su pochi kWh), mai fuori norma per costo.
+  // alto per natura (quota fissa su pochi kWh); fuori norma solo per l'eccesso in euro.
   low_consumption: boolean;
   outliers: OutlierReason[];
   on_chapter: boolean;
@@ -115,6 +115,10 @@ export interface ChapterUtilityStats {
 
 // Soglie «fuori norma» (decise con l'utente, spec del 27/10/2026).
 export const UNIT_COST_MEDIAN_FACTOR = 2;
+// Costo unitario fuori norma solo se la spesa in più rispetto al costo mediano del
+// tipo (spesa − consumo × mediana) vale almeno questi euro (deciso il 14/12/2026):
+// pochi euro su pochi kWh non vanno controllati, un eccesso grande sì anche su pochi kWh.
+export const UNIT_COST_EXCESS_MIN = 300;
 export const SPEND_CHANGE_LIMIT = 0.5;
 // Sotto questo numero di utenze dello stesso tipo la mediana non dice nulla.
 const MIN_FOR_MEDIAN = 3;
@@ -339,11 +343,15 @@ export function chapterUtilityStats(
         if ((r.consumption as number) < mc * LOW_CONSUMPTION_SHARE) r.low_consumption = true;
       }
     }
-    const same = withCost.filter((r) => !r.low_consumption);
-    const m = median(same.map((r) => r.unit_cost as number));
+    // Mediana del costo sulle utenze con consumi normali; il controllo su tutte.
+    const m = median(withCost.filter((r) => !r.low_consumption).map((r) => r.unit_cost as number));
     if (m === null) continue;
-    for (const r of same) {
-      if ((r.unit_cost as number) > m * UNIT_COST_MEDIAN_FACTOR) r.outliers.unshift('unit_cost');
+    for (const r of withCost) {
+      const cost = r.unit_cost as number;
+      const excess = (cost - m) * (r.consumption as number);
+      if (cost > m * UNIT_COST_MEDIAN_FACTOR && excess >= UNIT_COST_EXCESS_MIN) {
+        r.outliers.unshift('unit_cost');
+      }
     }
   }
 

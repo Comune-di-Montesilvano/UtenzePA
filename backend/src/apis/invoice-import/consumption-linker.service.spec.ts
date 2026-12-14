@@ -41,6 +41,10 @@ function fakeManager(lines: InvoiceLine[], handlers: Record<string, Handler> = {
   mq.covering.mockImplementation((_m, utilityId, start, end, exclude) =>
     first('c_overlap', [utilityId, end, start, exclude]),
   );
+  mq.sharable.mockImplementation((_m, utilityId, start, end, invoiceId) =>
+    first('c_shared', [utilityId, start, end, invoiceId]),
+  );
+  mq.coveredIssues.mockImplementation((_m) => query('c_covered_issues', []) as never);
   mq.readingOn.mockImplementation((_m, utilityId, date) => first('c_reading', [utilityId, date]));
   mq.previousReading.mockImplementation((_m, utilityId, date) =>
     first('c_prev_reading', [utilityId, date]),
@@ -51,6 +55,7 @@ function fakeManager(lines: InvoiceLine[], handlers: Record<string, Handler> = {
   mq.linkedToLines.mockImplementation((_m, invoiceId) => query('c_linked', [invoiceId]) as never);
   return {
     find: jest.fn(async () => lines),
+    delete: jest.fn(),
     query,
     save: jest.fn(async (_e: unknown, data: object) => ({ id: 900, ...data })),
     update: jest.fn(),
@@ -111,6 +116,58 @@ describe('ConsumptionLinker.link', () => {
     ]);
   });
 
+  it('stesso periodo e stesso consumo da un’altra fonte: la riga la usa, nessuna segnalazione', async () => {
+    const manager = fakeManager([line(1, { consumption: 100.4 })], {
+      c_shared: () => [{ id: 41, consumption: '100' }],
+    });
+    const result = await linker.link(manager as never, 500, 7, []);
+    expect(manager.save).not.toHaveBeenCalled();
+    expect(manager.update).not.toHaveBeenCalledWith(UtilityConsumption, 41, expect.anything());
+    expect(manager.update).toHaveBeenCalledWith(
+      InvoiceLine,
+      { id: expect.anything() },
+      { consumption_id_fk: 41 },
+    );
+    expect(result).toEqual({ issues: [], utilityIds: [812] });
+  });
+
+  it('stesso periodo ma consumo diverso da un’altra fonte: segnalazione con i due valori', async () => {
+    const manager = fakeManager([line(1, { consumption: 120 })], {
+      c_shared: () => [{ id: 41, consumption: '100' }],
+    });
+    const result = await linker.link(manager as never, 500, 7, []);
+    expect(manager.save).not.toHaveBeenCalled();
+    expect(result.issues).toEqual([
+      expect.objectContaining({
+        type: ImportIssueType.PERIOD_COVERED,
+        detail: expect.stringContaining('consumo in fattura 120, nella rilevazione 41 100'),
+      }),
+    ]);
+  });
+
+  it('rielaborazione con la rilevazione di un’altra fonte: resta collegata, valore intatto', async () => {
+    const manager = fakeManager([line(1)], {
+      c_owned: () => [
+        {
+          id: 41,
+          utility_id_fk: 812,
+          period_start: '2026-06-01',
+          period_end: '2026-06-30',
+          source: 'IMPORT',
+          consumption: '100',
+        },
+      ],
+    });
+    const result = await linker.link(manager as never, 500, 7, [41]);
+    expect(manager.update).not.toHaveBeenCalledWith(UtilityConsumption, 41, expect.anything());
+    expect(manager.update).toHaveBeenCalledWith(
+      InvoiceLine,
+      { id: expect.anything() },
+      { consumption_id_fk: 41 },
+    );
+    expect(result.issues).toEqual([]);
+  });
+
   it('rielaborazione con periodi sovrapposti nella stessa fattura: la rilevazione riusata copre ancora', async () => {
     // Primo giro: X (1-31/03) creata, il conguaglio 01-28/02 coperto da X.
     const lines = [
@@ -119,7 +176,13 @@ describe('ConsumptionLinker.link', () => {
     ];
     const manager = fakeManager(lines, {
       c_owned: () => [
-        { id: 70, utility_id_fk: 812, period_start: '2026-01-01', period_end: '2026-03-31' },
+        {
+          id: 70,
+          utility_id_fk: 812,
+          period_start: '2026-01-01',
+          period_end: '2026-03-31',
+          source: 'INVOICE',
+        },
       ],
       c_overlap: (params) =>
         (params[3] as number[]).includes(70)
@@ -178,8 +241,20 @@ describe('ConsumptionLinker.link', () => {
   it('rielaborazione: aggiorna la propria rilevazione e cancella quelle non più usate', async () => {
     const manager = fakeManager([line(1)], {
       c_owned: () => [
-        { id: 60, utility_id_fk: 812, period_start: '2026-06-01', period_end: '2026-06-30' },
-        { id: 61, utility_id_fk: 813, period_start: '2026-05-01', period_end: '2026-05-31' },
+        {
+          id: 60,
+          utility_id_fk: 812,
+          period_start: '2026-06-01',
+          period_end: '2026-06-30',
+          source: 'INVOICE',
+        },
+        {
+          id: 61,
+          utility_id_fk: 813,
+          period_start: '2026-05-01',
+          period_end: '2026-05-31',
+          source: 'INVOICE',
+        },
       ],
     });
     const result = await linker.link(manager as never, 500, 7, [60, 61]);
@@ -242,7 +317,11 @@ describe('ConsumptionLinker.follow', () => {
       { id: expect.anything() },
       { consumption_id_fk: 70 },
     );
-    expect(manager.update).toHaveBeenCalledWith(UtilityConsumption, 70, { consumption: 120 });
+    expect(manager.update).toHaveBeenCalledWith(
+      UtilityConsumption,
+      { id: 70, source: ConsumptionSource.INVOICE },
+      { consumption: 120 },
+    );
     expect(manager.update).not.toHaveBeenCalledWith(
       UtilityConsumption,
       expect.objectContaining({ id: expect.anything() }),
@@ -456,6 +535,24 @@ describe('ConsumptionLinker: letture del contatore', () => {
     );
     expect(ok.issues).toEqual([]);
     expect(replaced.save).toHaveBeenCalledTimes(1);
+    // Stessa matricola ma lettura sotto un decimo della precedente: contatore nuovo.
+    const restart = fakeManager([], {
+      c_prev_reading: () => [
+        { reading_value: '7241', reading_date: '2026-05-31', meter_number: 'M1' },
+      ],
+    });
+    const restarted = await linker.link(
+      restart as never,
+      500,
+      7,
+      [],
+      new Map([[812, 'M1']]),
+      new Set(),
+      new Map(),
+      new Map([[812, [{ date: '2026-07-31', value: 3, estimated: false }]]]),
+    );
+    expect(restarted.issues).toEqual([]);
+    expect(restart.save).toHaveBeenCalledTimes(1);
   });
 
   it('proprie letture non più in fattura: tolte; fattura eliminata: tolte tutte', async () => {
@@ -469,5 +566,40 @@ describe('ConsumptionLinker: letture del contatore', () => {
       { deleted: true },
     );
     expect(await linker.unlink(manager as never, 500)).toEqual([812]);
+  });
+});
+
+describe('ConsumptionLinker.adoptCovered', () => {
+  const linker = new ConsumptionLinker();
+
+  it('segnalazione vecchia con rilevazione uguale: righe collegate, segnalazione tolta', async () => {
+    const manager = fakeManager([line(1), line(2, { utility_id_fk: 813 })], {
+      c_covered_issues: () => [{ id: 5, invoice_id_fk: 500, line_index: 0 }],
+      c_shared: () => [{ id: 41, consumption: '100' }],
+    });
+    expect(await linker.adoptCovered(manager as never)).toEqual([812]);
+    expect(manager.update).toHaveBeenCalledWith(
+      InvoiceLine,
+      { id: expect.anything() },
+      {
+        consumption_id_fk: 41,
+      },
+    );
+    expect(manager.delete).toHaveBeenCalledWith(expect.anything(), { id: 5 });
+  });
+
+  it('consumo diverso o riga già collegata: nulla cambia', async () => {
+    const different = fakeManager([line(1)], {
+      c_covered_issues: () => [{ id: 5, invoice_id_fk: 500, line_index: 0 }],
+      c_shared: () => [{ id: 41, consumption: '80' }],
+    });
+    expect(await linker.adoptCovered(different as never)).toEqual([]);
+    expect(different.delete).not.toHaveBeenCalled();
+    const linked = fakeManager([line(1, { consumption_id_fk: 9 })], {
+      c_covered_issues: () => [{ id: 5, invoice_id_fk: 500, line_index: 0 }],
+      c_shared: () => [{ id: 41, consumption: '100' }],
+    });
+    expect(await linker.adoptCovered(linked as never)).toEqual([]);
+    expect(linked.update).not.toHaveBeenCalled();
   });
 });

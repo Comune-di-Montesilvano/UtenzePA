@@ -23,7 +23,7 @@ import {formatMonths} from './stats-months';
 import {formatNumber} from '../../core/helpers/number-format';
 
 const NOT_COMPARABLE = "Non confrontabile: fatture con righe per meno dell'80% dei giorni in uno dei due periodi, o utenza cessata";
-const LOW_CONSUMPTION = 'Consumo sotto il 10% della mediana delle utenze dello stesso tipo: costo unitario poco significativo, mai fuori norma';
+const LOW_CONSUMPTION = 'Consumo sotto il 10% della mediana delle utenze dello stesso tipo: costo unitario alto per natura (quote fisse su pochi consumi), fuori norma solo se la spesa in più supera 300 €';
 const PAID_HERE = "Quote delle fatture che la ragioneria ha liquidato su questo capitolo, ripartite sui giorni del periodo. " +
   "Il tab Fatture somma invece per esercizio: i totali coincidono solo sull'anno intero.";
 
@@ -370,7 +370,7 @@ export class BudgetChapterUtilitiesTabComponent implements OnInit {
 
   outlierText(u: ChapterUtilityStatsRow): string {
     return u.outliers.map(o => (o === 'unit_cost'
-      ? 'Costo unitario oltre il doppio della mediana delle utenze dello stesso tipo nel capitolo'
+      ? 'Costo unitario oltre il doppio della mediana delle utenze dello stesso tipo, con almeno 300 € di spesa in più rispetto alla mediana'
       : 'Spesa cambiata di oltre il 50% sul periodo precedente')).join(' · ');
   }
 
