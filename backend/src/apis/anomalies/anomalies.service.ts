@@ -84,6 +84,7 @@ export interface Anomalies {
   utilities_with_reactive_penalty: AnomalyList<UtilityAnomaly>;
   /** Contatori teleletti senza letture reali da più di 60 giorni (data dell'ultima, null = mai). */
   utilities_remote_meter_stale: AnomalyList<UtilityAnomaly & { last_reading: string | null }>;
+  utilities_duplicate_meter: AnomalyList<UtilityAnomaly & { meter: string; others: string }>;
   real_estate_contracts_without_parties: AnomalyList<{ id: number; subject: string | null }>;
   third_parties_without_identifier: AnomalyList<{ id: number; name: string; type: string }>;
   active_utilities_without_arera_category: AnomalyList<UtilityAnomaly>;
@@ -566,6 +567,7 @@ export class AnomaliesService {
     const forecastRows = await q.chapterForecastRows(m, year);
     const paidElsewhere = await utilitiesPaidOnOtherChapters(m, notBefore(romeDaysAgo(365)));
     const inCharge = await q.utilitiesInChargeList(m);
+    const duplicateMeter = await q.utilitiesDuplicateMeter(m);
     const remoteStale = await typed<UtilityAnomaly & { last_reading: string | null }>(
       q.remoteMetersStale(m, romeDay(this.now()), REMOTE_READING_STALE_DAYS),
     );
@@ -859,6 +861,15 @@ export class AnomaliesService {
           utility_id: u.utility_id,
           type: u.type,
           last_reading: u.last_reading ?? null,
+        })),
+      ),
+      utilities_duplicate_meter: list(
+        duplicateMeter.map((u) => ({
+          id: Number(u.id),
+          utility_id: String(u.utility_id),
+          type: (u.type as string) ?? null,
+          meter: String(u.meter),
+          others: String(u.others),
         })),
       ),
       plants_fire_equipment_overdue: list(

@@ -135,5 +135,6 @@ export const UTILITY_SIGNALS: SignalDef[] = [
   {key: 'active_utilities_without_position', label: 'Attive senza posizione'},
   {key: 'utilities_with_reactive_penalty', label: 'Penali per energia reattiva'},
   {key: 'utilities_remote_meter_stale', label: 'Telelettura ferma da oltre 60 giorni'},
+  {key: 'utilities_duplicate_meter', label: 'Stessa matricola su più utenze'},
   {key: 'utilities_with_meter_mismatch', label: 'Matricola diversa dalla fattura (import fermo)'},
 ];

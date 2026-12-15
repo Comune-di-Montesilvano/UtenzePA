@@ -177,7 +177,7 @@ describe('AnomaliesService (integrazione)', () => {
 
   it('a DB vuoto ogni categoria è vuota, con il conteggio uguale alle voci', async () => {
     const a = await run();
-    expect(Object.keys(a)).toHaveLength(56);
+    expect(Object.keys(a)).toHaveLength(57);
     for (const list of Object.values(a)) expect(list).toEqual({ count: 0, items: [] });
   });
 
@@ -667,6 +667,20 @@ describe('AnomaliesService (integrazione)', () => {
     await reading(old, day(-366));
     await reading(none, day(-10), 0);
     expect(ids(await run(), 'utilities_with_reactive_penalty')).toEqual([recent]);
+  });
+
+  it('utilities_duplicate_meter: stessa matricola su più utenze, maiuscole e spazi ignorati', async () => {
+    const a1 = await utility({ utility_id: 'M1', meter_number: 'AB123' });
+    const a2 = await utility({ utility_id: 'M2', meter_number: ' ab123 ', supply_active: 0 });
+    await utility({ utility_id: 'M3', meter_number: 'AB123', deleted: 1 });
+    await utility({ utility_id: 'M4', meter_number: 'ZZ9' });
+    await utility({ utility_id: 'M5', meter_number: '' });
+    await utility({ utility_id: 'M6', meter_number: '' });
+    const a = await run();
+    expect(a.utilities_duplicate_meter.items.map((i) => [i.id, i.meter, i.others])).toEqual([
+      [a1, 'AB123', 'M2'],
+      [a2, 'ab123', 'M1'],
+    ]);
   });
 
   it('utilities_remote_meter_stale: teleletti senza letture reali da oltre 60 giorni o mai', async () => {
