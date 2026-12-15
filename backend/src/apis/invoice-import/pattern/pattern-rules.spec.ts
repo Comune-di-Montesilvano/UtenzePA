@@ -180,6 +180,37 @@ describe('extract', () => {
     expect(result.netAmount).toBe(149.99);
   });
 
+  it('totale che non conta i crediti: vale il riepilogo IVA se torna con le righe', () => {
+    const credit = (summary: string) =>
+      Buffer.from(
+        pod
+          .toString('utf8')
+          .replace(
+            '<DatiRiepilogo>',
+            '<DettaglioLinee><NumeroLinea>4</NumeroLinea><Descrizione>Gestione del credito</Descrizione><PrezzoTotale>-100.00</PrezzoTotale><AliquotaIVA>0.00</AliquotaIVA><Natura>N2.2</Natura></DettaglioLinee><DatiRiepilogo>',
+          )
+          .replace('</DatiBeniServizi>', `${summary}</DatiBeniServizi>`),
+      );
+    const rules: PatternRules = {
+      ...POD_RULES,
+      header: {
+        total: {
+          kind: 'field',
+          path: 'DatiGenerali/DatiGeneraliDocumento/ImportoTotaleDocumento',
+        },
+      },
+    };
+    // Righe 82,99, ImportoTotaleDocumento 183, riepiloghi 150 + 33 − 100 = 83.
+    const withSummary = credit(
+      '<DatiRiepilogo><AliquotaIVA>0.00</AliquotaIVA><Natura>N2.2</Natura><ImponibileImporto>-100.00</ImponibileImporto><Imposta>0.00</Imposta></DatiRiepilogo>',
+    );
+    expect(extract(withSummary, rules).total).toBe(83);
+    // Riepilogo che non torna nemmeno lui: il totale letto resta.
+    expect(extract(credit(''), rules).total).toBe(183);
+    // Totale che torna con le righe: invariato.
+    expect(extract(pod, rules).total).toBe(183);
+  });
+
   it('nota di credito semplificata TD08: importi negativi come la TD04', () => {
     const td08 = Buffer.from(
       pod.toString('utf8').replace('<TipoDocumento>TD01<', '<TipoDocumento>TD08<'),

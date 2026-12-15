@@ -791,7 +791,9 @@ L'import non corregge mai le anagrafiche: segnala le differenze, che trovi in da
 
 ### Il totale di una fattura non torna con le righe
 
-**Causa:** la somma delle righe si scosta dal totale della fattura di oltre 1 €. Se la fattura arriva dalla PEC il pattern legge male l'importo di qualche riga, o prende righe che il fornitore non conta nel totale (es. «Gestione del credito» negativa in un conguaglio); se è inserita a mano, manca una riga o un importo è sbagliato. In dashboard: **Fatture con totale diverso dalla somma delle righe**.
+**Causa:** la somma delle righe si scosta dal totale della fattura di oltre 1 €. Se la fattura arriva dalla PEC il pattern legge male l'importo di qualche riga, o prende righe che il fornitore non conta nel totale; se è inserita a mano, manca una riga o un importo è sbagliato. In dashboard: **Fatture con totale diverso dalla somma delle righe**.
+
+Alcuni fornitori scrivono come totale del documento l'importo prima dei crediti (es. ACA: «Gestione del credito» negativa a IVA 0), mentre righe e riepilogo IVA li contano. In quel caso l'import usa da solo la somma del riepilogo IVA (imponibili + imposte), purché torni con le righe e riduca il totale: le fatture già importate si correggono salvando di nuovo il pattern.
 
 **Soluzione:** per una fattura dalla PEC apri l'editor del pattern su quella fattura, correggi la regola dell'importo di riga (o escludi le righe che non vanno nel totale) e salva: le fatture si rielaborano. Per una fattura a mano correggi le righe.
 
