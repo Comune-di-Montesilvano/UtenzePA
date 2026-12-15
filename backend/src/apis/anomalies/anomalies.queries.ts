@@ -1,6 +1,7 @@
 import { EntityManager, SelectQueryBuilder } from 'typeorm';
 import { NOT_DRAFT_SQL } from '@apis/contracts/contract-draft';
 import { CommitmentShareSource } from '@apis/invoices/entity/commitment-share-source.enum';
+import { NOT_OFFSET_SQL, PaymentStatus } from '@apis/invoices/enum/payment-status.enum';
 import { NOT_REJECTED_SQL } from '@apis/invoices/sdi-status';
 import { ASSET_REQUIRED_TYPES } from '@apis/plants/plant.calc';
 import { partyNameSql } from '@apis/third-parties/third-party.name';
@@ -1008,5 +1009,107 @@ export function remoteMetersStale(m: EntityManager, today: string, days: number)
       days,
     })
     .orderBy('u.utility_id')
+    .getRawMany();
+}
+
+// Fatture dal 1° gennaio di `fromYear` senza righe e senza contratto: la spesa
+// non finisce su nessuna utenza, immobile o contratto (il capitolo può tornare
+// dalle quote d'impegno). Importo diverso da 0, compensate e stornate escluse.
+export function invoicesWithoutAttribution(m: EntityManager, fromYear: number): Promise<Row[]> {
+  const q = qb(m).from('invoices', 'i');
+  const lines = q
+    .subQuery()
+    .select('1')
+    .from('invoice_lines', 'l')
+    .where('l.invoice_id_fk = i.id')
+    .getQuery();
+  return q
+    .leftJoin('third_parties', 's', 's.id = i.supplier_id_fk')
+    .select([
+      'i.id AS id',
+      'i.invoice_id AS number',
+      'i.total_amount AS amount',
+      'i.supplier_id_fk AS supplier_id',
+      `${partyNameSql('s')} AS supplier`,
+    ])
+    .addSelect("DATE_FORMAT(i.invoice_date, '%Y-%m-%d')", 'date')
+    .where(`i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND ${NOT_OFFSET_SQL('i')}`)
+    .andWhere('i.contratto_id_fk IS NULL AND i.total_amount <> 0')
+    .andWhere('i.invoice_date >= :from', { from: `${fromYear}-01-01` })
+    .andWhere(`NOT EXISTS ${lines}`)
+    .orderBy('i.invoice_date', 'DESC')
+    .addOrderBy('i.id', 'DESC')
+    .getRawMany();
+}
+
+// Fatture liquidate con una liquidazione non pagata (stessa regola di isPaid
+// in payment-plan.ts: senza quietanza e senza mandato, o mandato dell'esercizio
+// in corso) da troppo tempo: mandato emesso da più di `mandateDays` giorni,
+// o nessun mandato e fattura di più di `invoiceDays` giorni fa.
+export function invoicesLiquidatedUnpaid(
+  m: EntityManager,
+  today: string,
+  year: number,
+  mandateDays: number,
+  invoiceDays: number,
+): Promise<Row[]> {
+  return qb(m)
+    .from('invoices', 'i')
+    .innerJoin(
+      'acc_liquidations',
+      'l',
+      `l.invoice_id_fk = i.id AND l.cancelled = 0 AND l.paid_date IS NULL
+       AND (l.mandate_date IS NULL OR YEAR(l.mandate_date) >= :year)`,
+      { year },
+    )
+    .select(['i.id AS id', 'i.invoice_id AS number', 'i.total_amount AS amount'])
+    .addSelect("DATE_FORMAT(i.invoice_date, '%Y-%m-%d')", 'date')
+    .addSelect("DATE_FORMAT(MIN(l.mandate_date), '%Y-%m-%d')", 'mandate_date')
+    .where(`i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND i.payment_status = :liquidated`, {
+      liquidated: PaymentStatus.LIQUIDATED,
+    })
+    .andWhere(
+      `IF(l.mandate_date IS NULL,
+          i.invoice_date < DATE_SUB(CAST(:today AS DATE), INTERVAL :invoiceDays DAY),
+          l.mandate_date < DATE_SUB(CAST(:today AS DATE), INTERVAL :mandateDays DAY))`,
+      { today, mandateDays, invoiceDays },
+    )
+    .groupBy('i.id')
+    .addGroupBy('i.invoice_id')
+    .addGroupBy('i.total_amount')
+    .addGroupBy('i.invoice_date')
+    .orderBy('i.invoice_date')
+    .addOrderBy('i.id')
+    .getRawMany();
+}
+
+// Fatture con righe la cui somma si scosta dal totale di più di `tolerance`
+// euro; `imported` = arrivata dalla PEC (da controllare il pattern).
+export function invoicesTotalMismatch(m: EntityManager, tolerance: number): Promise<Row[]> {
+  const q = qb(m).from('invoices', 'i');
+  const imported = q
+    .subQuery()
+    .select('1')
+    .from('sdi_messages', 'sm')
+    .where('sm.invoice_id_fk = i.id')
+    .getQuery();
+  return q
+    .innerJoin(
+      (sub) =>
+        sub
+          .select('l.invoice_id_fk', 'invoice_id')
+          .addSelect('SUM(l.amount)', 'line_total')
+          .from('invoice_lines', 'l')
+          .groupBy('l.invoice_id_fk'),
+      't',
+      't.invoice_id = i.id',
+    )
+    .select(['i.id AS id', 'i.invoice_id AS number', 'i.total_amount AS total', 't.line_total AS line_total'])
+    .addSelect("DATE_FORMAT(i.invoice_date, '%Y-%m-%d')", 'date')
+    .addSelect(`EXISTS ${imported}`, 'imported')
+    .where(`i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND i.total_amount IS NOT NULL`)
+    .andWhere('ABS(i.total_amount - t.line_total) > :tolerance', { tolerance })
+    .orderBy('i.invoice_date', 'DESC')
+    .addOrderBy('i.id', 'DESC')
     .getRawMany();
 }

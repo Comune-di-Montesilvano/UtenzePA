@@ -1,6 +1,6 @@
 # UtenzePA – Guida per gli operatori
 
-_Ultimo aggiornamento: 2026-12-14_
+_Ultimo aggiornamento: 2026-12-15_
 
 ## Cos'è e chi lo usa
 
@@ -559,6 +559,8 @@ La ragioneria non liquida le note di credito: le compensa sulle fatture del forn
 
 Senza stato restano le fatture prima dell'anno di partenza dell'import e quelle rifiutate dallo SDI. Per gli esercizi già chiusi la contabilità non sempre registra la data di pagamento del mandato: lì un mandato emesso e non annullato conta come pagato, con la data di emissione.
 
+Una fattura **Liquidata** con un mandato dell'anno in corso senza quietanza da oltre 60 giorni, o senza mandato e con data fattura di oltre 120 giorni fa, è segnalata come **Fatture liquidate e non pagate**: vedi [Una fattura risulta liquidata ma non pagata](#una-fattura-risulta-liquidata-ma-non-pagata).
+
 ### Segnalazioni per elenco
 
 | Elenco | Segnalazioni |
@@ -566,7 +568,7 @@ Senza stato restano le fatture prima dell'anno di partenza dell'import e quelle 
 | Utenze | Attive senza contratto di fornitura valido · Attive coperte solo da contratti senza CIG · Con contratti di fornitura sovrapposti · Attive senza tipologia ARERA · Da volturare · Da reintestare · Da decidere · Attivazioni in sospeso · Cessazioni in sospeso · Capitolo non impegnato sul contratto di fornitura · Senza capitolo di spesa · Pagate su altri capitoli (ultimi 12 mesi) · Senza destinazione · Attive senza posizione · Penali per energia reattiva (penale in un periodo terminato negli ultimi 12 mesi) · Telelettura ferma da oltre 60 giorni (contatori teleletti senza letture reali) |
 | Immobili | Da classificare (tipologia o funzione mancanti) · Non di proprietà senza contratto passivo attivo · Di proprietà senza catasto · Fabbricati di proprietà senza Id MEF · Subalterno da assegnare (stessi via, civico, foglio e particella) |
 | Impianti | Senza posizione · Senza immobile · Presidi scaduti (almeno un estintore con una scadenza superata) · Verifiche obbligatorie mancanti (vedi [Verifiche obbligatorie per legge](#verifiche-obbligatorie-per-legge)) |
-| Fatture | Fuori dai periodi di attività · Con righe senza utenza (né contratto in testata) · Esito scartato dallo SDI · Quote d'impegno che non tornano col totale · Differenze trovate dall'import (vedi sotto) |
+| Fatture | Fuori dai periodi di attività · Con righe senza utenza (né contratto in testata) · Senza righe né contratto (dal 1° gennaio dell'anno scorso) · Totale diverso dalla somma delle righe (oltre 1 €) · Liquidate e non pagate · Esito scartato dallo SDI · Quote d'impegno che non tornano col totale · Differenze trovate dall'import (vedi sotto) |
 | Contratti di fornitura | Senza CIG (non esclusi) · CIG duplicati · Bozze scadute (ordine in bozza con decorrenza prevista già passata: da emettere o da eliminare) |
 | Contratti immobiliari | Senza immobile · Senza parti |
 | Capitoli di spesa | Oltre l'assestato dell'anno · Senza assestato dell'anno · Impegni insufficienti (nell'anno in corso il previsto da fatturare supera la rimanenza degli impegni: vedi [Controllare il fabbisogno per tipo di utenza](#controllare-il-fabbisogno-per-tipo-di-utenza)) · Variazione di bilancio da chiedere (nel tipo di utenza mancano soldi anche dopo gli spostamenti: la variazione proposta è su questo capitolo) |
@@ -767,6 +769,30 @@ L'import non corregge mai le anagrafiche: segnala le differenze, che trovi in da
 **Soluzione:** nessuna, è il comportamento previsto. Se il fornitore emette una nuova fattura, registrala come nuova.
 
 **Apri un ticket se:** la fattura risulta rifiutata ma l'esito inviato era di accettazione.
+
+### Una fattura non ha righe né contratto
+
+**Causa:** la fattura ha solo la testata (spesso creata dalla contabilità o inserita a mano): l'importo può arrivare al capitolo dalle quote d'impegno, ma non finisce su nessuna utenza, immobile o contratto. In dashboard le trovi in **Fatture senza righe né contratto**, raggruppate per fornitore, dal 1° gennaio dell'anno scorso.
+
+**Soluzione:** apri la fattura e indica il contratto di fornitura in testata (canoni e servizi a corpo) oppure aggiungi le righe sulle utenze. Se il fornitore manda le fatture via PEC, controlla che abbia un pattern: con il pattern le righe arrivano da sole. Un clic sul fornitore in dashboard apre la sua scheda con il tab **Fatture**.
+
+**Apri un ticket se:** la fattura ha contratto o righe ma resta segnalata.
+
+### Il totale di una fattura non torna con le righe
+
+**Causa:** la somma delle righe si scosta dal totale della fattura di oltre 1 €. Se la fattura arriva dalla PEC il pattern legge male l'importo di qualche riga, o prende righe che il fornitore non conta nel totale (es. «Gestione del credito» negativa in un conguaglio); se è inserita a mano, manca una riga o un importo è sbagliato. In dashboard: **Fatture con totale diverso dalla somma delle righe**.
+
+**Soluzione:** per una fattura dalla PEC apri l'editor del pattern su quella fattura, correggi la regola dell'importo di riga (o escludi le righe che non vanno nel totale) e salva: le fatture si rielaborano. Per una fattura a mano correggi le righe.
+
+**Apri un ticket se:** righe e totale sono giusti sul documento ma la fattura resta segnalata.
+
+### Una fattura risulta liquidata ma non pagata
+
+**Causa:** in contabilità la fattura è liquidata ma il mandato dell'anno in corso non ha la quietanza da oltre 60 giorni, oppure il mandato non è mai stato emesso e la fattura ha più di 120 giorni. Può essere un pagamento fermo o una quietanza non registrata in contabilità.
+
+**Soluzione:** chiedi alla ragioneria lo stato del mandato. La segnalazione sparisce da sola quando la contabilità registra il pagamento (al caricamento notturno successivo).
+
+**Apri un ticket se:** in contabilità il mandato risulta pagato ma la fattura resta segnalata dopo un caricamento riuscito.
 
 ### «Non più disponibile sulla PEC: cercare la fattura nel protocollo.»
 

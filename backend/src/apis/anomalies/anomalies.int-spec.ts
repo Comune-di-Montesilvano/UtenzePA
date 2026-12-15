@@ -177,7 +177,7 @@ describe('AnomaliesService (integrazione)', () => {
 
   it('a DB vuoto ogni categoria è vuota, con il conteggio uguale alle voci', async () => {
     const a = await run();
-    expect(Object.keys(a)).toHaveLength(53);
+    expect(Object.keys(a)).toHaveLength(56);
     for (const list of Object.values(a)) expect(list).toEqual({ count: 0, items: [] });
   });
 
@@ -1088,5 +1088,135 @@ describe('AnomaliesService (integrazione)', () => {
     expect(a.chapters_variation_needed.items).toEqual([
       { id: short, chapter: 'A1/0', description: 'Energia', missing: 3000, available: 200 },
     ]);
+  });
+
+  describe('fatture da sistemare', () => {
+    it('senza righe né contratto: dal 1° gennaio dell’anno prima, per fornitore', async () => {
+      const supplier = await insertThirdParty(ds, { company_name: 'Fornitore A' });
+      const hit = await insertInvoice(ds, {
+        supplier_id_fk: supplier,
+        invoice_date: `${year - 1}-01-01`,
+        total_amount: 100,
+      });
+      const hit2 = await insertInvoice(ds, {
+        supplier_id_fk: supplier,
+        invoice_date: day(0),
+        total_amount: 20,
+      });
+      // Troppo vecchia, con contratto, con righe, a zero, compensata, rifiutata, cancellata.
+      await insertInvoice(ds, {
+        supplier_id_fk: supplier,
+        invoice_date: `${year - 2}-12-31`,
+        total_amount: 5,
+      });
+      await insertInvoice(ds, {
+        supplier_id_fk: supplier,
+        contratto_id_fk: await contract(),
+        total_amount: 5,
+      });
+      const withLines = await insertInvoice(ds, {
+        supplier_id_fk: supplier,
+        invoice_date: day(0),
+        total_amount: 5,
+      });
+      await insertInvoiceLine(ds, withLines, 5);
+      await insertInvoice(ds, { supplier_id_fk: supplier, invoice_date: day(0), total_amount: 0 });
+      await insertInvoice(ds, {
+        supplier_id_fk: supplier,
+        invoice_date: day(0),
+        total_amount: -5,
+        payment_status: 'COMPENSATED',
+      });
+      await insertInvoice(ds, {
+        supplier_id_fk: supplier,
+        invoice_date: day(0),
+        total_amount: 5,
+        sdi_status: 'REJECTED',
+      });
+      await insertInvoice(ds, {
+        supplier_id_fk: supplier,
+        invoice_date: day(0),
+        total_amount: 5,
+        deleted: 1,
+      });
+      const a = await run();
+      expect(a.invoices_without_attribution.count).toBe(2);
+      expect(a.invoices_without_attribution.items).toEqual([
+        { id: supplier, supplier: 'Fornitore A', count: 2, amount: 120, invoice_ids: [hit2, hit] },
+      ]);
+    });
+
+    it('liquidate non pagate: mandato oltre 60 giorni, senza mandato fattura oltre 120', async () => {
+      const invoice = (date: string) =>
+        insertInvoice(ds, { invoice_date: date, total_amount: 50, payment_status: 'LIQUIDATED' });
+      let k = 0;
+      const liquidation = (invoiceId: number, over: Record<string, unknown> = {}) =>
+        insert(ds, 'acc_liquidations', {
+          liquidation_key: `K${++k}`,
+          commitment_year: year,
+          commitment_num: 1,
+          commitment_sub: 0,
+          fiscal_year: year,
+          amount: 50,
+          invoice_id_fk: invoiceId,
+          ...over,
+        });
+      const oldMandate = await invoice(day(-200));
+      await liquidation(oldMandate, { mandate_date: day(-61) });
+      const recentMandate = await invoice(day(-200));
+      await liquidation(recentMandate, { mandate_date: day(-59) });
+      const noMandateOld = await invoice(day(-121));
+      await liquidation(noMandateOld);
+      const noMandateRecent = await invoice(day(-119));
+      await liquidation(noMandateRecent);
+      // Quietanzata e annullata: non contano; mandato di un esercizio chiuso = pagata.
+      const paid = await invoice(day(-200));
+      await liquidation(paid, { mandate_date: day(-100), paid_date: day(-90) });
+      await liquidation(paid, { cancelled: 1 });
+      const closedYear = await invoice(`${year - 1}-03-01`);
+      await liquidation(closedYear, { mandate_date: `${year - 1}-06-01` });
+      const a = await run();
+      // A gennaio e febbraio il mandato di 61 giorni fa è di un esercizio chiuso: pagata.
+      const mandateOpen = Number(day(-61).slice(0, 4)) >= year;
+      expect(ids(a, 'invoices_liquidated_unpaid').sort()).toEqual(
+        (mandateOpen ? [oldMandate, noMandateOld] : [noMandateOld]).sort(),
+      );
+      if (mandateOpen)
+        expect(
+          a.invoices_liquidated_unpaid.items.find((i) => i.id === oldMandate)?.mandate_date,
+        ).toBe(day(-61));
+    });
+
+    it('totale diverso dalla somma delle righe oltre 1 €', async () => {
+      const off = await insertInvoice(ds, { invoice_date: day(0), total_amount: 46.7 });
+      await insertInvoiceLine(ds, off, 50);
+      await insertInvoiceLine(ds, off, -45.74);
+      await message({ status: 'EXTRACTED', invoice_id_fk: off });
+      const near = await insertInvoice(ds, { invoice_date: day(0), total_amount: 10 });
+      await insertInvoiceLine(ds, near, 9.01);
+      const manual = await insertInvoice(ds, { invoice_date: day(-1), total_amount: -10 });
+      await insertInvoiceLine(ds, manual, -12);
+      const noTotal = await insertInvoice(ds, { invoice_date: day(0) });
+      await insertInvoiceLine(ds, noTotal, 3);
+      const a = await run();
+      expect(a.invoices_total_mismatch.items).toEqual([
+        {
+          id: off,
+          number: expect.any(String),
+          date: day(0),
+          total: 46.7,
+          lines: 4.26,
+          imported: true,
+        },
+        {
+          id: manual,
+          number: expect.any(String),
+          date: day(-1),
+          total: -10,
+          lines: -12,
+          imported: false,
+        },
+      ]);
+    });
   });
 });
