@@ -206,7 +206,7 @@ export class UtilityEditDialogComponent implements OnInit {
     reported_consumption_year: [this.data.item.reported_consumption_year ?? 0, Validators.required],
     supplier_address: [this.data.item.supplier_address ?? ''],
     utility_code: [this.data.item.utility_code ?? ''],
-    utility_id: [{value: this.data.item.utility_id ?? '', disabled: !this.isNew}, Validators.required],
+    utility_id: [this.data.item.utility_id ?? '', Validators.required],
     utility_type_id_fk: [this.data.item.utility_type_id_fk ?? null, Validators.required],
     voltage_kw_electric: [this.data.item.voltage_kw_electric ?? ''],
     supplier_plant_code: [this.data.item.supplier_plant_code ?? ''],
@@ -832,7 +832,7 @@ export class UtilityEditDialogComponent implements OnInit {
   // dal codice dopo l'apertura (mappa, reset al cambio tipo) risulta diversa
   // dallo snapshot e non viene sovrascritta.
   private realignPristine(u: Utility): void {
-    const skip = new Set(['asset_ids', 'plant_ids', 'utility_id']);
+    const skip = new Set(['asset_ids', 'plant_ids']);
     // Stessi default dell'inizializzazione del form.
     const zeroDefault = new Set(['estimated_annual_consumption', 'reported_consumption_year']);
     const iso = (v: unknown) => (v instanceof Date ? toIsoDate(v) : v);

@@ -286,6 +286,7 @@ const ISSUE_FIELD: Record<ImportIssueType, TargetField> = {
   [ImportIssueType.READING_DECREASING]: 'readings',
   [ImportIssueType.UTILITY_NOT_ACTIVE]: 'utility',
   [ImportIssueType.PATTERN_AMBIGUOUS]: 'number',
+  [ImportIssueType.METER_CONFLICT]: 'meter',
 };
 
 // Fonte «Testo del PDF allegato» nelle select di consumo e matricola.

@@ -5,11 +5,14 @@ import { ThirdParty } from '@apis/third-parties/entity/third-party.entity';
 import { UtilitySupplyEvent } from '@apis/utility-supply/entity/utility-supply-event.entity';
 import { toEventLike } from '@apis/utility-supply/supply-reconcile.service';
 import type { SupplyEventLike } from '@apis/utility-supply/supply-state';
+import { Utility } from '@apis/utility/entity/utility.entity';
+import { findMeterConflict } from '@apis/utility/meter-number.helper';
 
 // Letture del matcher: anagrafiche e fatture dal punto di vista della fattura SDI.
 
 export interface UtilityRow {
   id: number;
+  utility_id?: string;
   budget_chapter_code_fk: number | null;
   meter_number?: string | null;
 }
@@ -21,6 +24,7 @@ export interface ContractRow {
 
 const UTILITY_FIELDS = [
   'u.id AS id',
+  'u.utility_id AS utility_id',
   'u.budget_chapter_code_fk AS budget_chapter_code_fk',
   'u.meter_number AS meter_number',
 ];
@@ -218,4 +222,13 @@ export async function supplyEventsOf(
     byUtility.set(e.utility_id_fk, list);
   }
   return byUtility;
+}
+
+// Utenza non cancellata (diversa da `excludeId`) che ha già questa matricola.
+export async function meterOwner(
+  m: EntityManager,
+  meter: string,
+  excludeId: number,
+): Promise<Pick<Utility, 'id' | 'utility_id'> | null> {
+  return findMeterConflict(m.getRepository(Utility), meter, excludeId);
 }

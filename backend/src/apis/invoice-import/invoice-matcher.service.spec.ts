@@ -424,6 +424,22 @@ describe('InvoiceMatcher: matricola del contatore', () => {
     ]);
   });
 
+  it("matricola già di un'altra utenza: non scritta, segnalata", async () => {
+    mq.meterOwner.mockResolvedValueOnce({ id: 900, utility_id: 'IT-ALTRA' });
+    const result = await matcher(withMeter('3983')).match(withInvoiceMeter('285039'), 46);
+    expect(mq.meterOwner.mock.lastCall?.slice(1)).toEqual(['285039', 812]);
+    expect(result.meterFills).toEqual([]);
+    expect(result.blocking).toEqual([]);
+    expect(result.issues).toEqual([
+      expect.objectContaining({
+        type: 'METER_CONFLICT',
+        utilityId: 812,
+        value: '285039',
+        detail: expect.stringContaining('IT-ALTRA'),
+      }),
+    ]);
+  });
+
   it('fattura senza matricola: nessun controllo', async () => {
     const result = await matcher(withMeter('123')).match(invoice(), 46);
     expect(result.blocking).toEqual([]);

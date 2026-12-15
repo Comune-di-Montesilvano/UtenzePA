@@ -726,6 +726,26 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
       : { estimated_consumption_source: EstimateSource.NONE, estimated_consumption_set_at: null };
   }
 
+  // POD/PDR/numero di linea unico tra le utenze non cancellate (anche cessate):
+  // il messaggio lo dà questo controllo, l'indice UQ_utilities_code chiude la
+  // corsa tra due salvataggi.
+  private async assertCodeAvailable(
+    code: string | null | undefined,
+    utilityId: number | null,
+  ): Promise<void> {
+    if (!code) return;
+    const qb = this.repo
+      .createQueryBuilder('u')
+      .where('u.deleted = 0 AND UPPER(TRIM(u.utility_id)) = UPPER(:code)', { code });
+    if (utilityId !== null) qb.andWhere('u.id <> :utilityId', { utilityId });
+    const conflict = await qb.getOne();
+    if (conflict) {
+      throw new BadRequestException(
+        `Codice ${code} già usato da un'altra utenza (id ${conflict.id}): ogni POD, PDR o numero di linea può stare su una sola utenza.`,
+      );
+    }
+  }
+
   private async assertMeterAvailable(
     meterNumber: string | null | undefined,
     utilityId: number | null,
@@ -782,6 +802,8 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     const { asset_ids, plant_ids, initial_supply, ...rest } = withoutSupplyFields(dto);
     // Matricola salvata già normalizzata nei bordi (import Access: tab/NBSP).
     if (typeof rest.meter_number === 'string') rest.meter_number = rest.meter_number.trim();
+    if (typeof rest.utility_id === 'string') rest.utility_id = rest.utility_id.trim();
+    await this.assertCodeAvailable(rest.utility_id, null);
     await this.assertMeterAvailable(rest.meter_number, null);
     await this.assertAreraCategory(
       rest.utility_type_id_fk,
@@ -867,6 +889,9 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     const { asset_ids, plant_ids, ...rest } = withoutSupplyFields(dto);
     // Matricola salvata già normalizzata nei bordi (import Access: tab/NBSP).
     if (typeof rest.meter_number === 'string') rest.meter_number = rest.meter_number.trim();
+    if (typeof rest.utility_id === 'string') rest.utility_id = rest.utility_id.trim();
+    if (rest.utility_id === '')
+      throw new BadRequestException("Il codice dell'utenza è obbligatorio.");
     const assets = asset_ids !== undefined ? await this.resolveAssets(asset_ids) : undefined;
     const plants = plant_ids !== undefined ? await this.resolvePlants(plant_ids) : undefined;
     const linksChanged = assets !== undefined || plants !== undefined;
@@ -905,6 +930,13 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     if (linksChanged) {
       // Il collegamento finale = quello inviato, altrimenti l'attuale.
       this.assertLinked(assets ?? current.assets ?? [], plants ?? current.plants ?? []);
+    }
+
+    if (
+      rest.utility_id !== undefined &&
+      rest.utility_id.toUpperCase() !== (current.utility_id ?? '').trim().toUpperCase()
+    ) {
+      await this.assertCodeAvailable(rest.utility_id, id);
     }
 
     const normalizeMeter = (m?: string | null) => (m ?? '').trim().toLowerCase();
