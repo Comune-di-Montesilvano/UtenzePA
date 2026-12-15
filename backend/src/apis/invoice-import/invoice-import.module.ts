@@ -73,5 +73,6 @@ export class InvoiceImportModule implements OnModuleInit {
     this.schedulerRegistry.addCronJob('invoice-import', job);
     job.start();
     void this.service.tidyIssues();
+    void this.service.queueStaleIssues();
   }
 }

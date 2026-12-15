@@ -200,7 +200,7 @@ export class InvoiceMatcher {
         if (!contracts.has(contractKey)) {
           contracts.set(
             contractKey,
-            await q.contractOfUtility(this.m, utility.id, supplierId, day),
+            await q.contractOfUtility(this.m, utility.id, supplierId, day, extracted.cig),
           );
         }
         contract = contracts.get(contractKey) ?? null;
@@ -213,7 +213,7 @@ export class InvoiceMatcher {
           issues.push({
             type: ImportIssueType.CIG_MISMATCH,
             lineIndex: index,
-            detail: `CIG fattura ${extracted.cig}, contratto ${contract.cig_contract}`,
+            detail: `CIG ${extracted.cig.trim()} della fattura su nessun contratto dell'utenza: usato il contratto #${contract.id} (CIG ${contract.cig_contract.trim()}). Se è un altro, inserisci lì il CIG.`,
           });
         }
       }

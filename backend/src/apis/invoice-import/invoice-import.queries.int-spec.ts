@@ -120,6 +120,29 @@ describe('letture dell’import fatture (integrazione)', () => {
     expect(await q.unblockedIds(ds.manager)).toEqual([blocked]);
   });
 
+  it('da ricontrollare: con pattern e letture più basse o CIG diverso non silenziati', async () => {
+    const tp = await insertThirdParty(ds);
+    const p = await pattern(tp);
+    const issue = (messageId: number, type: string, muted = 0) =>
+      insert(ds, 'invoice_import_issues', {
+        sdi_message_id_fk: messageId,
+        type,
+        detail: 'x',
+        muted,
+      });
+    const reading = await message({ supplier_id_fk: tp, pattern_id_fk: p, status: 'EXTRACTED' });
+    await issue(reading, 'READING_DECREASING');
+    const cig = await message({ supplier_id_fk: tp, pattern_id_fk: p, status: 'EXTRACTED' });
+    await issue(cig, 'CIG_MISMATCH');
+    const muted = await message({ supplier_id_fk: tp, pattern_id_fk: p, status: 'EXTRACTED' });
+    await issue(muted, 'READING_DECREASING', 1);
+    const other = await message({ supplier_id_fk: tp, pattern_id_fk: p, status: 'EXTRACTED' });
+    await issue(other, 'PDF_DATA_MISSING');
+    const ignored = await message({ supplier_id_fk: tp, pattern_id_fk: p, status: 'IGNORED' });
+    await issue(ignored, 'CIG_MISMATCH');
+    expect(await q.staleIssueIds(ds.manager)).toEqual([reading, cig]);
+  });
+
   it('rientro nel perimetro: fuori perimetro con identificativo SDI, fornitore con contratto non bozza', async () => {
     const tp = await inScope({ vat_number: '11111111111' });
     await insertThirdParty(ds, { vat_number: '22222222222' }); // senza contratto

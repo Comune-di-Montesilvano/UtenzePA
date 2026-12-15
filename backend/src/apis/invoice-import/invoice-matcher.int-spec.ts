@@ -180,6 +180,29 @@ describe('InvoiceMatcher (integrazione)', () => {
       expect(result.lines.map((l) => l.contract_id)).toEqual([current, older, null]);
     });
 
+    it('della riga: prima quello col CIG della fattura, poi quelli con le date', async () => {
+      const u = await insertUtility(ds, { utility_id: 'POD-G' });
+      const undatedA = await contractOf([u], { cig_contract: 'CIGA000001', closed: 1 });
+      await contractOf([u], { cig_contract: 'CIGB000002', closed: 1 });
+      const dated = await contractOf([u], {
+        cig_contract: 'CIGC000003',
+        supply_start_date: '2025-01-01',
+      });
+      const ofCig = await matcher.match(
+        invoice({ cig: ' CIGA000001 ', lines: [line({ utility: 'POD-G' })] }),
+        supplier,
+      );
+      expect(ofCig.lines.map((l) => l.contract_id)).toEqual([undatedA]);
+      expect(ofCig.issues.map((i) => i.type)).not.toContain(ImportIssueType.CIG_MISMATCH);
+      // CIG su nessun contratto: quello con le date, e la segnalazione.
+      const unknown = await matcher.match(
+        invoice({ cig: 'CIGZ999999', lines: [line({ utility: 'POD-G' })] }),
+        supplier,
+      );
+      expect(unknown.lines.map((l) => l.contract_id)).toEqual([dated]);
+      expect(unknown.issues.map((i) => i.type)).toContain(ImportIssueType.CIG_MISMATCH);
+    });
+
     it('di testata per le righe senza utenza: CIG o ordine, uno solo, mai bozze', async () => {
       const byCig = await contractOf([], { cig_contract: ' CIG0000009 ' });
       await contractOf([], { consip_order: 'ORD-9', draft: 1 });

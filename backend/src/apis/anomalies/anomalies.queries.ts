@@ -398,9 +398,17 @@ export function utilitiesWithoutChapter(m: EntityManager): Promise<Row[]> {
 
 // Righe senza utenza né contratto in testata: quelle di una fattura con contratto
 // (canoni, servizi del contratto) sono del contratto e non sono un'anomalia.
+// Una voce per fattura e codice di fornitura; fuori quelle già segnalate
+// dall'import come utenza sconosciuta (stessa causa, una voce sola).
 export function linesWithoutUtility(m: EntityManager, from: string): Promise<Row[]> {
-  return qb(m)
-    .from('invoice_lines', 'il')
+  const q = qb(m).from('invoice_lines', 'il');
+  const unknown = q
+    .subQuery()
+    .select('1')
+    .from('invoice_import_issues', 'ii')
+    .where("ii.invoice_id_fk = i.id AND ii.type = 'UNKNOWN_UTILITY' AND ii.muted = 0")
+    .getQuery();
+  return q
     .innerJoin(
       'invoices',
       'i',
@@ -410,10 +418,15 @@ export function linesWithoutUtility(m: EntityManager, from: string): Promise<Row
       'i.id AS invoice_id',
       'i.invoice_id AS number',
       'il.supply_code AS supply_code',
-      'il.amount AS amount',
+      'SUM(il.amount) AS amount',
     ])
     .where('il.utility_id_fk IS NULL AND i.contratto_id_fk IS NULL')
     .andWhere('i.invoice_date >= :from', { from })
+    .andWhere(`NOT EXISTS ${unknown}`)
+    .groupBy('i.id')
+    .addGroupBy('i.invoice_id')
+    .addGroupBy('il.supply_code')
+    .addGroupBy('i.invoice_date')
     .orderBy('i.invoice_date', 'DESC')
     .addOrderBy('i.id')
     .getRawMany();
@@ -775,49 +788,44 @@ export function importIssues(m: EntityManager): Promise<Row[]> {
     .leftJoin('utilities', 'uu', 'uu.id = ii.utility_id_fk')
     .innerJoin('sdi_messages', 'm', 'm.id = ii.sdi_message_id_fk')
     .leftJoin('invoices', 'i', 'i.id = ii.invoice_id_fk')
-    .leftJoin('third_parties', 'tp', 'tp.id = m.supplier_id_fk');
+    .leftJoin('third_parties', 'tp', 'tp.id = m.supplier_id_fk')
+    .leftJoin('invoice_patterns', 'p', 'p.id = m.pattern_id_fk');
   const lineWithoutUtility = q
     .subQuery()
     .select('1')
     .from('invoice_lines', 'l')
     .where('l.invoice_id_fk = ii.invoice_id_fk AND l.utility_id_fk IS NULL')
     .getQuery();
-  const normalized = (col: string) => `UPPER(TRIM(LEADING '0' FROM REPLACE(${col}, ' ', '')))`;
-  const otherMeter = q
-    .subQuery()
-    .select('1')
-    .from('utilities', 'u')
-    .where("u.id = ii.utility_id_fk AND COALESCE(u.meter_number, '') <> ''")
-    .andWhere(`${normalized('u.meter_number')} <> ${normalized('ii.value')}`)
-    .getQuery();
   // MISSING_COMMITMENT esclusa: la fattura senza impegno la segnala già invoices_without_commitment.
-  return q
-    .select([
-      'ii.id AS id',
-      'ii.sdi_message_id_fk AS message_id',
-      'ii.invoice_id_fk AS invoice_id',
-      'i.invoice_id AS number',
-      'ii.type AS type',
-      'ii.detail AS detail',
-      'ii.utility_id_fk AS utility_id',
-      'uu.utility_id AS utility_code',
-    ])
-    .where("m.status <> 'IGNORED' AND ii.muted = 0")
-    .andWhere(
-      `(ii.invoice_id_fk IS NULL
+  return (
+    q
+      .select([
+        'ii.id AS id',
+        'ii.sdi_message_id_fk AS message_id',
+        'ii.invoice_id_fk AS invoice_id',
+        'i.invoice_id AS number',
+        'ii.type AS type',
+        'ii.detail AS detail',
+        'ii.utility_id_fk AS utility_id',
+        'uu.utility_id AS utility_code',
+        'p.name AS pattern',
+      ])
+      .where("m.status <> 'IGNORED' AND ii.muted = 0")
+      .andWhere(
+        `(ii.invoice_id_fk IS NULL
         OR (i.deleted = 0 AND i.import_locked = 0 AND COALESCE(i.sdi_status, '') <> 'REJECTED'))`,
-    )
-    .andWhere(`(ii.type <> 'UNKNOWN_UTILITY' OR EXISTS ${lineWithoutUtility})`)
-    .andWhere("ii.type <> 'MISSING_COMMITMENT'")
-    .andWhere("(ii.type <> 'SUPPLIER_NAME_MISMATCH' OR tp.update_date <= ii.create_date)")
-    .andWhere("(ii.type <> 'BATCH_NOT_SUPPORTED' OR m.status = 'PENDING')")
-    .andWhere("(ii.type <> 'PATTERN_AMBIGUOUS' OR m.status IN ('PENDING', 'LINKED'))")
-    .andWhere(
-      `(ii.type <> 'METER_MISMATCH' OR (m.status IN ('PENDING', 'LINKED') AND EXISTS ${otherMeter}))`,
-    )
-    .orderBy('ii.type')
-    .addOrderBy('ii.id', 'DESC')
-    .getRawMany();
+      )
+      .andWhere(`(ii.type <> 'UNKNOWN_UTILITY' OR EXISTS ${lineWithoutUtility})`)
+      .andWhere("ii.type <> 'MISSING_COMMITMENT'")
+      .andWhere("(ii.type <> 'SUPPLIER_NAME_MISMATCH' OR tp.update_date <= ii.create_date)")
+      .andWhere("(ii.type <> 'BATCH_NOT_SUPPORTED' OR m.status = 'PENDING')")
+      .andWhere("(ii.type <> 'PATTERN_AMBIGUOUS' OR m.status IN ('PENDING', 'LINKED'))")
+      // Non più creata dalla v1.39.0: le vecchie non si mostrano.
+      .andWhere("ii.type <> 'METER_MISMATCH'")
+      .orderBy('ii.type')
+      .addOrderBy('ii.id', 'DESC')
+      .getRawMany()
+  );
 }
 
 // Annualità dell'esercizio e successive: speso dalle quote di fatture valide.
@@ -913,33 +921,38 @@ export function invoicesWithoutCommitment(m: EntityManager, from: string): Promi
     .from('invoice_commitment_shares', 's')
     .where('s.invoice_id_fk = i.id')
     .getQuery();
-  return q
-    .select([
-      'i.id AS id',
-      'i.invoice_id AS number',
-      'i.invoice_date AS date',
-      'i.contratto_id_fk AS contract_id',
-    ])
-    .addSelect(amount, 'amount')
-    .addSelect(lines('MIN(l.period_start)'), 'period_start')
-    .addSelect(lines('MAX(l.period_end)'), 'period_end')
-    .addSelect(
-      (sub) =>
-        sub
-          .select('GROUP_CONCAT(DISTINCT bcy.fiscal_year)')
-          .from('budget_commitment_contracts', 'x')
-          .innerJoin('budget_commitments', 'bc', 'bc.id = x.commitment_id AND bc.deleted = 0')
-          .innerJoin('budget_commitment_years', 'bcy', 'bcy.commitment_id = bc.id')
-          .where('x.contract_id = i.contratto_id_fk'),
-      'years',
-    )
-    .where(`i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND i.contratto_id_fk IS NOT NULL`)
-    .andWhere(`NOT EXISTS ${shares}`)
-    .andWhere(`${amount} <> 0`)
-    .andWhere('i.invoice_date >= :from', { from })
-    .orderBy('i.invoice_date', 'DESC')
-    .addOrderBy('i.id', 'DESC')
-    .getRawMany();
+  return (
+    q
+      .select([
+        'i.id AS id',
+        'i.invoice_id AS number',
+        'i.invoice_date AS date',
+        'i.contratto_id_fk AS contract_id',
+      ])
+      .addSelect(amount, 'amount')
+      .addSelect(lines('MIN(l.period_start)'), 'period_start')
+      .addSelect(lines('MAX(l.period_end)'), 'period_end')
+      .addSelect(
+        (sub) =>
+          sub
+            .select('GROUP_CONCAT(DISTINCT bcy.fiscal_year)')
+            .from('budget_commitment_contracts', 'x')
+            .innerJoin('budget_commitments', 'bc', 'bc.id = x.commitment_id AND bc.deleted = 0')
+            .innerJoin('budget_commitment_years', 'bcy', 'bcy.commitment_id = bc.id')
+            .where('x.contract_id = i.contratto_id_fk'),
+        'years',
+      )
+      // Note di credito da compensare, compensate e stornate: niente quota AUTO per regola.
+      .where(
+        `i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND ${NOT_OFFSET_SQL('i')} AND i.contratto_id_fk IS NOT NULL`,
+      )
+      .andWhere(`NOT EXISTS ${shares}`)
+      .andWhere(`${amount} <> 0`)
+      .andWhere('i.invoice_date >= :from', { from })
+      .orderBy('i.invoice_date', 'DESC')
+      .addOrderBy('i.id', 'DESC')
+      .getRawMany()
+  );
 }
 
 export function accountingCommitmentsWithoutContract(

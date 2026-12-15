@@ -70,6 +70,24 @@ export async function unblockedIds(m: EntityManager): Promise<number[]> {
   return ids(rows);
 }
 
+// Fatture importate con segnalazioni che le regole cambiano (letture più basse:
+// stime e letture prima dei dati completi ignorate; CIG: contratto scelto dal CIG):
+// all'avvio si rielaborano una volta, quelle superate spariscono da sole.
+export async function staleIssueIds(m: EntityManager): Promise<number[]> {
+  const rows = await messages(m)
+    .createQueryBuilder('m')
+    .select('m.id', 'id')
+    .where("m.kind = :kind AND m.status <> 'IGNORED'", { kind: INVOICE })
+    .andWhere('m.pattern_id_fk IS NOT NULL')
+    .andWhere(
+      "EXISTS (SELECT 1 FROM invoice_import_issues ii WHERE ii.sdi_message_id_fk = m.id AND ii.muted = 0 AND ii.type IN ('READING_DECREASING', 'CIG_MISMATCH'))",
+    )
+    .orderBy('m.id')
+    .limit(500)
+    .getRawMany();
+  return ids(rows);
+}
+
 // Fatture fuori perimetro il cui fornitore ora è in perimetro (aggiunto in anagrafica
 // con un contratto dopo l'arrivo): tornano in attesa e si rielaborano. Senza
 // identificativo SDI (copie delle fatture emesse dal Comune) restano fuori.

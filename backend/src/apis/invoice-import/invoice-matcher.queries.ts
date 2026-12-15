@@ -77,11 +77,15 @@ export function utilitiesOfContractRef(
 }
 
 // Contratto del fornitore sull'utenza in vigore quel giorno, il più recente.
+// Contratto dell'utenza col fornitore valido al giorno. Prima quello col CIG della
+// fattura, poi quelli con le date (un contratto senza date vale sempre, ma è il
+// meno affidabile), poi il più recente.
 export async function contractOfUtility(
   m: EntityManager,
   utilityId: number,
   supplierId: number,
   day: string,
+  cig: string | null = null,
 ): Promise<ContractRow | null> {
   const row: ContractRow | undefined = await m
     .createQueryBuilder()
@@ -95,8 +99,13 @@ export async function contractOfUtility(
     .andWhere(`c.deleted = 0 AND ${NOT_DRAFT_SQL('c')}`)
     .andWhere('(c.supply_start_date IS NULL OR c.supply_start_date <= :day)', { day })
     .andWhere('(c.supply_expiry_date IS NULL OR c.supply_expiry_date >= :day)')
-    .orderBy('c.supply_start_date', 'DESC')
+    .orderBy('CASE WHEN TRIM(c.cig_contract) = :cig THEN 0 ELSE 1 END')
+    .addOrderBy(
+      'CASE WHEN c.supply_start_date IS NULL AND c.supply_expiry_date IS NULL THEN 1 ELSE 0 END',
+    )
+    .addOrderBy('c.supply_start_date', 'DESC')
     .addOrderBy('c.id', 'DESC')
+    .setParameter('cig', cig?.trim() ?? '')
     .limit(1)
     .getRawOne();
   return row ?? null;
