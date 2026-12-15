@@ -184,6 +184,18 @@ export class InvoiceImportService {
   }
 
   /**
+   * All'avvio: in coda per il prossimo giro le fatture con segnalazioni che le
+   * regole attuali possono chiudere (staleIssueIds). Non lancia mai.
+   */
+  async queueStaleIssues(): Promise<void> {
+    try {
+      for (const id of await q.staleIssueIds(this.dataSource.manager)) this.queue.add(id);
+    } catch (error) {
+      this.logger.warn(`Segnalazioni da ricontrollare non lette: ${(error as Error).message}`);
+    }
+  }
+
+  /**
    * Rilegge dalla casella i messaggi indicati e li riporta al pattern attuale
    * (dopo il salvataggio di un pattern). Saltati: spariti dalla PEC o fattura
    * modificata a mano. Con un giro in corso vanno in coda. Non lancia mai.

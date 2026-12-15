@@ -394,11 +394,12 @@ describe('AnomaliesService', () => {
       detail: `d${id}`,
       utility_id: utility,
       utility_code: utility ? `IT${utility}` : null,
+      pattern: id === 1 ? 'P1' : null,
     });
     mq.importIssues.mockResolvedValue([
-      issue(1, 'METER_MISMATCH', 7),
-      issue(2, 'METER_MISMATCH', 7),
-      issue(3, 'METER_MISMATCH', null),
+      issue(1, 'PDF_DATA_MISSING', 7),
+      issue(2, 'READING_DECREASING', 7),
+      issue(3, 'CIG_MISMATCH', null),
       issue(4, 'TOTAL_MISMATCH', 8),
     ]);
     const a = await run();
@@ -407,9 +408,9 @@ describe('AnomaliesService', () => {
     ]);
     expect(a.invoice_patterns_unknown.items).toEqual([structure]);
     expect(a.invoice_import_issues.count).toBe(4);
-    expect(a.utilities_with_meter_mismatch.items).toEqual([
-      { id: 7, utility_id: 'IT7', detail: 'd2' },
-    ]);
+    expect(a.invoice_import_issues.items[0]).toEqual(
+      expect.objectContaining({ id: 1, pattern: 'P1' }),
+    );
   });
 
   describe('contabilità non aggiornata', () => {

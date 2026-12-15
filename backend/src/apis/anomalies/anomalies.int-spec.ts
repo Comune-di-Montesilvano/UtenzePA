@@ -177,7 +177,7 @@ describe('AnomaliesService (integrazione)', () => {
 
   it('a DB vuoto ogni categoria è vuota, con il conteggio uguale alle voci', async () => {
     const a = await run();
-    expect(Object.keys(a)).toHaveLength(57);
+    expect(Object.keys(a)).toHaveLength(56);
     for (const list of Object.values(a)) expect(list).toEqual({ count: 0, items: [] });
   });
 
@@ -510,16 +510,21 @@ describe('AnomaliesService (integrazione)', () => {
     expect(ids(a, 'active_utilities_without_chapter')).toEqual([noChapter]);
   });
 
-  it('invoice_lines_without_utility: solo fatture valide senza contratto', async () => {
+  it('invoice_lines_without_utility: fatture valide senza contratto, una voce per codice', async () => {
     const inv = await insertInvoice(ds);
     await insertInvoiceLine(ds, inv, 5, { supply_code: 'POD1' });
+    await insertInvoiceLine(ds, inv, 2.5, { supply_code: 'POD1' });
+    // Già segnalata dall'import come utenza sconosciuta: una voce sola, là.
+    const known = await insertInvoice(ds);
+    await insertInvoiceLine(ds, known, 4, { supply_code: 'POD2' });
+    await issue(await message(), 'UNKNOWN_UTILITY', { invoice_id_fk: known });
     await insertInvoiceLine(ds, inv, 6, { utility_id_fk: await utility() });
     await insertInvoiceLine(ds, await insertInvoice(ds, { contratto_id_fk: await contract() }), 7);
     await insertInvoiceLine(ds, await insertInvoice(ds, { sdi_status: 'REJECTED' }), 8);
     await insertInvoiceLine(ds, await insertInvoice(ds, { deleted: 1 }), 9);
     const [{ invoice_id }] = await ds.query('SELECT invoice_id FROM invoices WHERE id = ?', [inv]);
     expect((await run()).invoice_lines_without_utility.items).toEqual([
-      { invoice_id: inv, number: invoice_id, supply_code: 'POD1', amount: 5 },
+      { invoice_id: inv, number: invoice_id, supply_code: 'POD1', amount: 7.5 },
     ]);
   });
 
@@ -844,7 +849,7 @@ describe('AnomaliesService (integrazione)', () => {
       ]);
     });
 
-    it('invoice_import_issues e utilities_with_meter_mismatch: ricontrollate al momento', async () => {
+    it('invoice_import_issues: ricontrollate al momento, METER_MISMATCH vecchie nascoste', async () => {
       const m = await message();
       const plain = await issue(m, 'TOTAL_MISMATCH');
       await issue(m, 'TOTAL_MISMATCH', { muted: 1 });
@@ -860,16 +865,13 @@ describe('AnomaliesService (integrazione)', () => {
       await insertInvoiceLine(ds, fixed, 1, { utility_id_fk: await utility() });
       await issue(m, 'UNKNOWN_UTILITY', { invoice_id_fk: fixed });
       const meter = await utility({ meter_number: '00123' });
-      const mismatch = await issue(m, 'METER_MISMATCH', { utility_id_fk: meter, value: '124' });
+      await issue(m, 'METER_MISMATCH', { utility_id_fk: meter, value: '124' });
       await issue(m, 'METER_MISMATCH', {
         utility_id_fk: await utility({ meter_number: '123' }),
         value: '0 0123',
       });
       const a = await run();
-      expect(ids(a, 'invoice_import_issues')).toEqual([mismatch, plain, unknown]);
-      expect(a.utilities_with_meter_mismatch.items).toEqual([
-        expect.objectContaining({ id: meter }),
-      ]);
+      expect(ids(a, 'invoice_import_issues')).toEqual([plain, unknown]);
     });
   });
 
@@ -1047,6 +1049,13 @@ describe('AnomaliesService (integrazione)', () => {
     await insertInvoice(ds, { contratto_id_fk: c, total_amount: 0 });
     await insertInvoice(ds, { total_amount: 50 });
     await insertInvoice(ds, { contratto_id_fk: c, total_amount: 50, sdi_status: 'REJECTED' });
+    // Nota di credito da compensare: niente quota per regola, non si segnala.
+    await insertInvoice(ds, {
+      contratto_id_fk: c,
+      invoice_date: '2025-05-01',
+      total_amount: -20,
+      payment_status: 'TO_COMPENSATE',
+    });
     expect((await run()).invoices_without_commitment.items).toEqual([
       expect.objectContaining({ id: ambiguous, contract_id: c, amount: 50, reason: 'AMBIGUOUS' }),
       expect.objectContaining({ id: noCommitments, amount: 30, reason: 'NO_COMMITMENTS' }),

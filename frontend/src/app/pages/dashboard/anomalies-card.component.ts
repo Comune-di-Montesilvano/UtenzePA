@@ -13,7 +13,8 @@ import {InvoicePatternsService} from '../invoice-import/invoice-patterns.service
 import {EntityNavigatorService} from '../../core/services/entity-navigator.service';
 import {sinceDays} from '../../core/components/entity-sheet/sheet-utils';
 import {Anomalies, AnomaliesService, DERIVATION_REASON_LABEL} from '../../core/services/anomalies.service';
-import {importIssueLabel} from '../invoice-import/import-issues';
+import {forkJoin} from 'rxjs';
+import {groupImportIssues, ImportIssueGroup, importIssueLabel} from '../invoice-import/import-issues';
 import {formatEuro} from '../../core/helpers/number-format';
 
 const formatDate = (iso: string | null): string => {
@@ -1040,30 +1041,32 @@ const ANOMALY_GROUPS: Record<string, readonly (keyof Anomalies)[]> = {
                 <mat-expansion-panel>
                   <mat-expansion-panel-header>
                     <mat-panel-title>
-                      <span class="anomaly-count warn">{{ data.invoice_import_issues.count }}</span>
+                      <span class="anomaly-count warn">{{ issueGroups(data.invoice_import_issues.items).length }}</span>
                       Differenze trovate dall'import fatture
                     </mat-panel-title>
                   </mat-expansion-panel-header>
                   <ul class="anomaly-list">
-                    @for (d of data.invoice_import_issues.items; track $index) {
+                    <!-- Stessa causa su più fatture: una voce, con le fatture contate. -->
+                    @for (g of issueGroups(data.invoice_import_issues.items); track g.key) {
+                      @let d = g.items[0];
                       @if (d.type === 'PDF_DATA_MISSING' || d.type === 'READING_DECREASING' || d.type === 'PATTERN_AMBIGUOUS') {
                         <!-- PDF o pattern da controllare nell'editor; caso isolato: si silenzia. -->
                         <li (click)="openPatternEditor(d.message_id)">
-                          {{ issueLabel(d.type) }} · {{ d.number || 'senza fattura' }} · {{ d.detail }}
+                          {{ issueLabel(d.type) }} · {{ issueWhere(g) }} · {{ d.detail }}
                           @if (canEdit) {
                             <button mat-icon-button class="mute-button" matTooltip="Silenzia: dati registrati a mano"
-                                    aria-label="Silenzia la segnalazione" (click)="$event.stopPropagation(); muteIssue(d.id)">
+                                    aria-label="Silenzia la segnalazione" (click)="$event.stopPropagation(); muteIssue(issueIds(g))">
                               <mat-icon>notifications_off</mat-icon>
                             </button>
                           }
                         </li>
                       } @else {
                         <li (click)="d.utility_id ? openUtility(d.utility_id) : d.invoice_id ? openInvoice(d.invoice_id) : openInvoiceImport()">
-                          {{ issueLabel(d.type) }} · {{ d.number || 'senza fattura' }} · {{ d.detail }}
+                          {{ issueLabel(d.type) }} · {{ issueWhere(g) }} · {{ d.detail }}
                           @if (canEdit && d.type === 'UTILITY_NOT_ACTIVE') {
                             <!-- Bolletta di chiusura o conguaglio legittimo: si silenzia. -->
                             <button mat-icon-button class="mute-button" matTooltip="Silenzia: fattura verificata"
-                                    aria-label="Silenzia la segnalazione" (click)="$event.stopPropagation(); muteIssue(d.id)">
+                                    aria-label="Silenzia la segnalazione" (click)="$event.stopPropagation(); muteIssue(issueIds(g))">
                               <mat-icon>notifications_off</mat-icon>
                             </button>
                           }
@@ -1230,19 +1233,41 @@ export class AnomaliesCardComponent implements OnInit {
 
   issueLabel = importIssueLabel;
 
-  muteIssue(id: number): void {
+  // Raggruppate una volta per risposta (stesso array = stessi gruppi).
+  private groupedFrom: unknown = null;
+  private grouped: ImportIssueGroup<Anomalies['invoice_import_issues']['items'][number]>[] = [];
+  issueGroups(items: Anomalies['invoice_import_issues']['items']) {
+    if (items !== this.groupedFrom) {
+      this.groupedFrom = items;
+      this.grouped = groupImportIssues(items);
+    }
+    return this.grouped;
+  }
+
+  issueWhere(g: ImportIssueGroup<{number: string | null}>): string {
+    const where = g.items.length > 1 ? `${g.items.length} fatture` : (g.items[0].number || 'senza fattura');
+    return g.pattern ? `${where} (pattern ${g.pattern})` : where;
+  }
+
+  issueIds(g: ImportIssueGroup<{id: number}>): number[] {
+    return g.items.map((i) => i.id);
+  }
+
+  muteIssue(ids: number[]): void {
     this.dialog
       .open(ConfirmDialogComponent, {
         data: {
           title: 'Silenziare la segnalazione?',
-          message: 'Non comparirà più per questa fattura, anche se viene rielaborata. Usala quando i dati sono stati registrati a mano.',
+          message: ids.length > 1
+            ? `Non comparirà più per queste ${ids.length} fatture, anche se vengono rielaborate. Usala quando i dati sono stati registrati a mano.`
+            : 'Non comparirà più per questa fattura, anche se viene rielaborata. Usala quando i dati sono stati registrati a mano.',
           confirmLabel: 'Silenzia',
         },
       })
       .afterClosed()
       .subscribe(ok => {
         if (!ok) return;
-        this.patterns.muteIssue(id).subscribe({
+        forkJoin(ids.map((id) => this.patterns.muteIssue(id))).subscribe({
           next: () => this.load(),
           error: err => this.toast.add({severity: 'error', summary: 'Errore', detail: err?.error?.message ?? 'Segnalazione non silenziata.'}),
         });

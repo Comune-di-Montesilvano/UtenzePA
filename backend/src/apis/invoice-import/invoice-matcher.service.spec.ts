@@ -163,7 +163,9 @@ describe('InvoiceMatcher', () => {
     expect(result.issues).toEqual([
       expect.objectContaining({
         type: ImportIssueType.CIG_MISMATCH,
-        detail: 'CIG fattura CD87654321, contratto AB12345678',
+        detail: expect.stringMatching(
+          /^CIG CD87654321 della fattura su nessun contratto.*CIG AB12345678/,
+        ),
       }),
     ]);
   });

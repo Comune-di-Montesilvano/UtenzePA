@@ -142,9 +142,8 @@ export interface Anomalies {
     type: string;
     detail: string;
     utility_id: number | null;
+    pattern: string | null;
   }>;
-  // Utenze con fatture ferme perché la matricola in fattura è diversa.
-  utilities_with_meter_mismatch: AnomalyList<{ id: number; utility_id: string; detail: string }>;
   commitments_overspent: AnomalyList<CommitmentAnomaly>;
   commitments_without_contract: AnomalyList<CommitmentAnomaly>;
   commitments_without_amount: AnomalyList<CommitmentAnomaly>;
@@ -654,6 +653,7 @@ export class AnomaliesService {
           type: String(r.type),
           detail: String(r.detail),
           utility_id: r.utility_id == null ? null : Number(r.utility_id),
+          pattern: (r.pattern as string) ?? null,
         })),
       ),
       commitments_overspent: list(
@@ -766,20 +766,6 @@ export class AnomaliesService {
           imported: !!Number(r.imported),
         })),
       ),
-      utilities_with_meter_mismatch: list([
-        ...new Map(
-          importIssues
-            .filter((r) => r.type === 'METER_MISMATCH' && r.utility_id != null)
-            .map((r) => [
-              Number(r.utility_id),
-              {
-                id: Number(r.utility_id),
-                utility_id: String(r.utility_code),
-                detail: String(r.detail),
-              },
-            ]),
-        ).values(),
-      ]),
       assets_without_cadastre: assetItems(withoutCadastre),
       assets_without_mef_id: assetItems(withoutMefId),
       units_without_subordinate: assetItems(withoutSubordinate),

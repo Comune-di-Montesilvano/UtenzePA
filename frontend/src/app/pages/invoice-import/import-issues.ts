@@ -46,3 +46,27 @@ export const INVOICE_ISSUE_SIGNAL_TYPES: ImportIssueType[] = [
 
 export const importIssueLabel = (type: string): string =>
   IMPORT_ISSUE_LABELS[type as ImportIssueType] ?? type;
+
+export interface ImportIssueGroup<T> {
+  key: string;
+  type: string;
+  detail: string;
+  pattern: string | null;
+  items: T[];
+}
+
+// Stessa causa (tipo, testo e pattern) = una voce sola, con le fatture contate:
+// es. «letture non trovate» dello stesso pattern su 30 fatture. Ordine del primo.
+export function groupImportIssues<T extends {type: string; detail: string; pattern?: string | null}>(
+  items: T[],
+): ImportIssueGroup<T>[] {
+  const groups = new Map<string, ImportIssueGroup<T>>();
+  for (const item of items) {
+    const pattern = item.pattern ?? null;
+    const key = `${item.type}|${pattern ?? ''}|${item.detail}`;
+    const group = groups.get(key) ?? {key, type: item.type, detail: item.detail, pattern, items: []};
+    group.items.push(item);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
