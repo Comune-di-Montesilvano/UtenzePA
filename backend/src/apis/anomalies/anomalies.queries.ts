@@ -398,7 +398,7 @@ export function utilitiesWithoutChapter(m: EntityManager): Promise<Row[]> {
 
 // Righe senza utenza né contratto in testata: quelle di una fattura con contratto
 // (canoni, servizi del contratto) sono del contratto e non sono un'anomalia.
-export function linesWithoutUtility(m: EntityManager): Promise<Row[]> {
+export function linesWithoutUtility(m: EntityManager, from: string): Promise<Row[]> {
   return qb(m)
     .from('invoice_lines', 'il')
     .innerJoin(
@@ -413,6 +413,7 @@ export function linesWithoutUtility(m: EntityManager): Promise<Row[]> {
       'il.amount AS amount',
     ])
     .where('il.utility_id_fk IS NULL AND i.contratto_id_fk IS NULL')
+    .andWhere('i.invoice_date >= :from', { from })
     .orderBy('i.invoice_date', 'DESC')
     .addOrderBy('i.id')
     .getRawMany();
@@ -672,7 +673,7 @@ export function pendingSupplyEvents(m: EntityManager): Promise<Row[]> {
 }
 
 // Righe con utenza di fatture valide degli ultimi 12 mesi.
-export function recentUtilityLines(m: EntityManager, today: string): Promise<Row[]> {
+export function recentUtilityLines(m: EntityManager, today: string, from: string): Promise<Row[]> {
   return qb(m)
     .from('invoice_lines', 'il')
     .innerJoin(
@@ -693,6 +694,7 @@ export function recentUtilityLines(m: EntityManager, today: string): Promise<Row
     .where('COALESCE(il.period_end, i.invoice_date) >= CAST(:today AS DATE) - INTERVAL 12 MONTH', {
       today,
     })
+    .andWhere('i.invoice_date >= :from', { from })
     .getRawMany();
 }
 
@@ -715,6 +717,15 @@ export function supplyEvents(m: EntityManager, utilityIds: number[]): Promise<Ro
     ])
     .where('e.deleted = 0 AND e.utility_id_fk IN (:...utilityIds)', { utilityIds })
     .getRawMany();
+}
+
+// Da quando i dati sono completi (impostazione dell'ente), null = nessun limite.
+export function dataCompleteFrom(m: EntityManager): Promise<Row | undefined> {
+  return qb(m)
+    .from('app_settings', 's')
+    .select("DATE_FORMAT(s.data_complete_from, '%Y-%m-%d')", 'data_complete_from')
+    .where('s.id = 1')
+    .getRawOne();
 }
 
 export function invoiceImportState(m: EntityManager): Promise<Row | undefined> {
@@ -886,7 +897,7 @@ export function sharesMismatch(m: EntityManager): Promise<Row[]> {
 // Fatture con contratto che il ricalcolo lascia senza quota (importo diverso da 0),
 // con periodo complessivo delle righe ed esercizi con annualità del contratto:
 // la competenza si calcola in TS con la stessa regola del ricalcolo.
-export function invoicesWithoutCommitment(m: EntityManager): Promise<Row[]> {
+export function invoicesWithoutCommitment(m: EntityManager, from: string): Promise<Row[]> {
   const q = qb(m).from('invoices', 'i');
   const lines = (select: string) =>
     q
@@ -925,12 +936,16 @@ export function invoicesWithoutCommitment(m: EntityManager): Promise<Row[]> {
     .where(`i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND i.contratto_id_fk IS NOT NULL`)
     .andWhere(`NOT EXISTS ${shares}`)
     .andWhere(`${amount} <> 0`)
+    .andWhere('i.invoice_date >= :from', { from })
     .orderBy('i.invoice_date', 'DESC')
     .addOrderBy('i.id', 'DESC')
     .getRawMany();
 }
 
-export function accountingCommitmentsWithoutContract(m: EntityManager): Promise<Row[]> {
+export function accountingCommitmentsWithoutContract(
+  m: EntityManager,
+  fromYear: number,
+): Promise<Row[]> {
   const q = qb(m).from('budget_commitments', 'bc');
   const contracts = q
     .subQuery()
@@ -946,6 +961,7 @@ export function accountingCommitmentsWithoutContract(m: EntityManager): Promise<
       'bc.commitment_sub AS commitment_sub',
     ])
     .where(`bc.deleted = 0 AND bc.source = 'ACCOUNTING' AND NOT EXISTS ${contracts}`)
+    .andWhere('bc.commitment_year >= :fromYear', { fromYear })
     .orderBy('bc.commitment_year', 'DESC')
     .addOrderBy('bc.commitment_num')
     .addOrderBy('bc.commitment_sub')
@@ -1015,7 +1031,7 @@ export function remoteMetersStale(m: EntityManager, today: string, days: number)
 // Fatture dal 1° gennaio di `fromYear` senza righe e senza contratto: la spesa
 // non finisce su nessuna utenza, immobile o contratto (il capitolo può tornare
 // dalle quote d'impegno). Importo diverso da 0, compensate e stornate escluse.
-export function invoicesWithoutAttribution(m: EntityManager, fromYear: number): Promise<Row[]> {
+export function invoicesWithoutAttribution(m: EntityManager, from: string): Promise<Row[]> {
   const q = qb(m).from('invoices', 'i');
   const lines = q
     .subQuery()
@@ -1035,7 +1051,7 @@ export function invoicesWithoutAttribution(m: EntityManager, fromYear: number): 
     .addSelect("DATE_FORMAT(i.invoice_date, '%Y-%m-%d')", 'date')
     .where(`i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND ${NOT_OFFSET_SQL('i')}`)
     .andWhere('i.contratto_id_fk IS NULL AND i.total_amount <> 0')
-    .andWhere('i.invoice_date >= :from', { from: `${fromYear}-01-01` })
+    .andWhere('i.invoice_date >= :from', { from })
     .andWhere(`NOT EXISTS ${lines}`)
     .orderBy('i.invoice_date', 'DESC')
     .addOrderBy('i.id', 'DESC')
@@ -1052,6 +1068,7 @@ export function invoicesLiquidatedUnpaid(
   year: number,
   mandateDays: number,
   invoiceDays: number,
+  from: string,
 ): Promise<Row[]> {
   return qb(m)
     .from('invoices', 'i')
@@ -1068,6 +1085,7 @@ export function invoicesLiquidatedUnpaid(
     .where(`i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND i.payment_status = :liquidated`, {
       liquidated: PaymentStatus.LIQUIDATED,
     })
+    .andWhere('i.invoice_date >= :from', { from })
     .andWhere(
       `IF(l.mandate_date IS NULL,
           i.invoice_date < DATE_SUB(CAST(:today AS DATE), INTERVAL :invoiceDays DAY),
@@ -1085,7 +1103,11 @@ export function invoicesLiquidatedUnpaid(
 
 // Fatture con righe la cui somma si scosta dal totale di più di `tolerance`
 // euro; `imported` = arrivata dalla PEC (da controllare il pattern).
-export function invoicesTotalMismatch(m: EntityManager, tolerance: number): Promise<Row[]> {
+export function invoicesTotalMismatch(
+  m: EntityManager,
+  tolerance: number,
+  from: string,
+): Promise<Row[]> {
   const q = qb(m).from('invoices', 'i');
   const imported = q
     .subQuery()
@@ -1114,6 +1136,7 @@ export function invoicesTotalMismatch(m: EntityManager, tolerance: number): Prom
     .addSelect(`EXISTS ${imported}`, 'imported')
     .where(`i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND i.total_amount IS NOT NULL`)
     .andWhere('ABS(i.total_amount - t.line_total) > :tolerance', { tolerance })
+    .andWhere('i.invoice_date >= :from', { from })
     .orderBy('i.invoice_date', 'DESC')
     .addOrderBy('i.id', 'DESC')
     .getRawMany();

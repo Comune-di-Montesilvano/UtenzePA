@@ -197,6 +197,26 @@ describe('ConsumptionLinker (integrazione)', () => {
       expect(rows[2].invoice_id_fk).toBe(invoice);
     });
 
+    it('decrescente rispetto a una stima o a una lettura prima dei dati completi: si importa', async () => {
+      const u = await insertUtility(ds);
+      await reading(u, '2023-02-08', 1927);
+      await reading(u, '2025-05-31', 500, { is_estimated: 1 });
+      await ds.query(
+        "INSERT INTO app_settings (id, data_complete_from) VALUES (1, '2024-01-01') ON DUPLICATE KEY UPDATE data_complete_from = '2024-01-01'",
+      );
+      try {
+        const result = await link(
+          await insertInvoice(ds),
+          [],
+          new Map([[u, [{ date: '2025-06-30', value: 88, estimated: false }]]]),
+        );
+        expect(result.issues).toEqual([]);
+        expect((await live(u)).map((r: Record<string, unknown>) => r.reading_value)).toContain(88);
+      } finally {
+        await ds.query('UPDATE app_settings SET data_complete_from = NULL WHERE id = 1');
+      }
+    });
+
     it('cambio contatore (matricola diversa): la lettura riparte e si importa', async () => {
       const u = await insertUtility(ds);
       await reading(u, '2025-01-31', 900, { meter_number: 'OLD' });

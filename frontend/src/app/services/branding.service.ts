@@ -15,6 +15,8 @@ export interface Branding {
   favicon_mime: string | null;
   // false = catasto senza sezioni: campo «Sezione» nascosto.
   cadastral_sections: boolean;
+  // Dati completi da (avvio di UtenzePA), 'AAAA-MM-GG'; null = nessun limite.
+  data_complete_from?: string | null;
 }
 
 export interface UpdateBrandingPayload extends Partial<Branding> {

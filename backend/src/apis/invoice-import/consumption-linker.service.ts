@@ -202,8 +202,8 @@ export class ConsumptionLinker {
    * Letture della fattura come rilevazioni a data, collegate alla fattura. Una
    * lettura alla stessa data c'è già (es. la finale della fattura precedente):
    * non si duplica, ma una stima diventa reale. Le proprie letture non più in
-   * fattura si tolgono. Una lettura più bassa della precedente sullo stesso
-   * contatore non si importa: diventa una segnalazione.
+   * fattura si tolgono. Una lettura più bassa della precedente reale sullo stesso
+   * contatore (dalla data dei dati completi) non si importa: diventa una segnalazione.
    */
   private async linkReadings(
     manager: EntityManager,

@@ -1,4 +1,5 @@
-import { IsBoolean, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, Matches, MaxLength, ValidateIf } from 'class-validator';
+import { DateOnly } from '@/common/decorators/date-only.decorator';
 
 const COORDINATE_REGEX = /^-?\d{1,3}(\.\d+)?$/;
 
@@ -56,6 +57,12 @@ export class UpdateBrandingDto {
   @IsOptional()
   @IsBoolean()
   cadastral_sections?: boolean;
+
+  // null = nessun limite.
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @DateOnly()
+  data_complete_from?: string | null;
 }
 
 export { ALLOWED_MIME };
