@@ -12,7 +12,7 @@ type Row = Record<string, unknown>;
 // confronto correlato la REGEXP girava per ogni coppia liquidazione × fattura (40 s).
 // Liquidazioni con riferimento a fattura, su impegni di UtenzePA, che non
 // trovano fattura né per IdentificativoSdI né per fornitore + numero + data.
-export function liquidationsUnmatched(m: EntityManager): Promise<Row[]> {
+export function liquidationsUnmatched(m: EntityManager, from: string): Promise<Row[]> {
   return m.query(
     `WITH k AS (
        SELECT DISTINCT i.invoice_date AS invoice_date, COALESCE(NULLIF(t.vat_number, ''), t.tax_code) AS vat,
@@ -24,11 +24,12 @@ export function liquidationsUnmatched(m: EntityManager): Promise<Row[]> {
        FROM acc_liquidations l
        JOIN budget_commitments bc ON bc.deleted = 0 AND bc.commitment_year = l.commitment_year
             AND bc.commitment_num = l.commitment_num AND bc.commitment_sub = l.commitment_sub
-      WHERE l.cancelled = 0 AND l.invoice_number IS NOT NULL
+      WHERE l.cancelled = 0 AND l.invoice_number IS NOT NULL AND COALESCE(l.invoice_date, '9999-12-31') >= ?
         AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.deleted = 0 AND ${NOT_REJECTED_SQL('i')}
               AND l.sdi_identifier IS NOT NULL AND i.sdi_identifier = l.sdi_identifier)
         AND NOT EXISTS (SELECT 1 FROM k WHERE k.invoice_date = l.invoice_date AND k.vat = l.supplier_vat
               AND k.number = TRIM(LEADING '0' FROM REGEXP_REPLACE(UPPER(l.invoice_number), '[^A-Z0-9]', '')))
       ORDER BY l.invoice_date DESC, l.liquidation_key`,
+    [from],
   );
 }

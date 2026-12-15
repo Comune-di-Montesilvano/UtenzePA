@@ -202,7 +202,11 @@ describe('AnomaliesService', () => {
       },
     ]);
     const a = await run();
-    expect(mq.recentUtilityLines).toHaveBeenCalledWith(expect.anything(), '2026-10-19');
+    expect(mq.recentUtilityLines).toHaveBeenCalledWith(
+      expect.anything(),
+      '2026-10-19',
+      '1000-01-01',
+    );
     expect(mq.supplyEvents).toHaveBeenCalledWith(expect.anything(), [9]);
     expect(a.invoices_outside_supply_periods.items).toEqual([
       expect.objectContaining({ invoice_id: 1, period: '01/08/2026–31/08/2026' }),
@@ -687,7 +691,7 @@ describe('AnomaliesService', () => {
     const a = await run();
     expect(mq.invoicesWithoutAttribution).toHaveBeenCalledWith(
       expect.anything(),
-      chapterYear.currentYear() - 1,
+      `${chapterYear.currentYear() - 1}-01-01`,
     );
     expect(a.invoices_without_attribution.count).toBe(4);
     expect(a.invoices_without_attribution.items).toEqual([
@@ -727,8 +731,9 @@ describe('AnomaliesService', () => {
       chapterYear.currentYear(),
       60,
       120,
+      '1000-01-01',
     );
-    expect(mq.invoicesTotalMismatch).toHaveBeenCalledWith(expect.anything(), 1);
+    expect(mq.invoicesTotalMismatch).toHaveBeenCalledWith(expect.anything(), 1, '1000-01-01');
     expect(a.invoices_liquidated_unpaid.items).toEqual([
       { id: 7, number: 'L7', date: '2025-11-30', amount: 66.5, mandate_date: '2026-01-15' },
       { id: 8, number: 'L8', date: '2025-03-01', amount: 0, mandate_date: null },
@@ -754,5 +759,24 @@ describe('AnomaliesService', () => {
       expect.anything(),
       '2026-01-01',
     );
+  });
+
+  it('dati completi da: le anomalie su fatture, liquidazioni e impegni partono da lì', async () => {
+    mq.dataCompleteFrom.mockResolvedValueOnce({ data_complete_from: '2026-07-26' });
+    await run();
+    const from = '2026-07-26';
+    expect(mq.invoicesWithoutCommitment).toHaveBeenLastCalledWith(expect.anything(), from);
+    expect(mq.invoicesWithoutAttribution).toHaveBeenLastCalledWith(expect.anything(), from);
+    expect(mq.invoicesTotalMismatch).toHaveBeenLastCalledWith(expect.anything(), 1, from);
+    expect(mq.invoicesLiquidatedUnpaid.mock.lastCall?.[5]).toBe(from);
+    expect(mq.linesWithoutUtility).toHaveBeenLastCalledWith(expect.anything(), from);
+    expect(mq.recentUtilityLines.mock.lastCall?.[2]).toBe(from);
+    expect(mq.accountingCommitmentsWithoutContract).toHaveBeenLastCalledWith(
+      expect.anything(),
+      2026,
+    );
+    expect(ms.liquidationsUnmatched).toHaveBeenLastCalledWith(expect.anything(), from);
+    // Il limite più recente vince: 365 giorni fa è prima dell'avvio.
+    expect(ms.utilitiesPaidOnOtherChapters.mock.lastCall?.[1] >= from).toBe(true);
   });
 });

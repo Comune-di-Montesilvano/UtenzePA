@@ -155,6 +155,8 @@ export async function readingOn(
 }
 
 // Lettura precedente dell'utenza (per data): una lettura nuova non può essere più bassa.
+// Solo letture reali (una stima più alta del dato vero non blocca) e non anteriori
+// alla data dei dati completi (prima: altro contatore o dati parziali).
 export async function previousReading(
   m: EntityManager,
   utilityId: number,
@@ -171,6 +173,10 @@ export async function previousReading(
       reading: ConsumptionKind.READING,
     })
     .andWhere('c.deleted = 0 AND c.reading_value IS NOT NULL AND c.reading_date < :date', { date })
+    .andWhere('c.is_estimated = 0')
+    .andWhere(
+      "c.reading_date >= COALESCE((SELECT s.data_complete_from FROM app_settings s WHERE s.id = 1), '1000-01-01')",
+    )
     .orderBy('c.reading_date', 'DESC')
     .addOrderBy('c.id', 'DESC')
     .limit(1)

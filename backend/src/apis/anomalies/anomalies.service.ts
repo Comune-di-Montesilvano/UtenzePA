@@ -315,6 +315,9 @@ const ROME_DAY = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 });
 
+// Nessuna data di dati completi: nessun limite.
+const NO_DATA_LIMIT = '1000-01-01';
+
 // 'AAAA-MM-GG' di n giorni fa, contati dal giorno di Roma (MySQL gira in UTC).
 function romeDaysAgo(n: number): string {
   const [y, m, d] = ROME_DAY.format(new Date()).split('-').map(Number);
@@ -347,6 +350,12 @@ export class AnomaliesService {
   async getAnomalies(): Promise<Anomalies> {
     const m = this.dataSource.manager;
     const today = romeDay(this.now());
+    // Dati completi da (avvio di UtenzePA): prima ci sono solo dati parziali,
+    // le anomalie su fatture, liquidazioni e impegni non li guardano.
+    const completeFrom =
+      ((await q.dataCompleteFrom(m))?.data_complete_from as string | null | undefined) ?? null;
+    const dataFrom = completeFrom ?? NO_DATA_LIMIT;
+    const notBefore = (day: string): string => (dataFrom > day ? dataFrom : day);
     const contractsWithoutCig = await q.contractsWithoutCig(m);
     const withoutContract = await typed<UtilityAnomaly>(q.utilitiesWithoutContract(m));
     const withoutCigContract = await typed<UtilityAnomaly>(q.utilitiesWithoutCigContract(m));
@@ -377,7 +386,7 @@ export class AnomaliesService {
     const rentedWithoutPassive = await typed<AssetRow>(q.rentedWithoutPassive(m));
     const uncommitted = await q.utilitiesWithUncommittedChapter(m);
     const withoutChapter = await q.utilitiesWithoutChapter(m);
-    const withoutUtility = await q.linesWithoutUtility(m);
+    const withoutUtility = await q.linesWithoutUtility(m, dataFrom);
 
     // Capitoli sull'esercizio in corso (scheda capitolo, roadmap voce 20).
     const year = currentYear();
@@ -466,7 +475,7 @@ export class AnomaliesService {
 
     // Fatture fuori dai periodi di attività: righe degli ultimi 12 mesi con
     // utenza, poi lo storico di quelle utenze; il confronto è in Node.
-    const invoiceLines = await q.recentUtilityLines(m, today);
+    const invoiceLines = await q.recentUtilityLines(m, today, dataFrom);
     const lineUtilityIds = [...new Set(invoiceLines.map((r) => Number(r.utility_id)))];
     const eventRows = lineUtilityIds.length ? await q.supplyEvents(m, lineUtilityIds) : [];
     const eventsByUtility = new Map<number, SupplyEventLike[]>();
@@ -533,22 +542,29 @@ export class AnomaliesService {
     const importIssues = await q.importIssues(m);
     const commitmentRows = await q.commitmentsCheck(m, year);
     const sharesMismatch = await q.sharesMismatch(m);
-    const withoutCommitment = await q.invoicesWithoutCommitment(m);
-    const withoutAttribution = await q.invoicesWithoutAttribution(m, year - 1);
+    const withoutCommitment = await q.invoicesWithoutCommitment(m, dataFrom);
+    const withoutAttribution = await q.invoicesWithoutAttribution(
+      m,
+      notBefore(`${year - 1}-01-01`),
+    );
     const liquidatedUnpaid = await q.invoicesLiquidatedUnpaid(
       m,
       today,
       year,
       UNPAID_MANDATE_DAYS,
       UNPAID_INVOICE_DAYS,
+      dataFrom,
     );
-    const totalMismatch = await q.invoicesTotalMismatch(m, TOTAL_MISMATCH_TOLERANCE);
-    const accLiquidations = await liquidationsUnmatched(m);
-    const accCommitments = await q.accountingCommitmentsWithoutContract(m);
+    const totalMismatch = await q.invoicesTotalMismatch(m, TOTAL_MISMATCH_TOLERANCE, dataFrom);
+    const accLiquidations = await liquidationsUnmatched(m, dataFrom);
+    const accCommitments = await q.accountingCommitmentsWithoutContract(
+      m,
+      Number(dataFrom.slice(0, 4)),
+    );
     const accState = await q.accountingImportState(m);
     const draftOverdue = await q.draftsOverdue(m);
     const forecastRows = await q.chapterForecastRows(m, year);
-    const paidElsewhere = await utilitiesPaidOnOtherChapters(m, romeDaysAgo(365));
+    const paidElsewhere = await utilitiesPaidOnOtherChapters(m, notBefore(romeDaysAgo(365)));
     const inCharge = await q.utilitiesInChargeList(m);
     const remoteStale = await typed<UtilityAnomaly & { last_reading: string | null }>(
       q.remoteMetersStale(m, romeDay(this.now()), REMOTE_READING_STALE_DAYS),

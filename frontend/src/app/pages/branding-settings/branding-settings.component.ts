@@ -5,10 +5,19 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatDatepickerModule } from '@angular/material/datepicker';
+import { toIsoDate } from '../../core/helpers/date.helper';
 import { LocationMapComponent } from '../../core/components/location-map.component';
 import { BrandingService } from '../../services/branding.service';
 import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
+
+// 'AAAA-MM-GG' = giorno locale.
+const toDate = (iso?: string | null): Date | null => {
+  if (!iso) return null;
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
 
 @Component({
   selector: 'app-branding-settings',
@@ -20,6 +29,7 @@ import { ToastService } from '../../core/services/toast.service';
     MatInputModule,
     MatButtonModule,
     MatCheckboxModule,
+    MatDatepickerModule,
     LocationMapComponent,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -42,6 +52,7 @@ export class BrandingSettingsComponent {
     default_latitude: [this.current.default_latitude],
     default_longitude: [this.current.default_longitude],
     cadastral_sections: [this.current.cadastral_sections !== false],
+    data_complete_from: [toDate(this.current.data_complete_from)],
   });
 
   constructor() {
@@ -90,6 +101,7 @@ export class BrandingSettingsComponent {
         default_latitude: raw.default_latitude ?? undefined,
         default_longitude: raw.default_longitude ?? undefined,
         cadastral_sections: raw.cadastral_sections ?? undefined,
+        data_complete_from: raw.data_complete_from ? toIsoDate(raw.data_complete_from) : null,
         logo: this.logoPreview !== this.current.logo ? (this.logoPreview ?? undefined) : undefined,
         removeLogo: this.logoPreview === null && this.current.logo !== null,
         favicon:

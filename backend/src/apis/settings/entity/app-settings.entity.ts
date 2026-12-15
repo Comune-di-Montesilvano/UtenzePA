@@ -36,6 +36,12 @@ export class AppSettings {
   @Column({ type: 'boolean', default: true })
   cadastral_sections: boolean;
 
+  // Da quando i dati sono completi (avvio di UtenzePA): prima ci sono solo
+  // dati parziali, e le anomalie su fatture, liquidazioni e letture non li
+  // guardano. null = nessun limite.
+  @Column({ type: 'date', nullable: true })
+  data_complete_from: string | null;
+
   @UpdateDateColumn({ type: 'timestamp' })
   update_date: Date;
 

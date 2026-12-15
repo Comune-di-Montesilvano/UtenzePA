@@ -22,6 +22,15 @@
   <mat-checkbox formControlName="cadastral_sections">Il catasto dell'ente ha le sezioni</mat-checkbox>
   <p class="sheet-hint">Se non le ha, il campo «Sezione» delle unità catastali non compare nella scheda immobile, nell'elenco e nell'export.</p>
 
+  <h3>Dati completi</h3>
+  <mat-form-field appearance="outline">
+    <mat-label>Dati completi dal</mat-label>
+    <input matInput [matDatepicker]="completePicker" formControlName="data_complete_from" placeholder="GG/MM/AAAA">
+    <mat-datepicker-toggle matSuffix [for]="completePicker"></mat-datepicker-toggle>
+    <mat-datepicker #completePicker></mat-datepicker>
+  </mat-form-field>
+  <p class="sheet-hint">Giorno da cui UtenzePA riceve tutti i dati (avvio dell'import delle fatture dalla PEC). Prima i dati sono parziali: le segnalazioni su fatture, liquidazioni, impegni e letture del contatore non li considerano. Vuoto = nessun limite.</p>
+
   <h3>Logo</h3>
   @if (logoPreview) {
     <img [src]="logoPreview" alt="Logo ente" style="max-height:80px; display:block; margin-bottom:8px;">
