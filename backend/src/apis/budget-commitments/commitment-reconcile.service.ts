@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { OFFSET_STATUSES, PaymentStatus } from '@apis/invoices/enum/payment-status.enum';
-import { lineFiscalYear } from '@apis/spending/line-year';
+import { invoiceCompetenceYear } from '@apis/spending/line-year';
 import { dbDay } from '@/helpers/date.helpers';
 import { allocate, AllocCommitment, AllocInvoice, AllocShare } from './commitment-allocation';
 import { idList } from './id-list';
@@ -171,7 +171,10 @@ export class CommitmentReconcileService implements OnApplicationBootstrap {
       if (OFFSET_STATUSES.includes(r.payment_status as PaymentStatus) && !fixed.length) continue;
       const date = dbDay(r.date) ?? '';
       const chapters = [...new Set((parseJson<unknown[]>(r.chapters) ?? []).map(Number))];
-      const year = lineFiscalYear(dbDay(r.period_start), dbDay(r.period_end), date);
+      const year = invoiceCompetenceYear(
+        [{ period_start: dbDay(r.period_start), period_end: dbDay(r.period_end) }],
+        date,
+      );
       const auto = current.get(id);
       const fixedShares = fixed.map((f): AllocShare => ({
         commitment_id: Number(f.commitment_id),
