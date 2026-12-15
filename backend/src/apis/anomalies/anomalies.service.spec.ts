@@ -711,7 +711,14 @@ describe('AnomaliesService', () => {
         date: '2026-11-26',
         imported: '1',
       },
-      { id: '10', number: 'T10', total: '10.00', line_total: '7', date: '2026-11-20', imported: '0' },
+      {
+        id: '10',
+        number: 'T10',
+        total: '10.00',
+        line_total: '7',
+        date: '2026-11-20',
+        imported: '0',
+      },
     ]);
     const a = await run();
     expect(mq.invoicesLiquidatedUnpaid).toHaveBeenCalledWith(
