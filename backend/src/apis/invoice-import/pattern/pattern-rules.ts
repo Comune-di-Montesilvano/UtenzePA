@@ -771,6 +771,34 @@ function toNumber(value: string | null): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+// Scarto oltre il quale totale e righe non tornano (come l'anomalia invoices_total_mismatch).
+const TOTAL_TOLERANCE = 1;
+const SUMMARY_PATH = 'DatiBeniServizi/DatiRiepilogo';
+
+// Totale del documento coerente con le righe. Alcuni fornitori scrivono in
+// ImportoTotaleDocumento il totale prima dei crediti (righe negative a IVA 0,
+// es. «Gestione del credito»), mentre righe e riepilogo IVA li contano: se il
+// totale non torna con le righe e la somma dei riepiloghi (imponibili + imposte)
+// sì, e lo riduce, vale quella. Altrimenti il totale letto resta com'è.
+function consistentTotal(
+  tree: InvoiceDoc,
+  total: number | null,
+  lines: { amount: number }[],
+): number | null {
+  if (total === null || !lines.length) return total;
+  const linesTotal = round2(lines.reduce((sum, l) => sum + l.amount, 0));
+  if (Math.abs(total - linesTotal) <= TOTAL_TOLERANCE) return total;
+  const sum = (field: string) =>
+    headerSum(tree, { kind: 'field', path: `${SUMMARY_PATH}/${field}` });
+  const taxable = sum('ImponibileImporto');
+  const tax = sum('Imposta');
+  if (taxable === null) return total;
+  const summary = round2(taxable + (tax ?? 0));
+  // I crediti riducono il totale: stesso segno (o zero) e più piccolo in valore assoluto.
+  const reduces = Math.abs(summary) < Math.abs(total) && summary * total >= 0;
+  return reduces && Math.abs(summary - linesTotal) <= TOTAL_TOLERANCE ? summary : total;
+}
+
 // Somma dei valori del campo in testata (imponibile con più DatiRiepilogo).
 function headerSum(tree: InvoiceDoc, rule: Rule | undefined): number | null {
   if (!rule || (rule.kind !== 'field' && rule.kind !== 'fromHeader') || rule.where)
@@ -969,10 +997,11 @@ export function extract(
     };
   });
 
+  const documentAmount = consistentTotal(tree, total, lines);
   // Nota di credito: c'è chi scrive gli importi positivi e chi già negativi.
   // Il segno si decide sul documento (totale, altrimenti somma delle righe) e
   // vale per tutti gli importi: i segni tra le righe restano quelli dell'XML.
-  const documentSign = total ?? lines.reduce((sum, l) => sum + l.amount, 0);
+  const documentSign = documentAmount ?? lines.reduce((sum, l) => sum + l.amount, 0);
   const factor = creditNote && documentSign > 0 ? -1 : 1;
   const signed = (n: number | null) => (n === null || n === 0 ? n : n * factor);
   for (const l of lines) l.amount = signed(l.amount) ?? 0;
@@ -983,7 +1012,7 @@ export function extract(
     number: headerRule(tree, h.number, DEFAULTS.number) ?? '',
     date: isoDate(headerRule(tree, h.date, DEFAULTS.date, true)) ?? '',
     documentType,
-    total: signed(total),
+    total: signed(documentAmount),
     netAmount: signed(headerSum(tree, h.netAmount)),
     cig: headerRule(tree, h.cig),
     contractRef: headerRule(tree, h.contractRef),
