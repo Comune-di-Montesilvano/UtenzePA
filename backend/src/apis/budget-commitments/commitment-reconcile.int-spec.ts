@@ -177,6 +177,21 @@ describe('CommitmentReconcileService (integrazione)', () => {
     ]);
   });
 
+  it('conguaglio di più anni (periodo oltre un anno): competenza = anno della fattura', async () => {
+    const c = await contract();
+    const k = await commitment(1, { 2025: 100 }, [c]);
+    const settlement = await invoice(
+      c,
+      [
+        [30, '2023-01-05', '2023-06-30'],
+        [20, '2025-08-01', '2025-11-24'],
+      ],
+      { invoice_date: '2025-11-26' },
+    );
+    await service.reconcileAll();
+    expect(brief(await shares())).toEqual([[settlement, k, 2025, 50, 'AUTO']]);
+  });
+
   it('quote fisse (a mano o contabilità): niente quota automatica, quella residua tolta', async () => {
     const c = await contract();
     const k = await commitment(1, { 2025: 100 }, [c]);

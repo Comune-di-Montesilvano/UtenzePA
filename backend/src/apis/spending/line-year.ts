@@ -31,6 +31,12 @@ export function lineFiscalYear(
 
 // Competenza di una fattura: periodo complessivo delle righe (primo inizio,
 // ultima fine), altrimenti data fattura.
+// Competenza della fattura intera: dal periodo complessivo delle righe (primo
+// inizio, ultima fine). Periodo più lungo di un anno (conguagli di più esercizi):
+// anno della fattura, dove la ragioneria la paga di solito; se la paga altrove,
+// lo dirà la contabilità (quote ACCOUNTING).
+const LONG_PERIOD_DAYS = 366;
+
 export function invoiceCompetenceYear(
   periods: { period_start: string | null; period_end: string | null }[],
   invoiceDate: string,
@@ -42,6 +48,11 @@ export function invoiceCompetenceYear(
       .sort();
   const starts = days(periods.map((p) => p.period_start));
   const ends = days(periods.map((p) => p.period_end));
+  const first = starts[0];
+  const last = ends[ends.length - 1];
+  if (first && last && (utc(last) - utc(first)) / DAY_MS + 1 > LONG_PERIOD_DAYS) {
+    return yearOf(invoiceDate);
+  }
   return lineFiscalYear(starts[0] ?? null, ends[ends.length - 1] ?? null, invoiceDate);
 }
 

@@ -28,6 +28,27 @@ describe('invoiceCompetenceYear', () => {
     expect(invoiceCompetenceYear(periods, '2026-02-01')).toBe(2025);
   });
 
+  it('periodo più lungo di un anno (conguaglio di più esercizi): anno della fattura', () => {
+    const periods = [
+      { period_start: '2023-01-05', period_end: '2023-06-30' },
+      { period_start: '2026-08-11', period_end: '2026-11-24' },
+    ];
+    expect(invoiceCompetenceYear(periods, '2026-11-26')).toBe(2026);
+    // Un anno esatto (anche bisestile) segue ancora la regola dei giorni.
+    expect(
+      invoiceCompetenceYear(
+        [{ period_start: '2024-01-01', period_end: '2024-12-31' }],
+        '2025-02-01',
+      ),
+    ).toBe(2024);
+    expect(
+      invoiceCompetenceYear(
+        [{ period_start: '2024-12-01', period_end: '2025-12-01' }],
+        '2026-01-10',
+      ),
+    ).toBe(2025);
+  });
+
   it('senza periodi usa la data fattura', () => {
     expect(invoiceCompetenceYear([], '2026-02-01')).toBe(2026);
     expect(invoiceCompetenceYear([{ period_start: null, period_end: null }], '2027-03-01')).toBe(
