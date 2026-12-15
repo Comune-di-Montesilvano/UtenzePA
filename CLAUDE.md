@@ -187,7 +187,7 @@ pnpm run build    # ng build --configuration production
 - Correzioni dalla UI o one-off sul DB locale; produzione = export + import. Nessun codice di import nel repo.
 - Capitoli rinumerati negli anni: abbinare per descrizione e confermare con la ragioneria.
 - POD esterni a 15 caratteri: normalizzare a 14.
-- POD/PDR/numero di linea dell'utenza = `utilities.utility_id` (modificabile dalla scheda, unico tra le non cancellate: `assertCodeAvailable`, 400; indice DB `UQ_utilities_code` previsto in v1.72.0 dopo la correzione di 3195/3197); «Codice cliente fornitore» = `utility_code`.
+- POD/PDR/numero di linea dell'utenza = `utilities.utility_id` (modificabile dalla scheda, unico tra le non cancellate: `assertCodeAvailable`, 400; indice funzionale `UQ_utilities_code` dalla v1.72.0, `@Index(..., { synchronize: false })`); «Codice cliente fornitore» = `utility_code`.
 - Export della contabilità (Tinn, `.audit-w/Flussi`) e import fatture 2026-10-16: vedi `docs/claude/data.md`.
 - Costante del contatore (v1.67.0): `utility_consumptions.meter_constant` (null = 1), consumo di una coppia di letture = differenza × costante della finale, altrimenti dell'iniziale (`pairConstant` in `consumption-calculator.ts`), fasce comprese; letture salvate come sul contatore.
 - Insert/update SQL diretti su `utility_consumptions`: i valori salvati sull'utenza (effettivo, copertura, stima) si aggiornano solo col ricalcolo (notturno o Backup e manutenzione → Consumi, `POST /utility-consumptions/recalc`). Letture/consumi stimati dal fornitore: `is_estimated = 1` (v1.34.0); il dato reale prevale e le stime coperte risultano «superate» (`consumption-calculator.ts`).

@@ -26,6 +26,9 @@ import { SystemUser } from '../../system-users/entity/system-user.entity';
 import { Phase } from '../../shared/enum/user.enums';
 import { EstimateSource } from '@apis/utility-consumptions/enum/estimate-source.enum';
 
+// Codice (POD/PDR/numero di linea) unico tra le non cancellate: indice
+// funzionale della migration UtilityCodeUnique, gestito a mano.
+@Index('UQ_utilities_code', { synchronize: false })
 @Entity('utilities')
 export class Utility {
   @PrimaryGeneratedColumn('increment')
