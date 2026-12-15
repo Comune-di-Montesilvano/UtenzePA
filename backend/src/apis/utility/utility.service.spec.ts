@@ -1249,6 +1249,38 @@ describe('UtilitiesService', () => {
       expect(recalc.recalcUtility).toHaveBeenCalledWith(5);
     });
 
+    it("codice cambiato già usato da un'altra utenza: 400 con id", async () => {
+      qb.getOne.mockResolvedValueOnce({ id: 9, utility_id: 'IT009' });
+      await expect(service.update(5, { utility_id: ' it009 ' } as never, 2)).rejects.toThrow(
+        /IT009|it009.*id 9/,
+      );
+      expect(qb.where).toHaveBeenCalledWith(
+        'u.deleted = 0 AND UPPER(TRIM(u.utility_id)) = UPPER(:code)',
+        { code: 'it009' },
+      );
+      expect(qb.andWhere).toHaveBeenCalledWith('u.id <> :utilityId', { utilityId: 5 });
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it('codice cambiato libero: salvato senza spazi', async () => {
+      await service.update(5, { utility_id: ' IT006 ' } as never, 2);
+      expect(repo.save.mock.calls[0][0].utility_id).toBe('IT006');
+    });
+
+    it('codice invariato (maiuscole/spazi): nessun controllo', async () => {
+      await service.update(5, { utility_id: 'it005' } as never, 2);
+      expect(qb.where).not.toHaveBeenCalledWith(
+        'u.deleted = 0 AND UPPER(TRIM(u.utility_id)) = UPPER(:code)',
+        expect.anything(),
+      );
+    });
+
+    it('codice vuoto in modifica: 400', async () => {
+      await expect(service.update(5, { utility_id: '  ' } as never, 2)).rejects.toThrow(
+        /obbligatorio/,
+      );
+    });
+
     it('matricola cambiata già usata da altra utenza: 400 con codice utenza', async () => {
       qb.getMany.mockResolvedValueOnce([{ id: 9, utility_id: 'IT009', meter_number: 'DUP' }]);
       await expect(service.update(5, { meter_number: 'DUP' } as never, 2)).rejects.toThrow(/IT009/);

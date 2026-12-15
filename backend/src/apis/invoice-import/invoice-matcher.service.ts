@@ -147,6 +147,18 @@ export class InvoiceMatcher {
       if (!utility || !meter || meters.some((m) => m.utilityId === utility.id)) continue;
       meters.push({ utilityId: utility.id, meter, previous: utility.meter_number || null });
       if (comparableMeter(utility.meter_number) !== comparableMeter(meter)) {
+        // Matricola già di un'altra utenza: non si scrive (stessa regola della scheda).
+        const owner = await q.meterOwner(this.m, meter, utility.id);
+        if (owner) {
+          issues.push({
+            type: ImportIssueType.METER_CONFLICT,
+            lineIndex: index,
+            detail: `Matricola ${meter} della fattura già associata all'utenza ${owner.utility_id}: non scritta sull'utenza ${utility.utility_id}. Controlla quale delle due è giusta.`,
+            utilityId: utility.id,
+            value: meter,
+          });
+          continue;
+        }
         meterFills.push({ utilityId: utility.id, meter, previous: utility.meter_number || null });
       }
     }

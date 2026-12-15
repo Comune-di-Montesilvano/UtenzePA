@@ -11,7 +11,8 @@ export type ImportIssueType =
   | 'PDF_DATA_MISSING'
   | 'READING_DECREASING'
   | 'UTILITY_NOT_ACTIVE'
-  | 'PATTERN_AMBIGUOUS';
+  | 'PATTERN_AMBIGUOUS'
+  | 'METER_CONFLICT';
 
 export const IMPORT_ISSUE_LABELS: Record<ImportIssueType, string> = {
   UNKNOWN_UTILITY: 'Utenza sconosciuta',
@@ -26,6 +27,7 @@ export const IMPORT_ISSUE_LABELS: Record<ImportIssueType, string> = {
   READING_DECREASING: 'Lettura più bassa della precedente',
   UTILITY_NOT_ACTIVE: 'Utenza cessata o volturata',
   PATTERN_AMBIGUOUS: 'Più pattern alla pari',
+  METER_CONFLICT: "Matricola già di un'altra utenza",
 };
 
 // Tipi legati a una fattura di UtenzePA (il lotto non ne ha una).
@@ -39,6 +41,7 @@ export const INVOICE_ISSUE_SIGNAL_TYPES: ImportIssueType[] = [
   'PDF_DATA_MISSING',
   'READING_DECREASING',
   'UTILITY_NOT_ACTIVE',
+  'METER_CONFLICT',
 ];
 
 export const importIssueLabel = (type: string): string =>

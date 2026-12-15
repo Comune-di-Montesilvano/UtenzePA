@@ -21,4 +21,7 @@ export enum ImportIssueType {
   // Due o più pattern del fornitore riconoscono la fattura alla pari: non se ne usa
   // nessuno e la fattura resta ferma finché non se ne corregge o elimina uno.
   PATTERN_AMBIGUOUS = 'PATTERN_AMBIGUOUS',
+  // Matricola della fattura già di un'altra utenza non cancellata: non scritta
+  // sull'utenza della riga (la fattura si importa lo stesso).
+  METER_CONFLICT = 'METER_CONFLICT',
 }
