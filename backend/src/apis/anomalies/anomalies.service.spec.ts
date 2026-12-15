@@ -519,9 +519,33 @@ describe('AnomaliesService', () => {
 
   it('fabbisogno per tipo: manca su un capitolo, avanza su un altro dello stesso tipo = spostamento', async () => {
     mq.chapterForecastRows.mockResolvedValue([
-      { chapter_id: 1, hard_type: 'LIGHT', expected: '5000', coverage: '0.9', chapter_code: '100', article: '0', description: 'Luce A' },
-      { chapter_id: 2, hard_type: 'LIGHT', expected: '0', coverage: '0.9', chapter_code: '200', article: '0', description: null },
-      { chapter_id: 3, hard_type: 'GAS', expected: '5000', coverage: '0.5', chapter_code: '300', article: '0', description: null },
+      {
+        chapter_id: 1,
+        hard_type: 'LIGHT',
+        expected: '5000',
+        coverage: '0.9',
+        chapter_code: '100',
+        article: '0',
+        description: 'Luce A',
+      },
+      {
+        chapter_id: 2,
+        hard_type: 'LIGHT',
+        expected: '0',
+        coverage: '0.9',
+        chapter_code: '200',
+        article: '0',
+        description: null,
+      },
+      {
+        chapter_id: 3,
+        hard_type: 'GAS',
+        expected: '5000',
+        coverage: '0.5',
+        chapter_code: '300',
+        article: '0',
+        description: null,
+      },
     ]);
     summary.mockResolvedValue([
       { budget_chapter_id: 1, remaining: 1000, available: 0, over_budget: false },
@@ -530,21 +554,43 @@ describe('AnomaliesService', () => {
     ] as never);
     const a = await run();
     expect(a.chapters_commitments_short.items).toEqual([
-      { id: 1, chapter: '100/0', description: 'Luce A', missing: 4000, action: 'move', commitment_ids: [] },
+      {
+        id: 1,
+        chapter: '100/0',
+        description: 'Luce A',
+        missing: 4000,
+        action: 'move',
+        commitment_ids: [],
+      },
     ]);
     expect(a.chapters_variation_needed.items).toEqual([]);
   });
 
   it('fabbisogno per tipo: nessun capitolo che avanza = variazione', async () => {
     mq.chapterForecastRows.mockResolvedValue([
-      { chapter_id: 1, hard_type: 'WATER', expected: '5000', coverage: '1', chapter_code: '100', article: '1', description: null },
+      {
+        chapter_id: 1,
+        hard_type: 'WATER',
+        expected: '5000',
+        coverage: '1',
+        chapter_code: '100',
+        article: '1',
+        description: null,
+      },
     ]);
     summary.mockResolvedValue([
       { budget_chapter_id: 1, remaining: 1000, available: 500, over_budget: false },
     ] as never);
     const a = await run();
     expect(a.chapters_commitments_short.items).toEqual([
-      { id: 1, chapter: '100/1', description: null, missing: 4000, action: 'variation', commitment_ids: [] },
+      {
+        id: 1,
+        chapter: '100/1',
+        description: null,
+        missing: 4000,
+        action: 'variation',
+        commitment_ids: [],
+      },
     ]);
     expect(a.chapters_variation_needed.items).toEqual([
       { id: 1, chapter: '100/1', description: null, missing: 3500, available: 500 },
@@ -600,6 +646,96 @@ describe('AnomaliesService', () => {
     expect('accounting_utility_chapter_ambiguous' in a).toBe(false);
     expect(a.invoices_shares_mismatch.items).toEqual([
       { id: 9, number: 'F9', total: 100, shares: 99.98 },
+    ]);
+  });
+
+  it("fatture senza righe né contratto: per fornitore, dal 1° gennaio dell'anno prima", async () => {
+    mq.invoicesWithoutAttribution.mockResolvedValue([
+      {
+        id: '1',
+        number: 'A1',
+        amount: '10.00',
+        supplier_id: '51',
+        supplier: 'Alfa',
+        date: '2026-01-02',
+      },
+      {
+        id: '2',
+        number: 'B1',
+        amount: '500.00',
+        supplier_id: '43',
+        supplier: 'Beta',
+        date: '2026-01-03',
+      },
+      {
+        id: '3',
+        number: 'A2',
+        amount: '20.10',
+        supplier_id: '51',
+        supplier: 'Alfa',
+        date: '2025-05-01',
+      },
+      {
+        id: '4',
+        number: 'X',
+        amount: '-5.00',
+        supplier_id: null,
+        supplier: null,
+        date: '2025-02-01',
+      },
+    ]);
+    const a = await run();
+    expect(mq.invoicesWithoutAttribution).toHaveBeenCalledWith(
+      expect.anything(),
+      chapterYear.currentYear() - 1,
+    );
+    expect(a.invoices_without_attribution.count).toBe(4);
+    expect(a.invoices_without_attribution.items).toEqual([
+      { id: 43, supplier: 'Beta', count: 1, amount: 500, invoice_ids: [2] },
+      { id: 51, supplier: 'Alfa', count: 2, amount: 30.1, invoice_ids: [1, 3] },
+      { id: null, supplier: null, count: 1, amount: -5, invoice_ids: [4] },
+    ]);
+  });
+
+  it('liquidate non pagate e totale diverso dalle righe', async () => {
+    mq.invoicesLiquidatedUnpaid.mockResolvedValue([
+      { id: '7', number: 'L7', amount: '66.50', date: '2025-11-30', mandate_date: '2026-01-15' },
+      { id: '8', number: 'L8', amount: null, date: '2025-03-01', mandate_date: null },
+    ]);
+    mq.invoicesTotalMismatch.mockResolvedValue([
+      {
+        id: '9',
+        number: 'T9',
+        total: '3665.22',
+        line_total: '1947.9100',
+        date: '2026-11-26',
+        imported: '1',
+      },
+      {
+        id: '10',
+        number: 'T10',
+        total: '10.00',
+        line_total: '7',
+        date: '2026-11-20',
+        imported: '0',
+      },
+    ]);
+    const a = await run();
+    expect(mq.invoicesLiquidatedUnpaid).toHaveBeenCalledWith(
+      expect.anything(),
+      '2026-10-19',
+      chapterYear.currentYear(),
+      60,
+      120,
+    );
+    expect(mq.invoicesTotalMismatch).toHaveBeenCalledWith(expect.anything(), 1);
+    expect(a.invoices_liquidated_unpaid.items).toEqual([
+      { id: 7, number: 'L7', date: '2025-11-30', amount: 66.5, mandate_date: '2026-01-15' },
+      { id: 8, number: 'L8', date: '2025-03-01', amount: 0, mandate_date: null },
+    ]);
+    expect(a.invoices_total_mismatch.items).toEqual([
+      { id: 9, number: 'T9', date: '2026-11-26', total: 3665.22, lines: 1947.91, imported: true },
+      { id: 10, number: 'T10', date: '2026-11-20', total: 10, lines: 7, imported: false },
     ]);
   });
 

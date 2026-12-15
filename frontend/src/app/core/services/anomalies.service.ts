@@ -121,6 +121,12 @@ export interface Anomalies {
   chapters_variation_needed: AnomalyList<ChapterAnomaly & {missing: number; available: number}>;
   // Fatture con contratto che il ricalcolo lascia senza impegno (nessun impegno nell'esercizio o da scegliere a mano).
   invoices_without_commitment: AnomalyList<{id: number; number: string; date: string; contract_id: number; amount: number; reason: 'NO_COMMITMENTS' | 'AMBIGUOUS'}>;
+  // Fatture dall'anno scorso senza righe e senza contratto: una voce per fornitore, count = fatture.
+  invoices_without_attribution: AnomalyList<{id: number | null; supplier: string | null; count: number; amount: number; invoice_ids: number[]}>;
+  // Liquidate con mandato non quietanzato da oltre 60 giorni, o senza mandato con fattura di oltre 120 giorni.
+  invoices_liquidated_unpaid: AnomalyList<{id: number; number: string; date: string; amount: number; mandate_date: string | null}>;
+  // Somma delle righe diversa dal totale oltre 1 €; imported = arrivata dalla PEC.
+  invoices_total_mismatch: AnomalyList<{id: number; number: string; date: string; total: number; lines: number; imported: boolean}>;
 }
 
 // Non estende AbstractService: header Authorization messo a mano (nessun

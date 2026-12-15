@@ -58,6 +58,9 @@ const ANOMALY_LIST_ROUTE: Partial<Record<keyof Anomalies, string>> = {
   invoice_sdi_outcome_discarded: '/invoices',
   invoices_shares_mismatch: '/invoices',
   invoices_without_commitment: '/invoices',
+  invoices_without_attribution: '/invoices',
+  invoices_total_mismatch: '/invoices',
+  invoices_liquidated_unpaid: '/invoices',
   chapters_over_budget: '/budget-chapter',
   chapters_without_budget: '/budget-chapter',
   chapters_commitments_short: '/budget-chapter',
@@ -70,7 +73,7 @@ const ANOMALY_GROUPS: Record<string, readonly (keyof Anomalies)[]> = {
   contracts: ['contracts_without_cig', 'contracts_draft_overdue', 'duplicate_cigs', 'real_estate_contracts_without_assets', 'real_estate_contracts_without_parties', 'third_parties_without_identifier'],
   assets: ['assets_without_classification', 'rented_assets_without_passive_contract', 'assets_without_cadastre', 'assets_without_mef_id', 'units_without_subordinate', 'functions_without_mef_type', 'plants_without_asset', 'plants_without_position'],
   budget: ['chapters_over_budget', 'chapters_commitments_short', 'chapters_variation_needed', 'chapters_without_budget', 'active_utilities_without_chapter', 'utilities_with_uncommitted_chapter', 'utilities_paid_on_other_chapters', 'utilities_destination_missing', 'accounting_import_stale', 'accounting_liquidations_unmatched'],
-  invoices: ['invoice_sdi_outcome_discarded', 'invoice_import_stalled', 'invoices_without_commitment', 'invoices_shares_mismatch', 'invoices_outside_supply_periods', 'invoice_lines_without_utility', 'invoice_import_pending', 'invoice_patterns_unknown', 'invoice_import_issues'],
+  invoices: ['invoice_sdi_outcome_discarded', 'invoice_import_stalled', 'invoices_without_commitment', 'invoices_shares_mismatch', 'invoices_total_mismatch', 'invoices_without_attribution', 'invoices_liquidated_unpaid', 'invoices_outside_supply_periods', 'invoice_lines_without_utility', 'invoice_import_pending', 'invoice_patterns_unknown', 'invoice_import_issues'],
 };
 
 // Anomalie dei dati contrattuali. Regola: un contratto senza CIG (e non
@@ -884,6 +887,63 @@ const ANOMALY_GROUPS: Record<string, readonly (keyof Anomalies)[]> = {
                   <ul class="anomaly-list">
                     @for (d of data.invoices_shares_mismatch.items; track d.id) {
                       <li (click)="openInvoice(d.id)">{{ d.number }} · quote {{ eur(d.shares) }} su {{ eur(d.total) }}</li>
+                    }
+                  </ul>
+                </mat-expansion-panel>
+                }
+                @if (data.invoices_total_mismatch.count > 0) {
+                <mat-expansion-panel>
+                  <mat-expansion-panel-header>
+                    <mat-panel-title>
+                      <span class="anomaly-count warn">{{ data.invoices_total_mismatch.count }}</span>
+                      Fatture con totale diverso dalla somma delle righe
+                    </mat-panel-title>
+                    <button mat-icon-button type="button" class="an-view" matTooltip="Apri l'elenco filtrato"
+                            aria-label="Apri l'elenco filtrato" (click)="$event.stopPropagation(); viewList('invoices_total_mismatch')">
+                      <mat-icon>open_in_new</mat-icon>
+                    </button>
+                  </mat-expansion-panel-header>
+                  <ul class="anomaly-list">
+                    @for (d of data.invoices_total_mismatch.items; track d.id) {
+                      <li (click)="openInvoice(d.id)">{{ d.number }} · totale {{ eur(d.total) }}, righe {{ eur(d.lines) }}{{ d.imported ? ' · dalla PEC: controlla il pattern' : '' }}</li>
+                    }
+                  </ul>
+                </mat-expansion-panel>
+                }
+                @if (data.invoices_without_attribution.count > 0) {
+                <mat-expansion-panel>
+                  <mat-expansion-panel-header>
+                    <mat-panel-title>
+                      <span class="anomaly-count warn">{{ data.invoices_without_attribution.count }}</span>
+                      Fatture senza righe né contratto (dall’anno scorso)
+                    </mat-panel-title>
+                    <button mat-icon-button type="button" class="an-view" matTooltip="Apri l'elenco filtrato"
+                            aria-label="Apri l'elenco filtrato" (click)="$event.stopPropagation(); viewList('invoices_without_attribution')">
+                      <mat-icon>open_in_new</mat-icon>
+                    </button>
+                  </mat-expansion-panel-header>
+                  <ul class="anomaly-list">
+                    @for (g of data.invoices_without_attribution.items; track $index) {
+                      <li (click)="g.id ? openThirdParty(g.id) : viewList('invoices_without_attribution')">{{ g.supplier || 'Fornitore non indicato' }} · {{ g.count }} {{ g.count === 1 ? 'fattura' : 'fatture' }} · {{ eur(g.amount) }}</li>
+                    }
+                  </ul>
+                </mat-expansion-panel>
+                }
+                @if (data.invoices_liquidated_unpaid.count > 0) {
+                <mat-expansion-panel>
+                  <mat-expansion-panel-header>
+                    <mat-panel-title>
+                      <span class="anomaly-count warn">{{ data.invoices_liquidated_unpaid.count }}</span>
+                      Fatture liquidate e non pagate
+                    </mat-panel-title>
+                    <button mat-icon-button type="button" class="an-view" matTooltip="Apri l'elenco filtrato"
+                            aria-label="Apri l'elenco filtrato" (click)="$event.stopPropagation(); viewList('invoices_liquidated_unpaid')">
+                      <mat-icon>open_in_new</mat-icon>
+                    </button>
+                  </mat-expansion-panel-header>
+                  <ul class="anomaly-list">
+                    @for (d of data.invoices_liquidated_unpaid.items; track d.id) {
+                      <li (click)="openInvoice(d.id)">{{ d.number }} del {{ dateIt(d.date) }} · {{ eur(d.amount) }} · {{ d.mandate_date ? 'mandato del ' + dateIt(d.mandate_date) + ' senza quietanza' : 'nessun mandato' }}</li>
                     }
                   </ul>
                 </mat-expansion-panel>

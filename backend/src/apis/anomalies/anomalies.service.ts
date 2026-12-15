@@ -188,6 +188,33 @@ export interface Anomalies {
     amount: number;
     reason: 'NO_COMMITMENTS' | 'AMBIGUOUS';
   }>;
+  // Fatture dell'esercizio precedente e di quello in corso senza righe e senza
+  // contratto: una voce per fornitore, count = numero di fatture.
+  invoices_without_attribution: AnomalyList<{
+    id: number | null;
+    supplier: string | null;
+    count: number;
+    amount: number;
+    invoice_ids: number[];
+  }>;
+  // Liquidate con un mandato non quietanzato da oltre 60 giorni, o senza mandato
+  // con fattura di oltre 120 giorni.
+  invoices_liquidated_unpaid: AnomalyList<{
+    id: number;
+    number: string;
+    date: string;
+    amount: number;
+    mandate_date: string | null;
+  }>;
+  // Somma delle righe diversa dal totale della fattura (oltre 1 €).
+  invoices_total_mismatch: AnomalyList<{
+    id: number;
+    number: string;
+    date: string;
+    total: number;
+    lines: number;
+    imported: boolean;
+  }>;
 }
 
 // Import fatture fermo: nessun giro riuscito da più di 2 ore (giro ogni 15 minuti).
@@ -196,6 +223,13 @@ const IMPORT_STALLED_MS = 2 * 60 * 60 * 1000;
 // Contabilità dal container Tinn: giro ogni notte, segnalata dopo 2 giorni senza caricamento.
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ACCOUNTING_STALE_MS = 2 * DAY_MS;
+
+// Liquidata e non pagata: mandato senza quietanza da più di 60 giorni, o
+// nessun mandato e fattura di più di 120 giorni.
+export const UNPAID_MANDATE_DAYS = 60;
+export const UNPAID_INVOICE_DAYS = 120;
+// Scarto tra totale e somma delle righe oltre cui la fattura è segnalata (€).
+export const TOTAL_MISMATCH_TOLERANCE = 1;
 
 // Pratica in sospeso: giorni dalla data evento (giorno di Roma).
 export type PendingUtilityAnomaly = UtilityAnomaly & { pending_days: number };
@@ -220,6 +254,29 @@ export interface RealEstateContractAnomaly {
 }
 
 const list = <T>(items: T[]): AnomalyList<T> => ({ count: items.length, items });
+
+// Fatture raggruppate per fornitore, il più pesante in euro per primo; count =
+// numero di fatture (non di fornitori).
+function bySupplier(rows: Record<string, unknown>[]): Anomalies['invoices_without_attribution'] {
+  const groups = new Map<string, Anomalies['invoices_without_attribution']['items'][number]>();
+  for (const r of rows) {
+    const id = r.supplier_id == null ? null : Number(r.supplier_id);
+    const key = String(id);
+    const g = groups.get(key) ?? {
+      id,
+      supplier: (r.supplier as string) ?? null,
+      count: 0,
+      amount: 0,
+      invoice_ids: [],
+    };
+    g.count++;
+    g.amount = Math.round((g.amount + Number(r.amount)) * 100) / 100;
+    g.invoice_ids.push(Number(r.id));
+    groups.set(key, g);
+  }
+  const items = [...groups.values()].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
+  return { count: rows.length, items };
+}
 
 // Righe grezze del driver lette con la forma attesa.
 const typed = <T>(rows: Promise<Record<string, unknown>[]>): Promise<T[]> =>
@@ -477,6 +534,15 @@ export class AnomaliesService {
     const commitmentRows = await q.commitmentsCheck(m, year);
     const sharesMismatch = await q.sharesMismatch(m);
     const withoutCommitment = await q.invoicesWithoutCommitment(m);
+    const withoutAttribution = await q.invoicesWithoutAttribution(m, year - 1);
+    const liquidatedUnpaid = await q.invoicesLiquidatedUnpaid(
+      m,
+      today,
+      year,
+      UNPAID_MANDATE_DAYS,
+      UNPAID_INVOICE_DAYS,
+    );
+    const totalMismatch = await q.invoicesTotalMismatch(m, TOTAL_MISMATCH_TOLERANCE);
     const accLiquidations = await liquidationsUnmatched(m);
     const accCommitments = await q.accountingCommitmentsWithoutContract(m);
     const accState = await q.accountingImportState(m);
@@ -661,6 +727,26 @@ export class AnomaliesService {
               : ('NO_COMMITMENTS' as const),
           };
         }),
+      ),
+      invoices_without_attribution: bySupplier(withoutAttribution),
+      invoices_liquidated_unpaid: list(
+        liquidatedUnpaid.map((r) => ({
+          id: Number(r.id),
+          number: String(r.number),
+          date: String(r.date),
+          amount: Number(r.amount ?? 0),
+          mandate_date: (r.mandate_date as string) ?? null,
+        })),
+      ),
+      invoices_total_mismatch: list(
+        totalMismatch.map((r) => ({
+          id: Number(r.id),
+          number: String(r.number),
+          date: String(r.date),
+          total: Number(r.total),
+          lines: Math.round(Number(r.line_total) * 100) / 100,
+          imported: !!Number(r.imported),
+        })),
       ),
       utilities_with_meter_mismatch: list([
         ...new Map(

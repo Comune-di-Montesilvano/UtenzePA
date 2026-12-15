@@ -70,6 +70,9 @@ export const INVOICE_SIGNALS: SignalDef[] = [
   {key: 'invoice_sdi_outcome_discarded', label: 'Esito scartato dallo SDI', ids: items => items.map(i => i.invoice_id)},
   {key: 'invoices_shares_mismatch', label: "Quote d'impegno che non tornano col totale", ids: items => items.map(i => i.id)},
   {key: 'invoices_without_commitment', label: 'Fatture con contratto senza impegno', ids: items => items.map(i => i.id)},
+  {key: 'invoices_without_attribution', label: 'Senza righe né contratto', ids: items => items.flatMap(i => i.invoice_ids)},
+  {key: 'invoices_total_mismatch', label: 'Totale diverso dalla somma delle righe', ids: items => items.map(i => i.id)},
+  {key: 'invoices_liquidated_unpaid', label: 'Liquidate e non pagate', ids: items => items.map(i => i.id)},
   // Differenze trovate dall'import fatture dalla PEC: una voce per tipo.
   ...INVOICE_ISSUE_SIGNAL_TYPES.map((type): SignalDef => ({
     key: 'invoice_import_issues',
