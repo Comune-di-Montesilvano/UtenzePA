@@ -1104,7 +1104,12 @@ export function invoicesTotalMismatch(m: EntityManager, tolerance: number): Prom
       't',
       't.invoice_id = i.id',
     )
-    .select(['i.id AS id', 'i.invoice_id AS number', 'i.total_amount AS total', 't.line_total AS line_total'])
+    .select([
+      'i.id AS id',
+      'i.invoice_id AS number',
+      'i.total_amount AS total',
+      't.line_total AS line_total',
+    ])
     .addSelect("DATE_FORMAT(i.invoice_date, '%Y-%m-%d')", 'date')
     .addSelect(`EXISTS ${imported}`, 'imported')
     .where(`i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND i.total_amount IS NOT NULL`)
