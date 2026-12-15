@@ -68,6 +68,8 @@ export function unclassifiedStatus(natureId: number | null | undefined, function
 export interface UtilitySupplyLike {
   supply_active?: boolean | null;
   transferred_to_third_party_id?: number | null;
+  // Richiesta in sospeso (attivazione o cessazione senza data effettiva).
+  supply_pending?: {type: string} | null;
 }
 
 export function isTransferredUtility(u: UtilitySupplyLike | null | undefined): boolean {
@@ -89,6 +91,10 @@ export function utilityStatus(u: UtilitySupplyLike | boolean | null | undefined)
   if (u !== null && typeof u === 'object' && isTransferredUtility(u)) return TRANSFERRED_UTILITY_STATUS;
   const active = u !== null && typeof u === 'object' ? u.supply_active : u;
   if (active === true) return {tone: 'ok', label: 'Attiva', icon: 'power'};
+  // Mai attivata, attivazione richiesta: non è cessata.
+  if (active === false && typeof u === 'object' && u?.supply_pending?.type === 'ACTIVATION') {
+    return {tone: 'warn', label: 'In attivazione', icon: 'pending'};
+  }
   // Rosso: fornitura chiusa, si deve notare in mezzo alle attive.
   if (active === false) return {tone: 'danger', label: 'Cessata', icon: 'power_off'};
   return {tone: 'warn', label: 'Fornitura non indicata', icon: 'help_outline'};

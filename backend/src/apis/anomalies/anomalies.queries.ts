@@ -1028,6 +1028,30 @@ export function remoteMetersStale(m: EntityManager, today: string, days: number)
     .getRawMany();
 }
 
+// Stessa matricola su più utenze non cancellate (anche cessate, come il controllo
+// del salvataggio): una riga per utenza, con i codici delle altre.
+export function utilitiesDuplicateMeter(m: EntityManager): Promise<Row[]> {
+  return qb(m)
+    .from('utilities', 'u')
+    .innerJoin('utility_types', 't', 't.id = u.utility_type_id_fk')
+    .innerJoin(
+      'utilities',
+      'o',
+      'o.deleted = 0 AND o.id <> u.id AND LOWER(TRIM(o.meter_number)) = LOWER(TRIM(u.meter_number))',
+    )
+    .select(['u.id AS id', 'u.utility_id AS utility_id', 't.name AS type'])
+    .addSelect('TRIM(u.meter_number)', 'meter')
+    .addSelect("GROUP_CONCAT(o.utility_id ORDER BY o.id SEPARATOR ', ')", 'others')
+    .where("u.deleted = 0 AND u.meter_number IS NOT NULL AND TRIM(u.meter_number) <> ''")
+    .groupBy('u.id')
+    .addGroupBy('u.utility_id')
+    .addGroupBy('t.name')
+    .addGroupBy('u.meter_number')
+    .orderBy('LOWER(TRIM(u.meter_number))')
+    .addOrderBy('u.id')
+    .getRawMany();
+}
+
 // Fatture dal 1° gennaio di `fromYear` senza righe e senza contratto: la spesa
 // non finisce su nessuna utenza, immobile o contratto (il capitolo può tornare
 // dalle quote d'impegno). Importo diverso da 0, compensate e stornate escluse.

@@ -68,6 +68,7 @@ export interface Anomalies {
   plants_missing_inspections: AnomalyList<{id: number; code: string; name: string; type: string; missing: string}>;
   utilities_with_reactive_penalty: AnomalyList<UtilityAnomaly>;
   utilities_remote_meter_stale: AnomalyList<UtilityAnomaly & {last_reading: string | null}>;
+  utilities_duplicate_meter: AnomalyList<UtilityAnomaly & {meter: string; others: string}>;
   real_estate_contracts_without_parties: AnomalyList<{id: number; subject: string | null}>;
   third_parties_without_identifier: AnomalyList<{id: number; name: string; type: string}>;
   active_utilities_without_arera_category: AnomalyList<UtilityAnomaly>;

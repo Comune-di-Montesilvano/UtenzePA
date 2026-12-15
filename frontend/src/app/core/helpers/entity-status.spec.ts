@@ -1,4 +1,4 @@
-import {supplyContractFlags, supplyContractStatus, sortSupplyContracts} from './entity-status';
+import {supplyContractFlags, supplyContractStatus, sortSupplyContracts, utilityStatus} from './entity-status';
 import {ContractKind} from '../../pages/contracts/contract-kind';
 
 describe('ordine in bozza', () => {
@@ -32,3 +32,13 @@ describe('ordine in bozza', () => {
   });
 });
 
+describe('stato utenza', () => {
+  it('non attiva con attivazione in sospeso: In attivazione, non Cessata', () => {
+    expect(utilityStatus({supply_active: false, supply_pending: {type: 'ACTIVATION'}}).label).toBe('In attivazione');
+  });
+
+  it('non attiva senza attivazione in sospeso: Cessata', () => {
+    expect(utilityStatus({supply_active: false, supply_pending: {type: 'CESSATION'}}).label).toBe('Cessata');
+    expect(utilityStatus({supply_active: false}).label).toBe('Cessata');
+  });
+});
