@@ -1,6 +1,6 @@
 # UtenzePA – Guida per gli operatori
 
-_Ultimo aggiornamento: 2026-12-15_
+_Ultimo aggiornamento: 2026-12-16_
 
 ## Cos'è e chi lo usa
 
@@ -470,6 +470,22 @@ Con un pattern, a ogni fattura l'import:
 
 Una fattura importata che modifichi a mano non viene più aggiornata dall'import. Le fatture già importate con un pattern che correggi vengono rielaborate al salvataggio. La rielaborazione rifà le righe ma tiene le quote d'impegno scelte a mano (per esempio quelle della liquidazione): le quote sono della fattura, non delle righe. I file con più fatture (lotti) non vengono importati: vanno inseriti a mano.
 
+### Inoltrare gli avvisi di lavori e-distribuzione (solo amministratori)
+
+e-distribuzione avvisa per email le interruzioni di corrente programmate sulle forniture del Comune («LAVORI PROGRAMMATI»): una riga per fornitura con il codice POD, l'indirizzo, il giorno e l'orario. Il POD e l'indirizzo stradale non dicono cosa resta senza corrente: UtenzePA legge questi avvisi, aggiunge sotto ogni fornitura cosa alimenta e li inoltra a un elenco di persone.
+
+Per attivarlo:
+
+1. Il servizio informatico crea una **casella dedicata** sul server di posta del Comune e la configura sul server di UtenzePA (variabili `OUTAGE_IMAP_*`). UtenzePA la legge in sola lettura: nessun messaggio viene segnato, spostato o cancellato.
+2. Sul portale di e-distribuzione indica la casella dedicata come indirizzo per le notifiche, oppure fai inoltrare lì gli avvisi da un'altra casella con una regola automatica.
+3. In **Impostazioni → Avvisi e-distribuzione** aggiungi gli indirizzi dei **destinatari** e accendi l'interruttore.
+
+Ogni 15 minuti UtenzePA legge la casella e, per ogni avviso di e-distribuzione, manda una mail a tutti i destinatari (in Ccn: nessuno vede gli altri indirizzi). La mail ha l'oggetto originale con **[UtenzePA]** davanti e il testo originale, così com'è; sotto ogni riga con un POD trovi immobili (nome, funzione, indirizzo, destinazione di spesa), impianti (nome, tipo, indirizzo, destinazione, immobili serviti), lo stato dell'utenza e, se configurato, il collegamento alla scheda. Se il POD non è in UtenzePA la riga dice «Fornitura non presente in UtenzePA». UtenzePA non interpreta l'avviso: lavori, annullamento o rinvio li dice il testo di e-distribuzione.
+
+Non vengono inoltrati: gli avvisi con tutte le date già passate (ad esempio al primo avvio, quando la casella contiene avvisi vecchi), lo stesso avviso arrivato due volte (anche se inoltrato a mano e arrivato anche direttamente) e le mail che non vengono da e-distribuzione. Un avviso inoltrato a mano come allegato viene riconosciuto e copiato dall'originale.
+
+Nella pagina trovi l'ultimo giro, l'eventuale errore e gli ultimi 20 messaggi letti con l'esito (**Inoltrato**, **Non di e-distribuzione**, **Invio fallito**, **Date passate**, **Doppione**), il numero di forniture e di destinatari. **Leggi ora** avvia subito un giro; **Invia di prova** manda a tutti i destinatari l'ultimo avviso ricevuto, con **[PROVA]** nell'oggetto, per controllare che la posta arrivi.
+
 ## Regole e riferimenti
 
 ### Ruoli
@@ -846,6 +862,38 @@ Alcuni fornitori scrivono come totale del documento l'importo prima dei crediti 
 **Soluzione:** completa le correzioni a mano dalla scheda della fattura.
 
 **Apri un ticket se:** serve rimettere la fattura sotto l'import (va fatto sul database).
+
+### Avviso e-distribuzione non inoltrato
+
+**Causa:** in dashboard compare «Avvisi e-distribuzione non inoltrati» quando l'invio della mail è fallito: elenco dei destinatari vuoto («Nessun destinatario»), server di posta non raggiungibile o casella di invio non configurata. UtenzePA riprova a ogni giro per 24 ore dalla prima lettura.
+
+**Soluzione:** un amministratore apre **Impostazioni → Avvisi e-distribuzione**, legge l'esito nella tabella degli ultimi avvisi, aggiunge i destinatari se mancano e prova **Invia di prova**.
+
+**Apri un ticket se:** l'invio di prova non arriva o l'esito resta «Invio fallito» con i destinatari presenti.
+
+### Avvisi e-distribuzione fermi
+
+**Causa:** la funzione è accesa ma da più di 2 ore nessuna lettura della casella è riuscita: casella non raggiungibile, password cambiata o problema di rete del server.
+
+**Soluzione:** un amministratore apre **Impostazioni → Avvisi e-distribuzione**, legge l'ultimo errore e prova **Leggi ora**.
+
+**Apri un ticket se:** l'errore resta dopo qualche tentativo o riguarda la connessione o le credenziali.
+
+### «Fornitura non presente in UtenzePA» in un avviso inoltrato
+
+**Causa:** il POD dell'avviso non corrisponde a nessuna utenza in UtenzePA (utenza mai inserita, cancellata o con il POD scritto in modo diverso).
+
+**Soluzione:** cerca il POD nell'elenco Utenze; se l'utenza manca inseriscila, se c'è correggi il POD nella scheda. Gli avvisi successivi la riconosceranno.
+
+**Apri un ticket se:** il POD è presente e scritto uguale in una scheda attiva ma l'avviso lo segnala lo stesso.
+
+### Un avviso di e-distribuzione non è arrivato ai destinatari
+
+**Causa:** l'avviso non è arrivato alla casella dedicata (indirizzo non aggiornato sul portale e-distribuzione o regola di inoltro assente), oppure non è stato inoltrato perché aveva tutte le date passate o era un doppione.
+
+**Soluzione:** controlla in **Impostazioni → Avvisi e-distribuzione** se l'avviso compare tra gli ultimi letti e con quale esito; se non compare, verifica l'indirizzo per le notifiche sul portale e-distribuzione.
+
+**Apri un ticket se:** l'avviso è nella casella dedicata ma non compare tra gli ultimi letti dopo un giro riuscito.
 
 ## Contatti
 

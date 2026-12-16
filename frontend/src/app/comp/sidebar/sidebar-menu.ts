@@ -80,6 +80,7 @@ export function buildNavGroups(isAdmin: boolean): NavGroup[] {
           {label: 'Import fatture', icon: 'mark_email_read', route: '/invoice-import'},
           // Solo Admin: le API rispondono 403 agli altri ruoli.
           ...(isAdmin ? [{label: 'Contabilità', icon: 'account_balance', route: '/accounting-import'}] : []),
+          ...(isAdmin ? [{label: 'Avvisi e-distribuzione', icon: 'notifications_active', route: '/outage-notices'}] : []),
           {label: 'Branding', icon: 'palette', route: '/branding'},
         ]},
       ],

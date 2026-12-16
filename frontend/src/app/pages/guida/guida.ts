@@ -35,4 +35,5 @@ export const GUIDA_PER_PAGINA: Record<string, string> = {
   'backup-import': 'fare-un-backup-solo-amministratori',
   'invoice-import': 'importare-le-fatture-dalla-pec-solo-amministratori',
   'accounting-import': 'collegare-la-contabilità-solo-amministratori',
+  'outage-notices': 'inoltrare-gli-avvisi-di-lavori-e-distribuzione-solo-amministratori',
 };
