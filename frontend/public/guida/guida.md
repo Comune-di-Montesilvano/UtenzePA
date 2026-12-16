@@ -482,7 +482,7 @@ Per attivarlo:
 
 Ogni 15 minuti UtenzePA legge la casella e, per ogni avviso di e-distribuzione, manda una mail a tutti i destinatari (in Ccn: nessuno vede gli altri indirizzi). La mail ha l'oggetto originale con **[UtenzePA]** davanti e il testo originale, così com'è; sotto ogni riga con un POD trovi immobili (nome, funzione, indirizzo, destinazione di spesa), impianti (nome, tipo, indirizzo, destinazione, immobili serviti), lo stato dell'utenza e, se configurato, il collegamento alla scheda. Se il POD non è in UtenzePA la riga dice «Fornitura non presente in UtenzePA». UtenzePA non interpreta l'avviso: lavori, annullamento o rinvio li dice il testo di e-distribuzione.
 
-Non vengono inoltrati: gli avvisi con tutte le date già passate (ad esempio al primo avvio, quando la casella contiene avvisi vecchi), lo stesso avviso arrivato due volte (anche se inoltrato a mano e arrivato anche direttamente) e le mail che non vengono da e-distribuzione. Un avviso inoltrato a mano come allegato viene riconosciuto e copiato dall'originale.
+Non vengono inoltrati: gli avvisi con tutte le date già passate (ad esempio al primo avvio, quando la casella contiene avvisi vecchi), lo stesso avviso arrivato due volte (anche se inoltrato a mano e arrivato anche direttamente) e le mail che non vengono da e-distribuzione. Un avviso inoltrato a mano (come allegato o nel testo) viene riconosciuto solo se lo inoltra un indirizzo del dominio della casella di invio di UtenzePA o uno dei destinatari: la casella riceve posta da chiunque, e così nessuno da fuori può far girare un proprio messaggio a tutto l'elenco.
 
 Nella pagina trovi l'ultimo giro, l'eventuale errore e gli ultimi 20 messaggi letti con l'esito (**Inoltrato**, **Non di e-distribuzione**, **Invio fallito**, **Date passate**, **Doppione**), il numero di forniture e di destinatari. **Leggi ora** avvia subito un giro; **Invia di prova** manda a tutti i destinatari l'ultimo avviso ricevuto, con **[PROVA]** nell'oggetto, per controllare che la posta arrivi.
 
@@ -865,9 +865,9 @@ Alcuni fornitori scrivono come totale del documento l'importo prima dei crediti 
 
 ### Avviso e-distribuzione non inoltrato
 
-**Causa:** in dashboard compare «Avvisi e-distribuzione non inoltrati» quando l'invio della mail è fallito: elenco dei destinatari vuoto («Nessun destinatario»), server di posta non raggiungibile o casella di invio non configurata. UtenzePA riprova a ogni giro per 24 ore dalla prima lettura.
+**Causa:** in dashboard compare «Avvisi e-distribuzione non inoltrati» quando l'invio della mail è fallito: elenco dei destinatari vuoto («Nessun destinatario»), server di posta non raggiungibile o casella di invio non configurata. UtenzePA riprova a ogni giro per 24 ore dalla prima lettura. L'esito «Invio interrotto: controllare se è arrivato» vuol dire che il server si è fermato proprio durante l'invio: non si ritenta da solo, per non mandarlo due volte.
 
-**Soluzione:** un amministratore apre **Impostazioni → Avvisi e-distribuzione**, legge l'esito nella tabella degli ultimi avvisi, aggiunge i destinatari se mancano e prova **Invia di prova**.
+**Soluzione:** un amministratore apre **Impostazioni → Avvisi e-distribuzione**, legge l'esito nella tabella degli ultimi avvisi, aggiunge i destinatari se mancano e prova **Invia di prova**. Per un invio interrotto chiedi a un destinatario se l'avviso è arrivato; se non è arrivato, inoltralo a mano.
 
 **Apri un ticket se:** l'invio di prova non arriva o l'esito resta «Invio fallito» con i destinatari presenti.
 

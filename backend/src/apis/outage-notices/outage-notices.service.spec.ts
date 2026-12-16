@@ -282,6 +282,96 @@ describe('OutageNoticesService', () => {
     expect(notices.rows[0].status).toBe(OutageNoticeStatus.SEND_FAILED);
   });
 
+  const inlineForward = (from: string, subject = 'I: LAVORI PROGRAMMATI', id = '<inline-1@x>') =>
+    Buffer.from(
+      `From: ${from}\r\nTo: avvisi@example.it\r\nSubject: ${subject}\r\nMessage-ID: ${id}\r\n` +
+        'Date: Tue, 15 Dec 2026 10:00:00 +0000\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n' +
+        'Vi giro questo avviso.\r\n---- Messaggio inoltrato ----\r\nDa: no_reply@notifiche.e-distribuzione.com\r\n' +
+        '> IT001E00000001 - V ROMA 1 CITTÀ il 18/12/2026 dalle ore 09:30 alle ore 17:25\r\n' +
+        '> IT001E00000002 - V MILANO SN CITTÀ il 18/12/2026 dalle ore 09:30 alle ore 17:25\r\n' +
+        '> IT001E00000003 - V TORINO 33 CITTÀ il 18/12/2026 dalle ore 09:30 alle ore 17:25\r\nMario\r\n',
+    );
+
+  it('mail che fa fallire il salvataggio: il giro prosegue e last_uid avanza', async () => {
+    build([
+      { uid: 1, raw: otherMail },
+      { uid: 2, raw: fixture },
+    ]);
+    notices.save.mockRejectedValueOnce(new Error('Data too long'));
+    await service.runOnce();
+    expect(emailer.sendMail).toHaveBeenCalledTimes(1);
+    expect(state.rows[0].last_uid).toBe('2');
+  });
+
+  it('Message-ID oltre 500 caratteri: accorciato e stabile', async () => {
+    const long = `<${'x'.repeat(600)}@example.it>`;
+    build([{ uid: 1, raw: withMessageId(fixture, long) }]);
+    await service.runOnce();
+    const id = String(notices.rows[0].message_id);
+    expect(id.length).toBeLessThanOrEqual(500);
+    build([{ uid: 1, raw: withMessageId(fixture, long) }], 9);
+    await service.runOnce();
+    expect(notices.rows).toHaveLength(1);
+  });
+
+  it('salvataggio fallito dopo l’invio: nessun reinvio ai giri successivi', async () => {
+    build([{ uid: 1, raw: fixture }]);
+    // Il database cade subito dopo l'invio: qualsiasi scrittura successiva fallisce una volta.
+    emailer.sendMail.mockImplementationOnce(async () => {
+      notices.save.mockRejectedValueOnce(new Error('connessione persa'));
+      notices.update.mockRejectedValueOnce(new Error('connessione persa'));
+      return true;
+    });
+    await service.runOnce();
+    jest.setSystemTime(new Date('2026-12-16T10:00:00Z'));
+    await service.runOnce();
+    expect(emailer.sendMail).toHaveBeenCalledTimes(1);
+  });
+
+  it('inoltro in linea dello stesso avviso già inviato: DUPLICATE', async () => {
+    build([
+      { uid: 1, raw: fixture },
+      { uid: 2, raw: inlineForward('persona@example.it') },
+    ]);
+    await service.runOnce();
+    expect(emailer.sendMail).toHaveBeenCalledTimes(1);
+    expect(notices.rows[1].status).toBe(OutageNoticeStatus.DUPLICATE);
+  });
+
+  it('inoltro da un mittente fuori dai domini dei destinatari: IGNORED', async () => {
+    build([{ uid: 1, raw: inlineForward('attaccante@evil.it') }]);
+    await service.runOnce();
+    expect(emailer.sendMail).not.toHaveBeenCalled();
+    expect(notices.rows[0].status).toBe(OutageNoticeStatus.IGNORED);
+  });
+
+  it('proprio inoltro rientrato nella casella: IGNORED', async () => {
+    build([
+      {
+        uid: 1,
+        raw: inlineForward('utenzepa@example.it', '[UtenzePA] LAVORI PROGRAMMATI', '<own-1@x>'),
+      },
+    ]);
+    await service.runOnce();
+    expect(emailer.sendMail).not.toHaveBeenCalled();
+    expect(notices.rows[0].status).toBe(OutageNoticeStatus.IGNORED);
+  });
+
+  it('ritentativo di un avviso già inoltrato da un doppione: DUPLICATE, niente secondo invio', async () => {
+    recipients.rows.splice(0);
+    build([{ uid: 1, raw: fixture }]);
+    await service.runOnce();
+    recipients.rows.push({ id: 3, email: 'tre@example.it' });
+    build([
+      { uid: 1, raw: fixture },
+      { uid: 2, raw: withMessageId(fixture, '<copia@example.it>') },
+    ]);
+    state.rows[0].last_uid = '1';
+    await service.runOnce();
+    expect(emailer.sendMail).toHaveBeenCalledTimes(1);
+    expect(notices.rows[0].status).toBe(OutageNoticeStatus.DUPLICATE);
+  });
+
   it('spento: casella non aperta', async () => {
     state.rows[0].enabled = false;
     build([{ uid: 1, raw: fixture }]);

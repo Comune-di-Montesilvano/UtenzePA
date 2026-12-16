@@ -58,8 +58,23 @@ async function innerNotice(mail: ParsedMail): Promise<ParsedMail | null> {
   return null;
 }
 
-const messageIdOf = (mail: ParsedMail, raw: Buffer): string =>
-  (mail.messageId ?? '').trim() || `<sha1-${createHash('sha1').update(raw).digest('hex')}>`;
+const sha1 = (value: Buffer | string): string => createHash('sha1').update(value).digest('hex');
+
+// Message-ID per il registro (varchar 500): mancante = sha1 del messaggio,
+// troppo lungo = sha1 dell'identificativo (stabile tra un giro e l'altro).
+function messageIdOf(mail: ParsedMail, raw: Buffer): string {
+  const id = (mail.messageId ?? '').trim();
+  if (!id) return `<sha1-${sha1(raw)}>`;
+  return id.length > 500 ? `<sha1-${sha1(id)}>` : id;
+}
+
+// Prefissi di inoltro dei client di posta (Outlook italiano «I:», «Fw:», «Fwd:»).
+const FORWARD_PREFIX = /^(\s*(I|FW|FWD|Inoltro|Inoltra)\s*:\s*)+/i;
+
+export interface ParseOptions {
+  /** Chi può inoltrare un avviso (allegato o testo citato): mai chiunque, la casella riceve da fuori. */
+  forwarderAllowed?: (address: string) => boolean;
+}
 
 // Intestazioni di qualsiasi mail, per il registro (anche le non e-distribuzione).
 export async function mailHeaders(
@@ -74,18 +89,24 @@ export async function mailHeaders(
   };
 }
 
-// null = non è un avviso di e-distribuzione. Inoltrata come allegato = si
-// copia l'originale annidato, col Message-ID della mail ricevuta (registro).
-export async function parseNotice(raw: Buffer): Promise<ParsedNotice | null> {
+// null = non è un avviso di e-distribuzione. Inoltrata (solo da chi è
+// ammesso) come allegato = si copia l'originale annidato, col Message-ID
+// della mail ricevuta (registro); in linea = si copia così com'è.
+export async function parseNotice(
+  raw: Buffer,
+  options: ParseOptions = {},
+): Promise<ParsedNotice | null> {
   const mail = await simpleParser(raw);
   const messageId = messageIdOf(mail, raw);
+  if (isEdistribuzioneSender(fromAddress(mail))) return toNotice(mail, messageId);
+  if (!options.forwarderAllowed?.(fromAddress(mail).toLowerCase())) return null;
   const inner = await innerNotice(mail);
   if (inner) return toNotice(inner, messageId);
-  if (isEdistribuzioneSender(fromAddress(mail))) return toNotice(mail, messageId);
   // Inoltro in linea: l'indirizzo del mittente originale è citato nel testo.
   const body = `${mail.text ?? ''}\n${typeof mail.html === 'string' ? mail.html : ''}`;
   if (new RegExp(`@([a-z0-9-]+\\.)*${DOMAIN.replace(/[.-]/g, '\\$&')}\\b`, 'i').test(body)) {
-    return toNotice(mail, messageId);
+    const notice = toNotice(mail, messageId);
+    return { ...notice, subject: notice.subject.replace(FORWARD_PREFIX, '').trim() };
   }
   return null;
 }
@@ -112,6 +133,17 @@ export function allDatesPast(text: string, today: string): boolean {
   return days.length > 0 && days.every((day) => day < today);
 }
 
+// Impronta dell'avviso per i doppioni: le sole righe con un POD, dal POD in
+// poi (POD, indirizzo, giorno e ore), così l'inoltro in linea con intestazione,
+// citazione «>» e firma di chi inoltra vale come l'originale. Senza POD: tutto il testo.
 export function contentHash(text: string): string {
-  return createHash('sha1').update(text.replace(/\s+/g, ' ').trim()).digest('hex');
+  const podLines = text
+    .split('\n')
+    .map((line) => {
+      const at = line.search(new RegExp(POD_RE.source, 'i'));
+      return at < 0 ? null : line.slice(at);
+    })
+    .filter((line): line is string => line !== null);
+  const basis = podLines.length ? podLines.join('\n') : text;
+  return sha1(basis.replace(/\s+/g, ' ').trim());
 }

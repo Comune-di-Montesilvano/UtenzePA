@@ -16,6 +16,7 @@ import {
   findPods,
   mailHeaders,
   parseNotice,
+  type ParseOptions,
   type ParsedNotice,
 } from './notice-mail';
 import {
@@ -35,6 +36,8 @@ const HOUR = 3_600_000;
 const DUPLICATE_WINDOW = 30 * 24 * HOUR;
 const RETRY_WINDOW = 24 * HOUR;
 const TEST_PREFIX = '[PROVA] ';
+const SEND_INTERRUPTED = 'Invio interrotto: controllare se è arrivato';
+const OWN_SUBJECT = /^\[(UtenzePA|PROVA)\]/;
 
 export interface OutageNoticesStatus {
   configured: boolean;
@@ -142,8 +145,14 @@ export class OutageNoticesService {
         }
         const handled = new Set<number>();
         for await (const { uid, raw } of box.fetchSince(lastUid)) {
-          const id = await this.handle(uidValidity, uid, raw);
-          if (id) handled.add(id);
+          // Un messaggio che non si riesce a elaborare non ferma la casella: resta
+          // nel registro in errore (dashboard) e si passa al successivo.
+          try {
+            const id = await this.handle(uidValidity, uid, raw);
+            if (id) handled.add(id);
+          } catch (error) {
+            await this.recordFailure(uidValidity, uid, raw, error);
+          }
           await this.stateRepo.update(STATE_ID, { last_uid: String(uid) });
         }
         await this.retryFailed(box, handled);
@@ -172,7 +181,7 @@ export class OutageNoticesService {
       await box.open();
       const raw = await box.fetchRaw(Number(last.uid_validity), Number(last.uid), last.message_id);
       if (!raw) throw new BadRequestException("L'ultimo avviso non è più nella casella.");
-      notice = await parseNotice(raw);
+      notice = await parseNotice(raw, await this.parseOptions());
     } finally {
       await box.close();
     }
@@ -193,7 +202,9 @@ export class OutageNoticesService {
       subject: headers.subject.slice(0, 500),
       received_at: headers.date,
     };
-    const notice = await parseNotice(raw);
+    const notice = this.isOwnForward(headers)
+      ? null
+      : await parseNotice(raw, await this.parseOptions());
     if (!notice) {
       const row = await this.noticesRepo.save({
         ...base,
@@ -215,39 +226,117 @@ export class OutageNoticesService {
       content_hash: hash,
       pods,
     };
-    let status: OutageNoticeStatus;
-    let extra: Partial<OutageNotice> = {};
-    if (allDatesPast(notice.text, romeToday())) status = OutageNoticeStatus.SKIPPED_OLD;
-    else if (
-      await q.recentSentHash(this.dataSource.manager, hash, new Date(Date.now() - DUPLICATE_WINDOW))
-    ) {
-      status = OutageNoticeStatus.DUPLICATE;
-    } else {
-      const result = await this.forward(notice, '', info.map);
-      status = result.error ? OutageNoticeStatus.SEND_FAILED : OutageNoticeStatus.SENT;
-      extra = this.sendOutcome(result);
+    const skip = await this.skipReason(notice, hash);
+    if (skip) {
+      const saved = await this.noticesRepo.save({ ...row, status: skip } as OutageNotice);
+      return saved.id;
     }
-    const saved = await this.noticesRepo.save({ ...row, status, ...extra } as OutageNotice);
+    // Registrato prima dell'invio: se il database cade subito dopo, la riga resta
+    // «interrotto» (in dashboard) e non si rimanda a tutto l'elenco a ogni giro.
+    const saved = await this.noticesRepo.save({
+      ...row,
+      status: OutageNoticeStatus.SEND_FAILED,
+      error: SEND_INTERRUPTED,
+    } as OutageNotice);
+    const result = await this.forward(notice, '', info.map);
+    await this.noticesRepo.update(saved.id, {
+      status: result.error ? OutageNoticeStatus.SEND_FAILED : OutageNoticeStatus.SENT,
+      ...this.sendOutcome(result),
+    });
     return saved.id;
   }
 
-  // Invii falliti delle ultime 24 ore (dalla prima lettura): si rilegge il messaggio.
+  // Avviso da non inoltrare: date tutte passate, o stesso testo già inoltrato di recente.
+  private async skipReason(notice: ParsedNotice, hash: string): Promise<OutageNoticeStatus | null> {
+    if (allDatesPast(notice.text, romeToday())) return OutageNoticeStatus.SKIPPED_OLD;
+    const since = new Date(Date.now() - DUPLICATE_WINDOW);
+    if (await q.recentSentHash(this.dataSource.manager, hash, since)) {
+      return OutageNoticeStatus.DUPLICATE;
+    }
+    return null;
+  }
+
+  // Messaggio non elaborabile: in errore nel registro (si ritenta come un invio fallito).
+  private async recordFailure(
+    uidValidity: number,
+    uid: number,
+    raw: Buffer,
+    error: unknown,
+  ): Promise<void> {
+    this.logger.warn(`Messaggio ${uid} degli avvisi non elaborato: ${errorText(error)}`);
+    try {
+      const headers = await mailHeaders(raw).catch(() => null);
+      const messageId = headers?.messageId ?? `<uid-${uidValidity}-${uid}>`;
+      if (await this.noticesRepo.findOneBy({ message_id: messageId })) return;
+      await this.noticesRepo.save({
+        message_id: messageId,
+        uid_validity: String(uidValidity),
+        uid: String(uid),
+        sender: (headers?.from ?? '').slice(0, 320),
+        subject: (headers?.subject ?? '').slice(0, 500),
+        received_at: headers?.date ?? null,
+        status: OutageNoticeStatus.SEND_FAILED,
+        error: `Non elaborato: ${errorText(error)}`.slice(0, 500),
+      } as OutageNotice);
+    } catch (again) {
+      this.logger.warn(`Errore del messaggio ${uid} non registrato: ${errorText(again)}`);
+    }
+  }
+
+  // Invii falliti delle ultime 24 ore (dalla prima lettura): si rilegge il messaggio
+  // e si rifanno i controlli (un doppione inoltrato nel frattempo non si rimanda).
   private async retryFailed(box: PecMailbox, handled: Set<number>): Promise<void> {
     const since = new Date(Date.now() - RETRY_WINDOW);
     for (const row of await q.retryableFailures(this.dataSource.manager, since)) {
-      if (handled.has(row.id)) continue;
-      const raw = await box.fetchRaw(Number(row.uid_validity), Number(row.uid), row.message_id);
-      const notice = raw ? await parseNotice(raw) : null;
-      if (!notice) {
-        await this.noticesRepo.update(row.id, { error: 'Messaggio non più nella casella' });
-        continue;
+      if (handled.has(row.id) || row.error === SEND_INTERRUPTED) continue;
+      try {
+        const raw = await box.fetchRaw(Number(row.uid_validity), Number(row.uid), row.message_id);
+        if (!raw) {
+          await this.noticesRepo.update(row.id, { error: 'Messaggio non più nella casella' });
+          continue;
+        }
+        const notice = await parseNotice(raw, await this.parseOptions());
+        if (!notice) {
+          await this.noticesRepo.update(row.id, {
+            status: OutageNoticeStatus.IGNORED,
+            error: null,
+          });
+          continue;
+        }
+        const skip = await this.skipReason(notice, row.content_hash ?? contentHash(notice.text));
+        if (skip) {
+          await this.noticesRepo.update(row.id, { status: skip, error: null });
+          continue;
+        }
+        const result = await this.forward(notice, '');
+        await this.noticesRepo.update(row.id, {
+          status: result.error ? OutageNoticeStatus.SEND_FAILED : OutageNoticeStatus.SENT,
+          ...this.sendOutcome(result),
+        });
+      } catch (error) {
+        this.logger.warn(`Ritentativo dell'avviso ${row.id} non riuscito: ${errorText(error)}`);
       }
-      const result = await this.forward(notice, '');
-      await this.noticesRepo.update(row.id, {
-        status: result.error ? OutageNoticeStatus.SEND_FAILED : OutageNoticeStatus.SENT,
-        ...this.sendOutcome(result),
-      });
     }
+  }
+
+  // Inoltri della casella SMTP di UtenzePA rientrati (stessa casella per invio e lettura).
+  private isOwnForward(headers: { from: string; subject: string }): boolean {
+    const own = (this.emailer.senderAddress ?? '').trim().toLowerCase();
+    return (!!own && headers.from.toLowerCase() === own) || OWN_SUBJECT.test(headers.subject);
+  }
+
+  // Inoltro accettato solo dal dominio della casella di UtenzePA o da un destinatario:
+  // la casella riceve da chiunque, e l'inoltro parte da un indirizzo fidato del Comune.
+  private async parseOptions(): Promise<ParseOptions> {
+    const own = (this.emailer.senderAddress ?? '').trim().toLowerCase();
+    const ownDomain = own.includes('@') ? own.split('@').pop() : null;
+    const recipients = new Set(
+      (await this.recipientsRepo.find()).map((r) => r.email.trim().toLowerCase()),
+    );
+    return {
+      forwarderAllowed: (address) =>
+        recipients.has(address) || (!!ownDomain && address.split('@').pop() === ownDomain),
+    };
   }
 
   private sendOutcome(result: { error: string | null; recipients: number }): Partial<OutageNotice> {

@@ -47,8 +47,19 @@ describe('parseNotice', () => {
     expect(await parseNotice(plainMail('a@example.it', 'IT001E00000001 il 18/12/2026'))).toBeNull();
   });
 
+  const allowed = { forwarderAllowed: (a: string) => a.endsWith('@example.it') };
+  const inline = (from: string) =>
+    Buffer.from(
+      plainMail(
+        from,
+        '---- Messaggio inoltrato ----\r\nDa: no_reply@notifiche.e-distribuzione.com\r\nIT001E00000001 - V ROMA 1 il 18/12/2026',
+      )
+        .toString('utf8')
+        .replace('Subject: Prova', 'Subject: I: LAVORI PROGRAMMATI'),
+    );
+
   it('forwarded as attachment → inner message, outer Message-ID', async () => {
-    const n = await parseNotice(forwardedAsAttachment(fixture));
+    const n = await parseNotice(forwardedAsAttachment(fixture), allowed);
     expect(n).not.toBeNull();
     expect(n!.from).toContain('e-distribuzione.com');
     expect(n!.subject).toBe('LAVORI PROGRAMMATI');
@@ -56,15 +67,16 @@ describe('parseNotice', () => {
     expect(findPods(n!.text)).toHaveLength(3);
   });
 
-  it('forwarded inline with the sender quoted in the text → accepted as is', async () => {
-    const n = await parseNotice(
-      plainMail(
-        'persona@example.it',
-        '---- Messaggio inoltrato ----\r\nDa: no_reply@notifiche.e-distribuzione.com\r\nIT001E00000001 - V ROMA 1 il 18/12/2026',
-      ),
-    );
+  it('forwarded inline by an allowed sender → accepted, forward prefix dropped', async () => {
+    const n = await parseNotice(inline('persona@example.it'), allowed);
     expect(n).not.toBeNull();
+    expect(n!.subject).toBe('LAVORI PROGRAMMATI');
     expect(findPods(n!.text)).toEqual(['IT001E00000001']);
+  });
+
+  it('forwards from a sender not allowed → null (no relay for anyone)', async () => {
+    expect(await parseNotice(forwardedAsAttachment(fixture))).toBeNull();
+    expect(await parseNotice(inline('attaccante@evil.it'), allowed)).toBeNull();
   });
 });
 
@@ -110,6 +122,17 @@ describe('contentHash', () => {
   it('same for texts differing only by whitespace', () => {
     expect(contentHash('a  b\r\n c ')).toBe(contentHash('a b c'));
     expect(contentHash('a b')).not.toBe(contentHash('a c'));
+  });
+
+  it('only the POD lines count when present (forward header and signature ignored)', () => {
+    const lines =
+      'IT001E00000001 - V ROMA 1 il 18/12/2026\nIT001E00000002 - V MILANO il 18/12/2026';
+    expect(contentHash(`Gentile Cliente,\n${lines}\nSaluti`)).toBe(
+      contentHash(`---- Inoltrato ----\nDa: x\n> ${lines.replace('\n', '\n> ')}\nMario`),
+    );
+    expect(contentHash('IT001E00000001 il 18/12/2026')).not.toBe(
+      contentHash('IT001E00000001 il 19/12/2026'),
+    );
   });
 });
 
