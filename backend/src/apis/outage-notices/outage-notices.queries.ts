@@ -24,7 +24,7 @@ const str = (v: unknown): string | null => {
 };
 
 const address = (r: Row): string | null =>
-  str([str(r.address), str(r.civic_number)].filter(Boolean).join(' '));
+  str([str(r.toponym), str(r.address), str(r.civic_number)].filter(Boolean).join(' '));
 
 function statusLabel(r: Row): string {
   if (Number(r.supply_active) === 0) return 'Cessata';
@@ -53,8 +53,9 @@ export async function supplyInfo(
 
   const assets: Row[] = await m
     .createQueryBuilder()
-    .select(['ua.utility_id AS utility_id', 'a.asset_name AS name', 'a.address AS address'])
-    .addSelect(['a.civic_number AS civic_number', 'f.name AS fn', 'd.name AS destination'])
+    .select(['ua.utility_id AS utility_id', 'a.asset_name AS name', 'a.toponym AS toponym'])
+    .addSelect(['a.address AS address', 'a.civic_number AS civic_number'])
+    .addSelect(['f.name AS fn', 'd.name AS destination'])
     .from('utility_assets', 'ua')
     .innerJoin('assets', 'a', 'a.id = ua.asset_id AND a.deleted = 0')
     .leftJoin('asset_functions', 'f', 'f.id = a.function_id')
@@ -66,7 +67,8 @@ export async function supplyInfo(
   const plants: Row[] = await m
     .createQueryBuilder()
     .select(['up.utility_id AS utility_id', 'p.id AS plant_id', 'p.name AS name', 'p.type AS type'])
-    .addSelect(['p.address AS address', 'p.civic_number AS civic_number', 'd.name AS destination'])
+    .addSelect(['p.toponym AS toponym', 'p.address AS address', 'p.civic_number AS civic_number'])
+    .addSelect('d.name', 'destination')
     .from('utility_plants', 'up')
     .innerJoin('plants', 'p', 'p.id = up.plant_id AND p.deleted = 0')
     .leftJoin('spending_destinations', 'd', 'd.id = p.spending_destination_id AND d.deleted = 0')

@@ -43,7 +43,8 @@ describe('avvisi e-distribuzione: letture (integrazione)', () => {
     const fn = await insert(ds, 'asset_functions', { ...AUTHOR, name: 'Ufficio' });
     const office = await asset('Sede comunale', {
       function_id: fn,
-      address: 'Via Roma',
+      toponym: 'Via',
+      address: 'Roma',
       civic_number: '1',
       spending_destination_id: dest,
     });
@@ -51,7 +52,8 @@ describe('avvisi e-distribuzione: letture (integrazione)', () => {
     const plant = await insertPlant(ds, {
       name: 'Pompa nord',
       type: 'LIFTING_PUMP',
-      address: 'Via Milano',
+      toponym: 'Piazza',
+      address: 'Milano',
       spending_destination_id: dest,
     });
     await insert(ds, 'plant_assets', { plant_id: plant, asset_id: plantAsset });
@@ -78,7 +80,7 @@ describe('avvisi e-distribuzione: letture (integrazione)', () => {
       {
         name: 'Pompa nord',
         type: 'Pompa di sollevamento',
-        address: 'Via Milano',
+        address: 'Piazza Milano',
         destination: 'Fognature',
         assets: ['Depuratore'],
       },
