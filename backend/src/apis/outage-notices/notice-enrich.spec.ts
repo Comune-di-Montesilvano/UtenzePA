@@ -1,0 +1,109 @@
+import { enrichHtml, enrichText, forwardHeader, forwardSubject, SupplyInfo } from './notice-enrich';
+
+const info = new Map<string, SupplyInfo>([
+  [
+    'IT001E00000001',
+    {
+      utilityId: 7,
+      status: 'A carico del Comune',
+      customerCode: 'C-123',
+      assets: [],
+      plants: [
+        {
+          name: 'Pompa di sollevamento',
+          type: 'Impianto di sollevamento',
+          address: 'Via Roma 1',
+          destination: 'Fognature',
+          assets: ['Depuratore'],
+        },
+      ],
+    },
+  ],
+  [
+    'IT001E00000002',
+    {
+      utilityId: 8,
+      status: 'Cessata',
+      customerCode: null,
+      assets: [{ name: 'Scuola <Rodari>', fn: 'Scuola', address: 'Via Milano', destination: null }],
+      plants: [],
+    },
+  ],
+]);
+
+const noLink = () => null;
+const link = (id: number) => `https://utenze.example.it/utilities?selectedId=${id}`;
+
+describe('enrichText', () => {
+  const text = [
+    'Gentile Cliente,',
+    'IT001E00000001 - V ROMA 1 il 18/12/2026',
+    'IT001E00000003 - V TORINO 33 il 18/12/2026',
+    'Saluti',
+  ].join('\n');
+
+  it('text: block under each POD line, unknown POD noted, rest unchanged', () => {
+    const lines = enrichText(text, info, noLink).split('\n');
+    expect(lines[0]).toBe('Gentile Cliente,');
+    expect(lines[1]).toBe('IT001E00000001 - V ROMA 1 il 18/12/2026');
+    const block1 = lines.slice(2, lines.indexOf('IT001E00000003 - V TORINO 33 il 18/12/2026'));
+    expect(block1.every((l) => l.startsWith('    '))).toBe(true);
+    expect(block1.join('\n')).toContain(
+      'Impianto: Pompa di sollevamento (Impianto di sollevamento)',
+    );
+    expect(block1.join('\n')).toContain('immobili: Depuratore');
+    expect(block1.join('\n')).toContain('A carico del Comune');
+    expect(block1.join('\n')).toContain('C-123');
+    const i3 = lines.indexOf('IT001E00000003 - V TORINO 33 il 18/12/2026');
+    expect(lines[i3 + 1]).toBe('    → Fornitura non presente in UtenzePA');
+    expect(lines[lines.length - 1]).toBe('Saluti');
+  });
+
+  it('link only when provided', () => {
+    expect(enrichText(text, info, noLink)).not.toContain('http');
+    expect(enrichText(text, info, link)).toContain(
+      'https://utenze.example.it/utilities?selectedId=7',
+    );
+  });
+});
+
+describe('enrichHtml', () => {
+  it('html: block inside the <li> holding the POD, twice if cited twice, values escaped', () => {
+    const html =
+      '<ul><li>IT001E00000002 - il 18/12/2026</li><li>IT001E00000002 - il 19/12/2026</li></ul><p>Saluti</p>';
+    const out = enrichHtml(html, info, noLink);
+    expect(out.match(/Scuola &lt;Rodari&gt;/g)).toHaveLength(2);
+    expect(out).not.toContain('<Rodari>');
+    expect(out).toMatch(/<li>IT001E00000002 - il 18\/12\/2026<div[^>]*>.*?<\/div><\/li>/);
+    expect(out).toContain('<p>Saluti</p>');
+  });
+
+  it('html without <li>: block after the text line', () => {
+    const out = enrichHtml('<p>IT001E00000009 - V X</p><p>Fine</p>', info, link);
+    expect(out).toMatch(
+      /<p>IT001E00000009 - V X<\/p><div[^>]*>.*Fornitura non presente in UtenzePA/,
+    );
+    expect(out).toContain('<p>Fine</p>');
+  });
+
+  it('html: link when provided', () => {
+    expect(enrichHtml('<li>IT001E00000001</li>', info, link)).toContain(
+      'href="https://utenze.example.it/utilities?selectedId=7"',
+    );
+  });
+});
+
+describe('forwardSubject / forwardHeader', () => {
+  it('prefix once', () => {
+    expect(forwardSubject('LAVORI PROGRAMMATI')).toBe('[UtenzePA] LAVORI PROGRAMMATI');
+    expect(forwardSubject('[UtenzePA] LAVORI PROGRAMMATI')).toBe('[UtenzePA] LAVORI PROGRAMMATI');
+  });
+
+  it('header with Rome time', () => {
+    const h = forwardHeader(new Date('2026-12-14T13:34:59Z'));
+    expect(h.text).toBe(
+      'Avviso di e-distribuzione ricevuto il 14/12/2026 14:34. Sotto ogni fornitura UtenzePA indica cosa alimenta.',
+    );
+    expect(h.html).toContain('14/12/2026 14:34');
+  });
+});

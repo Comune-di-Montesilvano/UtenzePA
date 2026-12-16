@@ -33,6 +33,7 @@ describe('AnomaliesService', () => {
       if (jest.isMockFunction(fn)) (fn as jest.Mock).mockResolvedValue([]);
     mq.invoiceImportState.mockResolvedValue(undefined);
     mq.accountingImportState.mockResolvedValue(undefined);
+    mq.outageNoticeState.mockResolvedValue(undefined);
     ms.liquidationsUnmatched.mockResolvedValue([]);
     ms.utilitiesPaidOnOtherChapters.mockResolvedValue([]);
     jest.mocked(unknown.unknownStructures).mockResolvedValue([]);
@@ -411,6 +412,74 @@ describe('AnomaliesService', () => {
     expect(a.invoice_import_issues.items[0]).toEqual(
       expect.objectContaining({ id: 1, pattern: 'P1' }),
     );
+  });
+
+  describe('avvisi e-distribuzione', () => {
+    const HOUR = 3600_000;
+    const configure = () =>
+      Object.assign(process.env, {
+        OUTAGE_IMAP_HOST: 'imap.example.it',
+        OUTAGE_IMAP_USER: 'avvisi@example.it',
+        OUTAGE_IMAP_PASSWORD: 'x',
+        OUTAGE_NOTICES_DISABLED: 'false',
+      });
+
+    it('invii falliti: una voce per avviso', async () => {
+      mq.outageNoticesFailed.mockResolvedValue([
+        { id: '4', subject: 'LAVORI PROGRAMMATI', received_at: NOW, error: 'Nessun destinatario' },
+      ]);
+      expect((await run()).outage_notices_failed).toEqual({
+        count: 1,
+        items: [
+          {
+            id: 4,
+            subject: 'LAVORI PROGRAMMATI',
+            received_at: NOW.toISOString(),
+            error: 'Nessun destinatario',
+          },
+        ],
+      });
+    });
+
+    it('fermi da 3 ore: una voce', async () => {
+      configure();
+      mq.outageNoticeState.mockResolvedValue({
+        enabled: 1,
+        last_success_at: new Date(NOW.getTime() - 3 * HOUR),
+      });
+      expect((await run()).outage_notices_stale.items).toEqual([
+        {
+          id: 1,
+          label: 'Avvisi non letti da 3 ore',
+          last_success_at: new Date(NOW.getTime() - 3 * HOUR).toISOString(),
+        },
+      ]);
+    });
+
+    it('mai letti: una voce', async () => {
+      configure();
+      mq.outageNoticeState.mockResolvedValue({ enabled: 1, last_success_at: null });
+      expect((await run()).outage_notices_stale.items).toEqual([
+        { id: 1, label: 'Avvisi mai letti dalla casella', last_success_at: null },
+      ]);
+    });
+
+    it.each([
+      ['1 ora fa', true, { enabled: 1, last_success_at: new Date(NOW.getTime() - HOUR) }, {}],
+      ['spento', true, { enabled: 0, last_success_at: null }, {}],
+      ['non configurato', false, { enabled: 1, last_success_at: null }, {}],
+      [
+        'forzato off',
+        true,
+        { enabled: 1, last_success_at: null },
+        { OUTAGE_NOTICES_DISABLED: 'true' },
+      ],
+    ])('nessuna voce: %s', async (_l, conf, row, env) => {
+      if (conf) configure();
+      Object.assign(process.env, env);
+      mq.outageNoticeState.mockResolvedValue(row);
+      expect((await run()).outage_notices_stale.count).toBe(0);
+    });
   });
 
   describe('contabilità non aggiornata', () => {

@@ -26,7 +26,19 @@ export class EMailerService {
     });
   }
 
-  async sendMail(to: string, subject: string, text: string, html?: string, fromName = 'UtenzePA') {
+  // Casella SMTP di UtenzePA: mittente, e destinatario visibile degli invii in Ccn.
+  get senderAddress(): string | undefined {
+    return USERNAME_EMAIL;
+  }
+
+  async sendMail(
+    to: string,
+    subject: string,
+    text: string,
+    html?: string,
+    fromName = 'UtenzePA',
+    bcc?: string[],
+  ) {
     try {
       const info = await this.transporter.sendMail({
         from: `${fromName} <${USERNAME_EMAIL}>`,
@@ -34,6 +46,7 @@ export class EMailerService {
         subject,
         text,
         html,
+        ...(bcc?.length ? { bcc } : {}),
       });
 
       console.log('Email inviata: %s', info.messageId);

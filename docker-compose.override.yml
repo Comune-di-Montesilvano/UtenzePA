@@ -61,6 +61,15 @@ services:
       - INVOICE_IMPORT_CRON=${INVOICE_IMPORT_CRON:-*/15 * * * *}
       # In dev spento: il DB locale non deve leggere la casella di produzione per sbaglio
       - INVOICE_IMPORT_DISABLED=${INVOICE_IMPORT_DISABLED:-true}
+      - OUTAGE_IMAP_HOST=${OUTAGE_IMAP_HOST:-}
+      - OUTAGE_IMAP_PORT=${OUTAGE_IMAP_PORT:-993}
+      - OUTAGE_IMAP_TLS=${OUTAGE_IMAP_TLS:-true}
+      - OUTAGE_IMAP_USER=${OUTAGE_IMAP_USER:-}
+      - OUTAGE_IMAP_PASSWORD=${OUTAGE_IMAP_PASSWORD:-}
+      - OUTAGE_NOTICE_CRON=${OUTAGE_NOTICE_CRON:-*/15 * * * *}
+      # In dev spento: niente avvisi veri inoltrati dal PC di sviluppo
+      - OUTAGE_NOTICES_DISABLED=${OUTAGE_NOTICES_DISABLED:-true}
+      - APP_PUBLIC_URL=${APP_PUBLIC_URL:-}
       - ACCOUNTING_IMPORT_DISABLED=${ACCOUNTING_IMPORT_DISABLED:-false}
       # HOME di default nell'immagine punta a /root (build-time, utente root) —
       # con user:"1000:1000" a runtime pnpm risolve lo store in $HOME/.local/share/pnpm,
