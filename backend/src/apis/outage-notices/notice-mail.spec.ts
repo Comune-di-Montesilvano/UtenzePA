@@ -5,6 +5,7 @@ import {
   contentHash,
   findPods,
   isEdistribuzioneSender,
+  mailHeaders,
   parseNotice,
 } from './notice-mail';
 
@@ -109,5 +110,17 @@ describe('contentHash', () => {
   it('same for texts differing only by whitespace', () => {
     expect(contentHash('a  b\r\n c ')).toBe(contentHash('a b c'));
     expect(contentHash('a b')).not.toBe(contentHash('a c'));
+  });
+});
+
+describe('mailHeaders', () => {
+  it('headers of any mail, for the registry', async () => {
+    const h = await mailHeaders(plainMail('a@example.it', 'x'));
+    expect(h).toEqual({
+      messageId: '<x-1@example.it>',
+      from: 'a@example.it',
+      subject: 'Prova',
+      date: new Date('2026-12-15T10:00:00Z'),
+    });
   });
 });

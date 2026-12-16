@@ -2,7 +2,13 @@ import { DataSource } from 'typeorm';
 import { SYSTEM_USER_ID } from '@apis/system-users/system-user.constants';
 import { itDataSource, resetTables } from '../../test/integration/data-source';
 import { insert, insertPlant, insertUtility } from '../../test/integration/fixtures';
-import { recentSentHash, supplyInfo } from './outage-notices.queries';
+import {
+  lastNotice,
+  recentNotices,
+  recentSentHash,
+  retryableFailures,
+  supplyInfo,
+} from './outage-notices.queries';
 
 const AUTHOR = { created_by_user_id: SYSTEM_USER_ID, updated_by_user_id: SYSTEM_USER_ID };
 
@@ -110,5 +116,40 @@ describe('avvisi e-distribuzione: letture (integrazione)', () => {
     expect(await recentSentHash(ds.manager, `${'a'.repeat(39)}1`, since)).toBe(true);
     expect(await recentSentHash(ds.manager, `${'a'.repeat(39)}2`, since)).toBe(false);
     expect(await recentSentHash(ds.manager, `${'a'.repeat(39)}3`, since)).toBe(false);
+  });
+
+  const notice = (n: number, over: Record<string, unknown> = {}) =>
+    insert(ds, 'outage_notices', {
+      message_id: `<r-${n}@x>`,
+      uid_validity: 1,
+      uid: n,
+      sender: 'no_reply@notifiche.e-distribuzione.com',
+      subject: `Avviso ${n}`,
+      status: 'SENT',
+      ...over,
+    });
+
+  it('retryableFailures: SEND_FAILED registrati da since in poi', async () => {
+    const recent = await notice(1, { status: 'SEND_FAILED', create_date: '2026-12-16 08:00:00' });
+    await notice(2, { status: 'SEND_FAILED', create_date: '2026-12-14 08:00:00' });
+    await notice(3, { status: 'SENT', create_date: '2026-12-16 08:00:00' });
+    const rows = await retryableFailures(ds.manager, new Date('2026-12-15T09:00:00Z'));
+    expect(rows.map((r) => r.id)).toEqual([recent]);
+  });
+
+  it('lastNotice: ultimo avviso non IGNORED', async () => {
+    const a = await notice(1);
+    await notice(2, { status: 'IGNORED' });
+    expect((await lastNotice(ds.manager))?.id).toBe(a);
+  });
+
+  it('recentNotices: ultimi 20, più recenti prima, con numero di forniture', async () => {
+    for (let i = 1; i <= 22; i++) {
+      await notice(i, { pods: JSON.stringify([{ pod: 'IT001E00000001', utility_id: null }]) });
+    }
+    const rows = await recentNotices(ds.manager);
+    expect(rows).toHaveLength(20);
+    expect(rows[0].subject).toBe('Avviso 22');
+    expect(rows[0].pods_count).toBe(1);
   });
 });

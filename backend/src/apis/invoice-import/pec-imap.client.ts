@@ -8,16 +8,17 @@ export interface ImapConfig {
   password: string;
 }
 
-// Senza host, utente o password l'import è "non configurato": nessun errore.
-export function imapConfigFromEnv(env: NodeJS.ProcessEnv): ImapConfig | null {
-  const host = env.PEC_IMAP_HOST?.trim();
-  const user = env.PEC_IMAP_USER?.trim();
-  const password = env.PEC_IMAP_PASSWORD;
+// Senza host, utente o password la casella è "non configurata": nessun errore.
+// Prefisso: PEC_IMAP (import fatture) o OUTAGE_IMAP (avvisi e-distribuzione).
+export function imapConfigFromEnv(env: NodeJS.ProcessEnv, prefix = 'PEC_IMAP'): ImapConfig | null {
+  const host = env[`${prefix}_HOST`]?.trim();
+  const user = env[`${prefix}_USER`]?.trim();
+  const password = env[`${prefix}_PASSWORD`];
   if (!host || !user || !password) return null;
   return {
     host,
-    port: Number(env.PEC_IMAP_PORT || 993),
-    secure: (env.PEC_IMAP_TLS ?? 'true').trim().toLowerCase() !== 'false',
+    port: Number(env[`${prefix}_PORT`] || 993),
+    secure: (env[`${prefix}_TLS`] ?? 'true').trim().toLowerCase() !== 'false',
     user,
     password,
   };

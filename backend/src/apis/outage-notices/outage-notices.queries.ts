@@ -1,4 +1,4 @@
-import { EntityManager } from 'typeorm';
+import { EntityManager, MoreThanOrEqual, Not } from 'typeorm';
 import { CostStatus } from '@apis/utility/cost-status';
 import { PLANT_TYPE_LABEL } from '@apis/plants/plant-type-label';
 import { PlantType } from '@apis/plants/enum/plant.enum';
@@ -132,4 +132,54 @@ export async function recentSentHash(
     .andWhere('n.sent_at >= :since', { since })
     .getCount();
   return n > 0;
+}
+
+// Invii falliti registrati da `since` in poi: si ritentano (24 ore).
+export function retryableFailures(m: EntityManager, since: Date): Promise<OutageNotice[]> {
+  return m.getRepository(OutageNotice).find({
+    where: { status: OutageNoticeStatus.SEND_FAILED, create_date: MoreThanOrEqual(since) },
+    order: { id: 'ASC' },
+  });
+}
+
+// Ultimo avviso di e-distribuzione registrato (per l'invio di prova).
+export function lastNotice(m: EntityManager): Promise<OutageNotice | null> {
+  return m
+    .getRepository(OutageNotice)
+    .findOne({ where: { status: Not(OutageNoticeStatus.IGNORED) }, order: { id: 'DESC' } });
+}
+
+export interface RecentNotice {
+  id: number;
+  received_at: Date | null;
+  subject: string;
+  sender: string;
+  status: OutageNoticeStatus;
+  pods_count: number;
+  recipients_count: number | null;
+  error: string | null;
+}
+
+// Ultimi 20 messaggi letti, per la pagina Impostazioni.
+export async function recentNotices(m: EntityManager): Promise<RecentNotice[]> {
+  const rows: Row[] = await m
+    .getRepository(OutageNotice)
+    .createQueryBuilder('n')
+    .select(['n.id AS id', 'n.received_at AS received_at', 'n.subject AS subject'])
+    .addSelect(['n.sender AS sender', 'n.status AS status', 'n.error AS error'])
+    .addSelect('n.recipients_count', 'recipients_count')
+    .addSelect('COALESCE(JSON_LENGTH(n.pods), 0)', 'pods_count')
+    .orderBy('n.id', 'DESC')
+    .limit(20)
+    .getRawMany();
+  return rows.map((r) => ({
+    id: Number(r.id),
+    received_at: (r.received_at as Date | null) ?? null,
+    subject: String(r.subject),
+    sender: String(r.sender),
+    status: r.status as OutageNoticeStatus,
+    pods_count: Number(r.pods_count),
+    recipients_count: r.recipients_count == null ? null : Number(r.recipients_count),
+    error: (r.error as string | null) ?? null,
+  }));
 }

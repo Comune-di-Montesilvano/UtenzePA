@@ -58,12 +58,27 @@ async function innerNotice(mail: ParsedMail): Promise<ParsedMail | null> {
   return null;
 }
 
+const messageIdOf = (mail: ParsedMail, raw: Buffer): string =>
+  (mail.messageId ?? '').trim() || `<sha1-${createHash('sha1').update(raw).digest('hex')}>`;
+
+// Intestazioni di qualsiasi mail, per il registro (anche le non e-distribuzione).
+export async function mailHeaders(
+  raw: Buffer,
+): Promise<{ messageId: string; from: string; subject: string; date: Date | null }> {
+  const mail = await simpleParser(raw, { skipHtmlToText: true, skipTextToHtml: true });
+  return {
+    messageId: messageIdOf(mail, raw),
+    from: fromAddress(mail),
+    subject: (mail.subject ?? '').trim(),
+    date: mail.date ?? null,
+  };
+}
+
 // null = non è un avviso di e-distribuzione. Inoltrata come allegato = si
 // copia l'originale annidato, col Message-ID della mail ricevuta (registro).
 export async function parseNotice(raw: Buffer): Promise<ParsedNotice | null> {
   const mail = await simpleParser(raw);
-  const messageId =
-    (mail.messageId ?? '').trim() || `<sha1-${createHash('sha1').update(raw).digest('hex')}>`;
+  const messageId = messageIdOf(mail, raw);
   const inner = await innerNotice(mail);
   if (inner) return toNotice(inner, messageId);
   if (isEdistribuzioneSender(fromAddress(mail))) return toNotice(mail, messageId);
