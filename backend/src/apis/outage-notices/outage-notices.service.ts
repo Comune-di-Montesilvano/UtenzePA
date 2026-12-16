@@ -4,11 +4,8 @@ import { DataSource, Repository } from 'typeorm';
 import { maintenance } from '@common/maintenance/maintenance';
 import { EMailerService } from '@core/email/email.service';
 import { romeToday } from '@apis/consip-agreement/agreement-status';
-import {
-  imapConfigFromEnv,
-  type PecMailbox,
-  type PecMailboxFactory,
-} from '@apis/invoice-import/pec-imap.client';
+import { type PecMailbox, type PecMailboxFactory } from '@apis/invoice-import/pec-imap.client';
+import { outageNoticesConfigured, outageNoticesForcedOff } from './outage-config';
 import { OutageNotice, type OutageNoticePod } from './entity/outage-notice.entity';
 import { OutageNoticeState } from './entity/outage-notice-state.entity';
 import { OutageNoticeRecipient } from './entity/outage-notice-recipient.entity';
@@ -32,7 +29,6 @@ import {
 import * as q from './outage-notices.queries';
 
 export const OUTAGE_MAILBOX_FACTORY = 'OUTAGE_MAILBOX_FACTORY';
-export const OUTAGE_IMAP_PREFIX = 'OUTAGE_IMAP';
 
 const STATE_ID = 1;
 const HOUR = 3_600_000;
@@ -51,10 +47,6 @@ export interface OutageNoticesStatus {
   recipients: number;
   notices: q.RecentNotice[];
 }
-
-// Spegnimento forzato dall'ambiente (default in sviluppo: niente avvisi veri dal PC).
-export const outageNoticesForcedOff = (env: NodeJS.ProcessEnv): boolean =>
-  (env.OUTAGE_NOTICES_DISABLED ?? '').trim().toLowerCase() === 'true';
 
 const errorText = (error: unknown): string =>
   (error instanceof Error ? error.message : String(error)).slice(0, 500);
@@ -81,7 +73,7 @@ export class OutageNoticesService {
   ) {}
 
   get configured(): boolean {
-    return imapConfigFromEnv(process.env, OUTAGE_IMAP_PREFIX) !== null;
+    return outageNoticesConfigured(process.env);
   }
 
   get forcedOff(): boolean {

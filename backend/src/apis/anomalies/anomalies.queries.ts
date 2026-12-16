@@ -989,6 +989,26 @@ export function accountingImportState(m: EntityManager): Promise<Row | undefined
     .getRawOne();
 }
 
+// Avvisi e-distribuzione non inoltrati, registrati da `since` in poi.
+export function outageNoticesFailed(m: EntityManager, since: Date): Promise<Row[]> {
+  return qb(m)
+    .from('outage_notices', 'n')
+    .select(['n.id AS id', 'n.subject AS subject', 'n.received_at AS received_at'])
+    .addSelect('n.error', 'error')
+    .where("n.status = 'SEND_FAILED'")
+    .andWhere('n.create_date >= :since', { since })
+    .orderBy('n.id', 'DESC')
+    .getRawMany();
+}
+
+export function outageNoticeState(m: EntityManager): Promise<Row | undefined> {
+  return qb(m)
+    .from('outage_notice_state', 's')
+    .select(['s.enabled AS enabled', 's.last_success_at AS last_success_at'])
+    .where('s.id = 1')
+    .getRawOne();
+}
+
 export function draftsOverdue(m: EntityManager): Promise<Row[]> {
   return qb(m)
     .from('contracts', 'c')

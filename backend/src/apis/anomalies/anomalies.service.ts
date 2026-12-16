@@ -23,6 +23,10 @@ import { imapConfigFromEnv, importForcedOff } from '@apis/invoice-import/pec-ima
 import { commitmentLabel } from '@apis/budget-commitments/commitment-label';
 import { invoiceCompetenceYear } from '@apis/spending/line-year';
 import { inboxDir, inboxPresent } from '@apis/accounting-import/accounting-inbox.files';
+import {
+  outageNoticesConfigured,
+  outageNoticesForcedOff,
+} from '@apis/outage-notices/outage-config';
 import * as q from './anomalies.queries';
 import { liquidationsUnmatched, utilitiesPaidOnOtherChapters } from './anomalies.sql';
 import { ChapterDerivationService } from '@apis/spending-destinations/chapter-derivation.service';
@@ -180,6 +184,15 @@ export interface Anomalies {
   }>;
   // Container Tinn installato e acceso, ma nessun caricamento riuscito da più di 2 giorni.
   accounting_import_stale: AnomalyList<{ id: number; label: string }>;
+  // Avvisi e-distribuzione non inoltrati negli ultimi 30 giorni.
+  outage_notices_failed: AnomalyList<{
+    id: number;
+    subject: string;
+    received_at: string | null;
+    error: string | null;
+  }>;
+  // Avvisi accesi e configurati, ma nessuna lettura riuscita da più di 2 ore.
+  outage_notices_stale: AnomalyList<{ id: number; label: string; last_success_at: string | null }>;
   invoices_without_commitment: AnomalyList<{
     id: number;
     number: string;
@@ -223,6 +236,8 @@ const IMPORT_STALLED_MS = 2 * 60 * 60 * 1000;
 // Contabilità dal container Tinn: giro ogni notte, segnalata dopo 2 giorni senza caricamento.
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ACCOUNTING_STALE_MS = 2 * DAY_MS;
+const OUTAGE_STALE_MS = 2 * 60 * 60 * 1000;
+const OUTAGE_FAILED_DAYS = 30;
 
 // Liquidata e non pagata: mandato senza quietanza da più di 60 giorni, o
 // nessun mandato e fattura di più di 120 giorni.
@@ -345,6 +360,23 @@ export class AnomaliesService {
     const age = this.now().getTime() - new Date(row.last_success_at as string | Date).getTime();
     if (age <= ACCOUNTING_STALE_MS) return [];
     return [{ id: 1, label: `Contabilità non aggiornata da ${Math.floor(age / DAY_MS)} giorni` }];
+  }
+
+  private outageStale(
+    row: Record<string, unknown> | undefined,
+  ): { id: number; label: string; last_success_at: string | null }[] {
+    if (!row || !Number(row.enabled)) return [];
+    if (!outageNoticesConfigured(process.env) || outageNoticesForcedOff(process.env)) return [];
+    if (!row.last_success_at) {
+      return [{ id: 1, label: 'Avvisi mai letti dalla casella', last_success_at: null }];
+    }
+    const last = new Date(row.last_success_at as string | Date);
+    const age = this.now().getTime() - last.getTime();
+    if (age <= OUTAGE_STALE_MS) return [];
+    const hours = Math.floor(age / (60 * 60 * 1000));
+    return [
+      { id: 1, label: `Avvisi non letti da ${hours} ore`, last_success_at: last.toISOString() },
+    ];
   }
 
   async getAnomalies(): Promise<Anomalies> {
@@ -562,6 +594,11 @@ export class AnomaliesService {
       Number(dataFrom.slice(0, 4)),
     );
     const accState = await q.accountingImportState(m);
+    const outageFailed = await q.outageNoticesFailed(
+      m,
+      new Date(this.now().getTime() - OUTAGE_FAILED_DAYS * DAY_MS),
+    );
+    const outageState = await q.outageNoticeState(m);
     const draftOverdue = await q.draftsOverdue(m);
     const forecastRows = await q.chapterForecastRows(m, year);
     const paidElsewhere = await utilitiesPaidOnOtherChapters(m, notBefore(romeDaysAgo(365)));
@@ -718,6 +755,17 @@ export class AnomaliesService {
         }),
       ),
       accounting_import_stale: list(this.accountingStale(accState)),
+      outage_notices_failed: list(
+        outageFailed.map((r) => ({
+          id: Number(r.id),
+          subject: String(r.subject),
+          received_at: r.received_at
+            ? new Date(r.received_at as string | Date).toISOString()
+            : null,
+          error: (r.error as string | null) ?? null,
+        })),
+      ),
+      outage_notices_stale: list(this.outageStale(outageState)),
       invoices_without_commitment: list(
         withoutCommitment.map((r) => {
           const date = dbDay(r.date);

@@ -110,6 +110,10 @@ export interface Anomalies {
   utilities_destination_missing: AnomalyList<{id: number; utility_id: string; reason: DerivationReason}>;
   // Scaricamento automatico installato ma nessun caricamento riuscito da più di 2 giorni.
   accounting_import_stale: AnomalyList<{id: number; label: string}>;
+  // Avvisi e-distribuzione non inoltrati negli ultimi 30 giorni.
+  outage_notices_failed: AnomalyList<{id: number; subject: string; received_at: string | null; error: string | null}>;
+  // Avvisi e-distribuzione accesi ma non letti da più di 2 ore.
+  outage_notices_stale: AnomalyList<{id: number; label: string; last_success_at: string | null}>;
   // Capitoli con impegni che non basteranno nell'esercizio in corso (fabbisogno per tipo, dalla cache):
   // come coprire = impegnare il proprio «da impegnare», spostare da capitoli dello stesso tipo, variazione.
   chapters_commitments_short: AnomalyList<ChapterAnomaly & {

@@ -71,7 +71,7 @@ const ANOMALY_LIST_ROUTE: Partial<Record<keyof Anomalies, string>> = {
 
 // Anomalie raggruppate per area nei riquadri della dashboard.
 const ANOMALY_GROUPS: Record<string, readonly (keyof Anomalies)[]> = {
-  utilities: ['active_utilities_without_cig_contract', 'active_utilities_without_contract', 'active_utilities_without_arera_category', 'active_gas_utilities_without_use_category', 'utilities_remote_meter_stale', 'utilities_duplicate_meter', 'active_utilities_without_position', 'utilities_to_transfer', 'utilities_to_recover', 'utilities_to_decide', 'pending_activations', 'pending_cessations', 'utilities_with_overlapping_contracts'],
+  utilities: ['active_utilities_without_cig_contract', 'active_utilities_without_contract', 'active_utilities_without_arera_category', 'active_gas_utilities_without_use_category', 'utilities_remote_meter_stale', 'utilities_duplicate_meter', 'active_utilities_without_position', 'utilities_to_transfer', 'utilities_to_recover', 'utilities_to_decide', 'pending_activations', 'pending_cessations', 'utilities_with_overlapping_contracts', 'outage_notices_failed', 'outage_notices_stale'],
   contracts: ['contracts_without_cig', 'contracts_draft_overdue', 'duplicate_cigs', 'real_estate_contracts_without_assets', 'real_estate_contracts_without_parties', 'third_parties_without_identifier'],
   assets: ['assets_without_classification', 'rented_assets_without_passive_contract', 'assets_without_cadastre', 'assets_without_mef_id', 'units_without_subordinate', 'functions_without_mef_type', 'plants_without_asset', 'plants_without_position'],
   budget: ['chapters_over_budget', 'chapters_commitments_short', 'chapters_variation_needed', 'chapters_without_budget', 'active_utilities_without_chapter', 'utilities_with_uncommitted_chapter', 'utilities_paid_on_other_chapters', 'utilities_destination_missing', 'accounting_import_stale', 'accounting_liquidations_unmatched'],
@@ -343,6 +343,36 @@ const ANOMALY_GROUPS: Record<string, readonly (keyof Anomalies)[]> = {
                   <ul class="anomaly-list">
                     @for (u of data.utilities_with_overlapping_contracts.items; track u.id) {
                       <li (click)="openUtility(u.id)">{{ u.utility_id }} · {{ u.type }} · {{ u.contracts }}</li>
+                    }
+                  </ul>
+                </mat-expansion-panel>
+                }
+                @if (data.outage_notices_failed.count > 0) {
+                <mat-expansion-panel>
+                  <mat-expansion-panel-header>
+                    <mat-panel-title>
+                      <span class="anomaly-count">{{ data.outage_notices_failed.count }}</span>
+                      Avvisi e-distribuzione non inoltrati
+                    </mat-panel-title>
+                  </mat-expansion-panel-header>
+                  <ul class="anomaly-list">
+                    @for (o of data.outage_notices_failed.items; track o.id) {
+                      <li (click)="openOutageNotices()">{{ o.subject }}{{ o.received_at ? ' del ' + dateTimeIt(o.received_at) : '' }}{{ o.error ? ' · ' + o.error : '' }}</li>
+                    }
+                  </ul>
+                </mat-expansion-panel>
+                }
+                @if (data.outage_notices_stale.count > 0) {
+                <mat-expansion-panel>
+                  <mat-expansion-panel-header>
+                    <mat-panel-title>
+                      <span class="anomaly-count">{{ data.outage_notices_stale.count }}</span>
+                      Avvisi e-distribuzione fermi
+                    </mat-panel-title>
+                  </mat-expansion-panel-header>
+                  <ul class="anomaly-list">
+                    @for (s of data.outage_notices_stale.items; track s.id) {
+                      <li (click)="openOutageNotices()">{{ s.label }}</li>
                     }
                   </ul>
                 </mat-expansion-panel>
@@ -1284,6 +1314,10 @@ export class AnomaliesCardComponent implements OnInit {
 
   openAccountingImport(): void {
     this.router.navigate(['/accounting-import']);
+  }
+
+  openOutageNotices(): void {
+    this.router.navigate(['/outage-notices']);
   }
 
   openUtility(id: number): void {

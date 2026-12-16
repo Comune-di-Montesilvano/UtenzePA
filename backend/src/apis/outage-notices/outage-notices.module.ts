@@ -12,11 +12,8 @@ import { OutageNotice } from './entity/outage-notice.entity';
 import { OutageNoticeRecipient } from './entity/outage-notice-recipient.entity';
 import { OutageNoticeState } from './entity/outage-notice-state.entity';
 import { OutageNoticesController } from './outage-notices.controller';
-import {
-  OUTAGE_IMAP_PREFIX,
-  OUTAGE_MAILBOX_FACTORY,
-  OutageNoticesService,
-} from './outage-notices.service';
+import { OUTAGE_MAILBOX_FACTORY, OutageNoticesService } from './outage-notices.service';
+import { OUTAGE_IMAP_PREFIX } from './outage-config';
 
 // Cron registrato qui come in invoice-import.module.ts (@nestjs/schedule è
 // ESM-only per jest). Il service esce subito se non configurato o spento.

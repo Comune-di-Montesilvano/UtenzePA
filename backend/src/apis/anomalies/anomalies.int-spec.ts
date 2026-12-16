@@ -28,6 +28,7 @@ import { Anomalies, AnomaliesService } from './anomalies.service';
 const who = { created_by_user_id: SYSTEM_USER_ID, updated_by_user_id: SYSTEM_USER_ID };
 
 const TABLES = [
+  'outage_notices',
   'acc_liquidations',
   'accounting_import_state',
   'asset_cadastral_units',
@@ -177,7 +178,7 @@ describe('AnomaliesService (integrazione)', () => {
 
   it('a DB vuoto ogni categoria è vuota, con il conteggio uguale alle voci', async () => {
     const a = await run();
-    expect(Object.keys(a)).toHaveLength(56);
+    expect(Object.keys(a)).toHaveLength(58);
     for (const list of Object.values(a)) expect(list).toEqual({ count: 0, items: [] });
   });
 
@@ -1001,6 +1002,51 @@ describe('AnomaliesService (integrazione)', () => {
     expect(a.utilities_paid_on_other_chapters.items).toEqual([
       expect.objectContaining({ id: elsewhere, chapters: 'B1/0', amount: 5 }),
     ]);
+  });
+
+  it('outage_notices_failed: SEND_FAILED degli ultimi 30 giorni', async () => {
+    const notice = (uid: number, status: string, days: number) =>
+      insert(ds, 'outage_notices', {
+        message_id: `<a-${uid}@x>`,
+        uid_validity: 1,
+        uid,
+        sender: 'no_reply@notifiche.e-distribuzione.com',
+        subject: `Avviso ${uid}`,
+        status,
+        error: status === 'SEND_FAILED' ? 'Invio non riuscito' : null,
+        create_date: new Date(Date.now() - days * 24 * 3600_000),
+      });
+    const recent = await notice(1, 'SEND_FAILED', 1);
+    await notice(2, 'SEND_FAILED', 31);
+    await notice(3, 'SENT', 1);
+    expect((await run()).outage_notices_failed.items).toEqual([
+      expect.objectContaining({ id: recent, subject: 'Avviso 1', error: 'Invio non riuscito' }),
+    ]);
+  });
+
+  it('outage_notices_stale: acceso, configurato, ultimo giro riuscito più di 2 ore fa', async () => {
+    const now = new Date(Math.floor(Date.now() / 1000) * 1000);
+    service.now = () => now;
+    Object.assign(process.env, {
+      OUTAGE_IMAP_HOST: 'imap.example.it',
+      OUTAGE_IMAP_USER: 'avvisi@example.it',
+      OUTAGE_IMAP_PASSWORD: 'x',
+    });
+    delete process.env.OUTAGE_NOTICES_DISABLED;
+    const state = (enabled: number, minutes: number) =>
+      ds.query('UPDATE outage_notice_state SET enabled = ?, last_success_at = ? WHERE id = 1', [
+        enabled,
+        new Date(now.getTime() - minutes * 60_000),
+      ]);
+    await state(1, 180);
+    expect((await run()).outage_notices_stale.count).toBe(1);
+    await state(1, 60);
+    expect((await run()).outage_notices_stale.count).toBe(0);
+    await state(0, 180);
+    expect((await run()).outage_notices_stale.count).toBe(0);
+    await ds.query(
+      'UPDATE outage_notice_state SET enabled = 0, last_success_at = NULL WHERE id = 1',
+    );
   });
 
   it('accounting_import_stale: 2 giorni meno un minuto no, 2 giorni e un minuto sì', async () => {
