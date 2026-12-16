@@ -14,6 +14,8 @@ export interface ParsedNotice {
 }
 
 const DOMAIN = 'e-distribuzione.com';
+// Indirizzo di e-distribuzione citato nel testo di un inoltro (non seguito da altro dominio).
+const QUOTED_SENDER = /@([a-z0-9-]+\.)*e-distribuzione\.com(?![\w.-])/i;
 
 export function isEdistribuzioneSender(address: string): boolean {
   const domain = address.trim().toLowerCase().split('@').pop() ?? '';
@@ -104,7 +106,7 @@ export async function parseNotice(
   if (inner) return toNotice(inner, messageId);
   // Inoltro in linea: l'indirizzo del mittente originale è citato nel testo.
   const body = `${mail.text ?? ''}\n${typeof mail.html === 'string' ? mail.html : ''}`;
-  if (new RegExp(`@([a-z0-9-]+\\.)*${DOMAIN.replace(/[.-]/g, '\\$&')}\\b`, 'i').test(body)) {
+  if (QUOTED_SENDER.test(body)) {
     const notice = toNotice(mail, messageId);
     return { ...notice, subject: notice.subject.replace(FORWARD_PREFIX, '').trim() };
   }

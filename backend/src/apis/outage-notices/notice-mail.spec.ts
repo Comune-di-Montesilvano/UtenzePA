@@ -74,6 +74,15 @@ describe('parseNotice', () => {
     expect(findPods(n!.text)).toEqual(['IT001E00000001']);
   });
 
+  it('inline forward quoting a lookalike domain → null', async () => {
+    const raw = Buffer.from(
+      inline('persona@example.it')
+        .toString('utf8')
+        .replace('notifiche.e-distribuzione.com', 'e-distribuzione.com.evil.it'),
+    );
+    expect(await parseNotice(raw, allowed)).toBeNull();
+  });
+
   it('forwards from a sender not allowed → null (no relay for anyone)', async () => {
     expect(await parseNotice(forwardedAsAttachment(fixture))).toBeNull();
     expect(await parseNotice(inline('attaccante@evil.it'), allowed)).toBeNull();
@@ -128,7 +137,7 @@ describe('contentHash', () => {
     const lines =
       'IT001E00000001 - V ROMA 1 il 18/12/2026\nIT001E00000002 - V MILANO il 18/12/2026';
     expect(contentHash(`Gentile Cliente,\n${lines}\nSaluti`)).toBe(
-      contentHash(`---- Inoltrato ----\nDa: x\n> ${lines.replace('\n', '\n> ')}\nMario`),
+      contentHash(`---- Inoltrato ----\nDa: x\n> ${lines.replace(/\n/g, '\n> ')}\nMario`),
     );
     expect(contentHash('IT001E00000001 il 18/12/2026')).not.toBe(
       contentHash('IT001E00000001 il 19/12/2026'),
