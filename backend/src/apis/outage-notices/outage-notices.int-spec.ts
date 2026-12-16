@@ -46,6 +46,7 @@ describe('avvisi e-distribuzione: letture (integrazione)', () => {
       toponym: 'Via',
       address: 'Roma',
       civic_number: '1',
+      specific_details: 'Sede del Comune',
       spending_destination_id: dest,
     });
     const plantAsset = await asset('Depuratore');
@@ -54,12 +55,15 @@ describe('avvisi e-distribuzione: letture (integrazione)', () => {
       type: 'LIFTING_PUMP',
       toponym: 'Piazza',
       address: 'Milano',
+      notes: 'Acque bianche',
       spending_destination_id: dest,
     });
     await insert(ds, 'plant_assets', { plant_id: plant, asset_id: plantAsset });
     const u = await insertUtility(ds, {
       utility_id: 'IT001E00000001',
       utility_code: 'C-1',
+      meter_number: 'MAT-9',
+      disconnectable: 0,
       supply_active: 1,
       cost_status: 'COMUNE',
     });
@@ -72,9 +76,17 @@ describe('avvisi e-distribuzione: letture (integrazione)', () => {
     const s = map.get('IT001E00000001')!;
     expect(s.utilityId).toBe(u);
     expect(s.customerCode).toBe('C-1');
+    expect(s.meterNumber).toBe('MAT-9');
+    expect(s.disconnectable).toBe(false);
     expect(s.status).toBe('A carico del Comune');
     expect(s.assets).toEqual([
-      { name: 'Sede comunale', fn: 'Ufficio', address: 'Via Roma 1', destination: 'Fognature' },
+      {
+        name: 'Sede comunale',
+        fn: 'Ufficio',
+        address: 'Via Roma 1',
+        destination: 'Fognature',
+        details: 'Sede del Comune',
+      },
     ]);
     expect(s.plants).toEqual([
       {
@@ -82,6 +94,7 @@ describe('avvisi e-distribuzione: letture (integrazione)', () => {
         type: 'Pompa di sollevamento',
         address: 'Piazza Milano',
         destination: 'Fognature',
+        notes: 'Acque bianche',
         assets: ['Depuratore'],
       },
     ]);

@@ -43,6 +43,7 @@ export async function supplyInfo(
     .createQueryBuilder()
     .select(['u.id AS id', 'u.utility_id AS pod', 'u.utility_code AS code'])
     .addSelect(['u.supply_active AS supply_active', 'u.cost_status AS cost_status'])
+    .addSelect(['u.meter_number AS meter_number', 'u.disconnectable AS disconnectable'])
     .from('utilities', 'u')
     .where('u.utility_id IN (:...pods)', { pods })
     .andWhere('u.deleted = 0')
@@ -55,7 +56,7 @@ export async function supplyInfo(
     .createQueryBuilder()
     .select(['ua.utility_id AS utility_id', 'a.asset_name AS name', 'a.toponym AS toponym'])
     .addSelect(['a.address AS address', 'a.civic_number AS civic_number'])
-    .addSelect(['f.name AS fn', 'd.name AS destination'])
+    .addSelect(['f.name AS fn', 'd.name AS destination', 'a.specific_details AS details'])
     .from('utility_assets', 'ua')
     .innerJoin('assets', 'a', 'a.id = ua.asset_id AND a.deleted = 0')
     .leftJoin('asset_functions', 'f', 'f.id = a.function_id')
@@ -68,7 +69,7 @@ export async function supplyInfo(
     .createQueryBuilder()
     .select(['up.utility_id AS utility_id', 'p.id AS plant_id', 'p.name AS name', 'p.type AS type'])
     .addSelect(['p.toponym AS toponym', 'p.address AS address', 'p.civic_number AS civic_number'])
-    .addSelect('d.name', 'destination')
+    .addSelect(['d.name AS destination', 'p.notes AS notes'])
     .from('utility_plants', 'up')
     .innerJoin('plants', 'p', 'p.id = up.plant_id AND p.deleted = 0')
     .leftJoin('spending_destinations', 'd', 'd.id = p.spending_destination_id AND d.deleted = 0')
@@ -96,6 +97,8 @@ export async function supplyInfo(
       utilityId: id,
       status: statusLabel(u),
       customerCode: str(u.code),
+      meterNumber: str(u.meter_number),
+      disconnectable: u.disconnectable == null ? null : Number(u.disconnectable) === 1,
       assets: assets
         .filter((a) => Number(a.utility_id) === id)
         .map((a) => ({
@@ -103,6 +106,7 @@ export async function supplyInfo(
           fn: str(a.fn),
           address: address(a),
           destination: str(a.destination),
+          details: str(a.details),
         })),
       plants: plants
         .filter((p) => Number(p.utility_id) === id)
@@ -111,6 +115,7 @@ export async function supplyInfo(
           type: PLANT_TYPE_LABEL[p.type as PlantType] ?? str(p.type),
           address: address(p),
           destination: str(p.destination),
+          notes: str(p.notes),
           assets: plantAssets
             .filter((pa) => Number(pa.plant_id) === Number(p.plant_id))
             .map((pa) => String(pa.name)),

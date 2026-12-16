@@ -75,6 +75,8 @@ const supply: SupplyInfo = {
   utilityId: 42,
   status: 'A carico del Comune',
   customerCode: null,
+  meterNumber: null,
+  disconnectable: null,
   assets: [],
   plants: [
     {
@@ -82,6 +84,7 @@ const supply: SupplyInfo = {
       type: 'Pompa di sollevamento',
       address: null,
       destination: null,
+      notes: null,
       assets: [],
     },
   ],
