@@ -125,19 +125,21 @@ function inChargePredicate(
   u: PerimeterUtilityInput,
   daily: Map<number, number>,
 ): (d: number) => boolean {
+  let first = u.activated_on ? toDay(u.activated_on) : Infinity;
+  if (first === Infinity) for (const d of daily.keys()) first = Math.min(first, d);
+  if (first === Infinity) for (const l of u.lines) first = Math.min(first, lineDay(l));
   const live = u.events.filter((e) => !e.deleted);
   const intervals = inChargeIntervals(live);
   if (intervals.length) {
+    // Inizio non noto (attivazione «data non nota», cessazione senza
+    // attivazione): come senza storico, dal primo giorno noto.
     const days = intervals.map((i) => ({
-      start: i.start ? toDay(i.start) : -Infinity,
+      start: i.start ? toDay(i.start) : first,
       end: i.end ? toDay(i.end) : Infinity,
     }));
     return (d) => days.some((i) => i.start <= d && d <= i.end);
   }
   if (activeIntervals(live).length) return () => false;
-  let first = u.activated_on ? toDay(u.activated_on) : Infinity;
-  if (first === Infinity) for (const d of daily.keys()) first = Math.min(first, d);
-  if (first === Infinity) for (const l of u.lines) first = Math.min(first, lineDay(l));
   return (d) => d >= first;
 }
 
@@ -157,7 +159,15 @@ function utilityCosts(u: PerimeterUtilityInput, window: DayWindow, today: number
   const daily = unit ? buildDailyConsumption(u.consumptions) : new Map<number, number>();
   const isInCharge = inChargePredicate(u, daily);
   const spend = u.lines.reduce((t, l) => t + lineShare(l, window), 0);
-  const spendOf = (w: DayWindow) => round2(u.lines.reduce((t, l) => t + lineShare(l, w), 0));
+  // Mese del grafico: tagliato sul periodo se lo tocca, così le barre del
+  // periodo sommano al totale; fuori dal periodo il mese intero.
+  const spendOf = (m: DayWindow) => {
+    const w =
+      m.end >= window.start && m.start <= window.end
+        ? { start: Math.max(m.start, window.start), end: Math.min(m.end, window.end) }
+        : m;
+    return round2(u.lines.reduce((t, l) => t + lineShare(l, w), 0));
+  };
 
   let consumption: number | null = null;
   let costSpend = 0;

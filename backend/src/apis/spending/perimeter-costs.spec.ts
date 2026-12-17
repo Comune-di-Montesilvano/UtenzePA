@@ -208,4 +208,36 @@ describe('perimeterCosts', () => {
     );
     expect(r.years).toEqual([2026, 2024]);
   });
+
+  it('la spesa dei mesi tagliati dal periodo somma al totale', () => {
+    const r = perimeterCosts(
+      [utility(1, { lines: [line(310, '2026-01-01', '2026-01-31')] })],
+      w('2026-01-15', '2026-12-31'),
+      today,
+    );
+    expect(r.total.spend).toBe(170);
+    expect(r.types[0].monthly.find((p) => p.month === '2026-01')?.spend).toBe(170);
+    expect(r.monthly_spend.find((m) => m.month === '2026-01')?.by_type.LIGHT).toBe(170);
+  });
+
+  it('attivazione senza data nota: copertura dal primo dato', () => {
+    const r = perimeterCosts(
+      [
+        utility(1, {
+          events: [
+            {
+              ...activation('2020-01-01'),
+              effective_on: null,
+              requested_on: null,
+              date_unknown: true,
+            },
+          ],
+          consumptions: [period('2026-01-01', '2026-12-17', 351)],
+        }),
+      ],
+      w('2017-01-01', '2026-12-31'),
+      today,
+    );
+    expect(r.types[0].coverage).toBe(1);
+  });
 });
