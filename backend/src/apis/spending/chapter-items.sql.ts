@@ -30,7 +30,7 @@ const CHAPTER_ITEMS = `FROM (
       LEFT JOIN utilities u ON u.id = il.utility_id_fk
      WHERE NOT EXISTS (SELECT 1 FROM invoice_commitment_shares x WHERE x.invoice_id_fk = il.invoice_id_fk)
   ) ci
-  JOIN invoices i ON i.id = ci.invoice_id AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')}
+  JOIN invoices i ON i.id = ci.invoice_id AND i.deleted = false AND ${NOT_REJECTED_SQL('i')}
     AND ${NOT_OFFSET_SQL('i')}`;
 
 // Fatturato del capitolo per esercizio.

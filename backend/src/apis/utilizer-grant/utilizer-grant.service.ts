@@ -87,9 +87,9 @@ export class UtilizerGrantService extends BaseService<
 
   async findAll(filters: SearchUtilizerGrantDto = {}): Promise<ContractRow[]> {
     const qb = this.repo.createQueryBuilder('UtilizerGrant');
-    qb.leftJoinAndSelect('UtilizerGrant.assets', 'asset', 'asset.deleted = 0');
-    qb.leftJoinAndSelect('UtilizerGrant.parties', 'party', 'party.deleted = 0');
-    qb.leftJoinAndSelect('UtilizerGrant.parent', 'parent', 'parent.deleted = 0');
+    qb.leftJoinAndSelect('UtilizerGrant.assets', 'asset', 'asset.deleted = false');
+    qb.leftJoinAndSelect('UtilizerGrant.parties', 'party', 'party.deleted = false');
+    qb.leftJoinAndSelect('UtilizerGrant.parent', 'parent', 'parent.deleted = false');
     qb.where('UtilizerGrant.deleted = :deleted', { deleted: filters.deleted ? 1 : 0 });
     if (filters.asset_id) {
       qb.andWhere(

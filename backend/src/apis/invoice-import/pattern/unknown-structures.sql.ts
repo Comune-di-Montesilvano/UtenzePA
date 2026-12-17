@@ -9,7 +9,7 @@ const UNKNOWN_WHERE = `m.kind = 'INVOICE' AND m.status IN ('PENDING', 'LINKED') 
              AND m.structure_key IS NOT NULL AND m.structure_key <> ''`;
 
 // Tipo documento della fattura; vuoto = non ancora letto dalla PEC.
-const TYPE_SQL = "IFNULL(m.document_type, '')";
+const TYPE_SQL = "COALESCE(m.document_type, '')";
 
 // Fatture senza pattern col tipo non ancora letto (registrate prima della v1.40.0).
 export const UNTYPED_SQL = `SELECT m.id FROM sdi_messages m WHERE ${UNKNOWN_WHERE} AND m.document_type IS NULL

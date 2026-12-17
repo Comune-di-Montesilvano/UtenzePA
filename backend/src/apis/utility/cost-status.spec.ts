@@ -131,9 +131,9 @@ describe('costInfo', () => {
 
     it('gemella SQL', () => {
       expect(inChargeSql('u')).toBe(
-        '(u.supply_active = 1 AND u.transferred_to_third_party_id IS NULL)',
+        '(u.supply_active = true AND u.transferred_to_third_party_id IS NULL)',
       );
-      expect(inChargeSql()).toContain('Utility.supply_active = 1');
+      expect(inChargeSql()).toContain('Utility.supply_active = true');
     });
   });
 

@@ -16,7 +16,7 @@ type Row = Record<string, unknown>;
 // Speso = quote di fatture non cancellate e non rifiutate; per annualità
 // quelle con il suo esercizio.
 const VALID_SHARES = `FROM invoice_commitment_shares s
-      JOIN invoices i ON i.id = s.invoice_id_fk AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')}`;
+      JOIN invoices i ON i.id = s.invoice_id_fk AND i.deleted = false AND ${NOT_REJECTED_SQL('i')}`;
 
 export interface CommitmentFilter {
   id?: number;
@@ -98,7 +98,7 @@ export function commitmentRows(m: EntityManager, f: CommitmentFilter): Promise<R
   }
   if (f.consip_agreement_id) {
     qb.andWhere(
-      'EXISTS (SELECT 1 FROM budget_commitment_contracts xa JOIN contracts c ON c.id = xa.contract_id AND c.deleted = 0 ' +
+      'EXISTS (SELECT 1 FROM budget_commitment_contracts xa JOIN contracts c ON c.id = xa.contract_id AND c.deleted = false ' +
         'WHERE xa.commitment_id = bc.id AND c.consip_agreement_id = :agreementId)',
       { agreementId: f.consip_agreement_id },
     );
@@ -120,7 +120,7 @@ export function commitmentInvoices(m: EntityManager, commitmentId: number): Prom
     .innerJoin(
       Invoice,
       'i',
-      `i.id = s.invoice_id_fk AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')}`,
+      `i.id = s.invoice_id_fk AND i.deleted = false AND ${NOT_REJECTED_SQL('i')}`,
     )
     .select([
       's.id AS share_id',
@@ -145,7 +145,7 @@ export async function manualInvoiceCount(m: EntityManager, commitmentId: number)
     .innerJoin(
       Invoice,
       'i',
-      `i.id = s.invoice_id_fk AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')}`,
+      `i.id = s.invoice_id_fk AND i.deleted = false AND ${NOT_REJECTED_SQL('i')}`,
     )
     .select('COUNT(DISTINCT s.invoice_id_fk)', 'n')
     .where('s.commitment_id_fk = :commitmentId AND s.source = :manual', {

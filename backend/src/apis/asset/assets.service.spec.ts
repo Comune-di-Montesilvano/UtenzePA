@@ -214,7 +214,8 @@ describe('AssetsService', () => {
       await service.findAll();
       await service.findOne(1);
       const calls = qb.leftJoinAndSelect.mock.calls.filter(
-        (c) => c[0] === 'assets.complex' && c[1] === 'complex' && c[2] === 'complex.deleted = 0',
+        (c) =>
+          c[0] === 'assets.complex' && c[1] === 'complex' && c[2] === 'complex.deleted = false',
       );
       expect(calls).toHaveLength(2);
     });
@@ -257,13 +258,13 @@ describe('AssetsService', () => {
 
       await service.update(5, { function_id: 4 } as never, 1);
 
-      expect(natureQb.where).toHaveBeenCalledWith('n.id = :natureId AND n.deleted = 0', {
+      expect(natureQb.where).toHaveBeenCalledWith('n.id = :natureId AND n.deleted = false', {
         natureId: 1,
       });
       expect(natureQb.innerJoin).toHaveBeenCalledWith(
         'n.functions',
         'f',
-        'f.id = :functionId AND f.deleted = 0',
+        'f.id = :functionId AND f.deleted = false',
         { functionId: 4 },
       );
     });
@@ -281,7 +282,7 @@ describe('AssetsService', () => {
     it('countLegacy conta gli immobili non cancellati senza natura o funzione', async () => {
       qb.getCount.mockResolvedValue(42);
       await expect(service.countLegacy()).resolves.toBe(42);
-      expect(qb.where).toHaveBeenCalledWith('assets.deleted = 0');
+      expect(qb.where).toHaveBeenCalledWith('assets.deleted = false');
       expect(qb.andWhere).toHaveBeenCalledWith(
         '(assets.nature_id IS NULL OR assets.function_id IS NULL)',
       );

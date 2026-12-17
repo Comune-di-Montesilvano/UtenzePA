@@ -168,17 +168,17 @@ describe('UtilitiesService', () => {
       expect(qb.leftJoinAndSelect).toHaveBeenCalledWith(
         'Utility.utilityType',
         'utilityType',
-        'utilityType.deleted = 0',
+        'utilityType.deleted = false',
       );
       expect(qb.leftJoinAndSelect).toHaveBeenCalledWith(
         'Utility.assets',
         'assets',
-        'assets.deleted = 0',
+        'assets.deleted = false',
       );
       expect(qb.leftJoinAndSelect).toHaveBeenCalledWith(
         'assets.utilizerGrants',
         'utilizerGrants',
-        'utilizerGrants.deleted = 0',
+        'utilizerGrants.deleted = false',
       );
       // join correlato verso il contratto corrente (solo per WHERE, niente AndSelect:
       // non idratabile da TypeORM insieme agli altri join one-to-many della query)
@@ -195,7 +195,7 @@ describe('UtilitiesService', () => {
       expect(qb.leftJoin).toHaveBeenCalledWith(
         'currentContract.consipAgreement',
         'currentConsipAgreement',
-        'currentConsipAgreement.deleted = 0',
+        'currentConsipAgreement.deleted = false',
       );
       expect(qb.leftJoinAndSelect).not.toHaveBeenCalledWith(
         expect.anything(),
@@ -226,7 +226,7 @@ describe('UtilitiesService', () => {
         String(c[0]).includes('s.function_id IN (:...asset_function_ids)'),
       );
       expect(call?.[1]).toEqual({ asset_function_ids: [3, 5] });
-      expect(String(call?.[0])).toContain('s.deleted = 0');
+      expect(String(call?.[0])).toContain('s.deleted = false');
     });
 
     it('filtro per tipo impianto con sotto-query', async () => {
@@ -235,7 +235,7 @@ describe('UtilitiesService', () => {
         String(c[0]).includes('p.type IN (:...plant_types)'),
       );
       expect(call?.[1]).toEqual({ plant_types: ['FOUNTAIN'] });
-      expect(String(call?.[0])).toContain('p.deleted = 0');
+      expect(String(call?.[0])).toContain('p.deleted = false');
     });
 
     it('filtro fornitura attiva: sì = in carico al Comune, no = cessata non volturata', async () => {
@@ -244,7 +244,7 @@ describe('UtilitiesService', () => {
       qb.andWhere.mockClear();
       await service.findAll({ supply_active: false } as never);
       expect(qb.andWhere).toHaveBeenCalledWith(
-        '(Utility.supply_active = 0 AND Utility.transferred_to_third_party_id IS NULL)',
+        '(Utility.supply_active = false AND Utility.transferred_to_third_party_id IS NULL)',
       );
       expect(
         qb.andWhere.mock.calls.some((c) => /supply_active = :supply_active/.test(String(c[0]))),
@@ -274,7 +274,9 @@ describe('UtilitiesService', () => {
       const call = qb.andWhere.mock.calls.find((c) =>
         String(c[0]).includes('uga.utilizer_grant_id = :grant_id'),
       );
-      expect(String(call?.[0])).toMatch(/JOIN assets a ON a\.id = ua\.asset_id AND a\.deleted = 0/);
+      expect(String(call?.[0])).toMatch(
+        /JOIN assets a ON a\.id = ua\.asset_id AND a\.deleted = false/,
+      );
     });
 
     it('liste vuote: nessun filtro', async () => {
@@ -488,13 +490,13 @@ describe('UtilitiesService', () => {
         [1],
       ]);
       // Un contratto chiuso non è mai "corrente", qualunque siano le date.
-      expect(repo.manager.query).toHaveBeenCalledWith(expect.stringContaining('c.closed = 0'), [
+      expect(repo.manager.query).toHaveBeenCalledWith(expect.stringContaining('c.closed = false'), [
         [1],
       ]);
       // Un contratto che parte in futuro non scavalca quello in corso.
       expect(repo.manager.query).toHaveBeenCalledWith(
         expect.stringContaining(
-          'ORDER BY (c.supply_start_date IS NOT NULL AND c.supply_start_date > CURDATE()), c.supply_start_date DESC, c.id DESC',
+          'ORDER BY (c.supply_start_date IS NOT NULL AND c.supply_start_date > CURRENT_DATE), c.supply_start_date DESC, c.id DESC',
         ),
         [[1]],
       );
@@ -596,7 +598,7 @@ describe('UtilitiesService', () => {
       expect(qb.leftJoinAndSelect).toHaveBeenCalledWith(
         'Utility.contratti',
         'contratti',
-        'contratti.deleted = 0',
+        'contratti.deleted = false',
       );
       expect(repo.manager.query).toHaveBeenCalledWith(expect.stringContaining('ROW_NUMBER()'), [
         [1],
@@ -912,7 +914,7 @@ describe('UtilitiesService', () => {
       expect(qb.leftJoinAndSelect).toHaveBeenCalledWith(
         'Utility.plants',
         'plants',
-        'plants.deleted = 0',
+        'plants.deleted = false',
       );
     });
   });
@@ -935,12 +937,12 @@ describe('UtilitiesService', () => {
       expect(qb.leftJoinAndSelect).toHaveBeenCalledWith(
         'Utility.assets',
         'assets',
-        'assets.deleted = 0',
+        'assets.deleted = false',
       );
       expect(qb.leftJoinAndSelect).toHaveBeenCalledWith(
         'utilizerGrants.parties',
         'grantParties',
-        'grantParties.deleted = 0',
+        'grantParties.deleted = false',
       );
     });
 
@@ -1255,7 +1257,7 @@ describe('UtilitiesService', () => {
         /IT009|it009.*id 9/,
       );
       expect(qb.where).toHaveBeenCalledWith(
-        'u.deleted = 0 AND UPPER(TRIM(u.utility_id)) = UPPER(:code)',
+        'u.deleted = false AND UPPER(TRIM(u.utility_id)) = UPPER(:code)',
         { code: 'it009' },
       );
       expect(qb.andWhere).toHaveBeenCalledWith('u.id <> :utilityId', { utilityId: 5 });
@@ -1270,7 +1272,7 @@ describe('UtilitiesService', () => {
     it('codice invariato (maiuscole/spazi): nessun controllo', async () => {
       await service.update(5, { utility_id: 'it005' } as never, 2);
       expect(qb.where).not.toHaveBeenCalledWith(
-        'u.deleted = 0 AND UPPER(TRIM(u.utility_id)) = UPPER(:code)',
+        'u.deleted = false AND UPPER(TRIM(u.utility_id)) = UPPER(:code)',
         expect.anything(),
       );
     });
