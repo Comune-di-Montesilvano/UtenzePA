@@ -5,6 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { catchError, throwError } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
 import { MAINTENANCE_CODE } from '../../pages/manutenzione/manutenzione.component';
+import { loginQueryParams } from '../helpers/return-url';
 
 // Sessione scaduta/non valida (token assente, scaduto o revocato): logout e
 // redirect al login invece di lasciare la UI in uno stato inconsistente con
@@ -27,7 +28,8 @@ export const authErrorInterceptor: HttpInterceptorFn = (req, next) => {
       if (error instanceof HttpErrorResponse && error.status === 401) {
         auth.logout();
         dialog.closeAll();
-        void router.navigate(['/login']);
+        // Dopo il nuovo login si torna sulla pagina in cui era scaduta.
+        void router.navigate(['/login'], { queryParams: loginQueryParams(router.url) });
       }
       // Ripristino da backup in corso: il backend rifiuta tutto con 400 e
       // codice MAINTENANCE (non 503: il proxy di produzione lo intercetta).

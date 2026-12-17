@@ -1,9 +1,10 @@
 import { Component, ChangeDetectionStrategy, inject } from '@angular/core';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
-import { Router, RouterModule } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 
 import { AuthService } from '../../services/auth.service';
 import { BrandingService } from '../../services/branding.service';
+import { safeReturnUrl } from '../../core/helpers/return-url';
 
 @Component({
   selector: 'app-login',
@@ -24,6 +25,7 @@ export class LoginComponent {
   otpError = '';
   entityName = inject(BrandingService).current().entity_name;
   logo = inject(BrandingService).current().logo;
+  private route = inject(ActivatedRoute);
 
   constructor(private fb: FormBuilder, private router: Router, private auth: AuthService) {
     this.form = this.fb.group({
@@ -46,7 +48,7 @@ export class LoginComponent {
       const { username, password } = this.form.value;
 
       if (await this.auth.login(username, password)) {
-        this.router.navigate(['/']);
+        void this.router.navigateByUrl(safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')));
       } else {
         this.error = this.auth.message_error.length > 0 ? this.auth.message_error : 'Credenziali non valide.';
       }

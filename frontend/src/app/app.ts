@@ -5,6 +5,7 @@ import { distinctUntilChanged, fromEvent } from 'rxjs';
 import { AuthService } from './services/auth.service';
 import { Idle, DEFAULT_INTERRUPTSOURCES } from '@ng-idle/core';
 import { Keepalive } from '@ng-idle/keepalive';
+import { loginQueryParams } from './core/helpers/return-url';
 
 @Component({
   selector: 'app-root',
@@ -36,7 +37,7 @@ export class App implements OnInit {
       if (!this.authService.authenticated) return;
       this.authService.logout('TIMEOUT');
       alert('Sessione scaduta per inattività');
-      this.router.navigate(['/login']);
+      this.router.navigate(['/login'], { queryParams: loginQueryParams(this.router.url) });
     });
 
     // Il token dura 1 ora: rinnovato all'avvio (ricarica pagina) e ogni 15
@@ -89,7 +90,7 @@ export class App implements OnInit {
     this.authService.refresh().then((ok) => {
       if (ok) return;
       this.authService.logout();
-      this.router.navigate(['/login']);
+      this.router.navigate(['/login'], { queryParams: loginQueryParams(this.router.url) });
     });
   }
 }
