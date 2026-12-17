@@ -8,7 +8,7 @@
 // `withExcludes` aggiunge le voci a quello esistente invece di crearne un secondo.
 // Uso: node scripts/ci/lockfile-locked.mjs <pnpm-lock.yaml> <pnpm-workspace.yaml>
 // (riscrive il workspace, anche se non esiste; il workflow lo ripristina con git dopo l'update).
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 /** Chiavi di `packages:` del lockfile v9 → name@version unici (senza suffissi peer). */
@@ -49,6 +49,11 @@ export function withExcludes(workspace, versions) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [lock = 'pnpm-lock.yaml', workspace = 'pnpm-workspace.yaml'] = process.argv.slice(2);
-  const current = existsSync(workspace) ? readFileSync(workspace, 'utf8') : '';
+  let current = '';
+  try {
+    current = readFileSync(workspace, 'utf8');
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e; // e2e/ non ha un pnpm-workspace.yaml
+  }
   writeFileSync(workspace, withExcludes(current, lockedVersions(readFileSync(lock, 'utf8'))));
 }

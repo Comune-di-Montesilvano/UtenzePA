@@ -12,7 +12,7 @@
 // solo versioni stabili pubblicate da almeno `cooldown` giorni (`major-cooldown` per una major nuova).
 // Uso: node scripts/ci/toolchain-update.mjs --tool pnpm|corepack|mysql [--cooldown-days 30] [--major-cooldown-days 60] [--root .]
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
@@ -102,9 +102,21 @@ function only(values, what) {
   return u[0];
 }
 
-/** Dockerfile esistenti (percorsi con `/` anche su Windows: finiscono in --allow di gh-commit.mjs). */
+/** Testo di un file, null se non esiste (lettura diretta, senza controllo prima: niente race). */
+function readIfExists(path) {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') return null;
+    throw e;
+  }
+}
+
+/** Dockerfile esistenti col testo (percorsi con `/` anche su Windows: finiscono in --allow di gh-commit.mjs). */
 function dockerfiles(root) {
-  return DOCKER_DIRS.map((d) => `${d}/Dockerfile`).filter((f) => existsSync(join(root, f)));
+  return DOCKER_DIRS.map((d) => `${d}/Dockerfile`)
+    .map((f) => ({ f, text: readIfExists(join(root, f)) }))
+    .filter((d) => d.text !== null);
 }
 
 const MYSQL_RE = /image: mysql:(\d+)@sha256:[0-9a-f]{64}/;
@@ -124,8 +136,9 @@ export function readPinned(tool, root) {
     }), 'versioni pnpm in packageManager');
     return { pinned, files };
   }
-  const files = dockerfiles(root).filter((f) => readFileSync(join(root, f), 'utf8').includes('corepack-'));
-  const texts = files.map((f) => readFileSync(join(root, f), 'utf8'));
+  const used = dockerfiles(root).filter((d) => d.text.includes('corepack-'));
+  const files = used.map((d) => d.f);
+  const texts = used.map((d) => d.text);
   const pinned = only(texts.flatMap((t) => [...t.matchAll(/corepack-(\d+\.\d+\.\d+)\.tgz/g)].map((m) => m[1])), 'versioni corepack');
   const checksum = only(texts.flatMap((t) => [...t.matchAll(/--checksum=sha256:([0-9a-f]{64})/g)].map((m) => m[1])), 'checksum corepack');
   return { pinned, checksum, files };
@@ -173,8 +186,8 @@ export function applyUpdate({ tool, root, pinned, target: rawTarget, sha256, int
   // Comando documentato per installare pnpm in un container senza corepack incluso.
   for (const doc of COREPACK_DOCS) {
     const p = join(root, doc);
-    if (!existsSync(p)) continue;
-    const text = readFileSync(p, 'utf8');
+    const text = readIfExists(p);
+    if (text === null) continue;
     if (text.includes(`corepack@${pinned}`)) {
       writeFileSync(p, text.split(`corepack@${pinned}`).join(`corepack@${target}`));
       touched.push(doc);
