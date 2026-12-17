@@ -29,6 +29,12 @@ export const OUTAGE_STATUS_LABELS: Record<OutageNoticeStatusValue, string> = {
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Come il backend: virgola, punto e virgola, spazi o a capo; «Nome <indirizzo>» tiene l'indirizzo.
+const DISPLAY_NAME = /(?:"[^"]*"|[^,;<>\n"]*)\s*<([^<>]*)>/g;
+
+function recipientTokens(text: string): string[] {
+  return text.replace(DISPLAY_NAME, ' $1 ').split(/[,;\s]+/).filter(Boolean);
+}
 
 // Impostazioni → Avvisi e-distribuzione (solo Admin, come le API): casella
 // letta ogni 15 minuti, avvisi inoltrati in Ccn all'elenco con le forniture.
@@ -97,8 +103,9 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
           <h3 style="margin: 0 0 0.5rem;">Destinatari</h3>
           <form style="display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap;" (ngSubmit)="addRecipient()">
             <mat-form-field appearance="outline" style="flex: 1 1 280px;">
-              <mat-label>Indirizzo email</mat-label>
-              <input matInput type="email" name="email" [(ngModel)]="newEmail" autocomplete="off" />
+              <mat-label>Indirizzi email</mat-label>
+              <input matInput type="text" name="email" [(ngModel)]="newEmail" autocomplete="off" />
+              <mat-hint>Uno o più, separati da virgola</mat-hint>
             </mat-form-field>
             <button mat-flat-button type="submit" [disabled]="!validEmail || adding">Aggiungi</button>
           </form>
@@ -180,7 +187,8 @@ export class OutageNoticesPageComponent implements OnInit, OnDestroy {
   private pollHandle: ReturnType<typeof setTimeout> | null = null;
 
   get validEmail(): boolean {
-    return EMAIL_RE.test(this.newEmail.trim());
+    const tokens = recipientTokens(this.newEmail);
+    return tokens.length > 0 && tokens.every((t) => EMAIL_RE.test(t));
   }
 
   ngOnInit(): void {
@@ -278,10 +286,15 @@ export class OutageNoticesPageComponent implements OnInit, OnDestroy {
   addRecipient(): void {
     if (!this.validEmail) return;
     this.adding = true;
-    this.service.addRecipient(this.newEmail.trim()).subscribe({
-      next: () => {
+    this.service.addRecipients(this.newEmail.trim()).subscribe({
+      next: ({ added, skipped }) => {
         this.adding = false;
         this.newEmail = '';
+        this.toastService.add({
+          severity: 'success',
+          summary: added.length === 1 ? 'Destinatario aggiunto' : `${added.length} destinatari aggiunti`,
+          detail: skipped.length ? `Già nell'elenco: ${skipped.join(', ')}` : undefined,
+        });
         this.loadRecipients();
         this.load();
       },

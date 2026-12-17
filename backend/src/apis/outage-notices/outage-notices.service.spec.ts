@@ -404,13 +404,29 @@ describe('OutageNoticesService', () => {
     expect(state.rows[0].last_error).toBe('login fallito');
   });
 
-  it('addRecipient: normalizzato, doppione = 400', async () => {
+  it('addRecipients: list separated by commas, already present skipped', async () => {
     build([]);
-    await service.addRecipient(' Tre@Example.it ');
-    expect(recipients.rows.map((r) => r.email)).toContain('tre@example.it');
-    await expect(service.addRecipient('tre@example.it')).rejects.toBeInstanceOf(
+    const res = await service.addRecipients(' Tre@Example.it, quattro@example.it; uno@example.it ');
+    expect(res).toEqual({
+      added: ['tre@example.it', 'quattro@example.it'],
+      skipped: ['uno@example.it'],
+    });
+    expect(recipients.rows.map((r) => r.email)).toEqual(
+      expect.arrayContaining(['tre@example.it', 'quattro@example.it']),
+    );
+    expect(recipients.rows.filter((r) => r.email === 'uno@example.it')).toHaveLength(1);
+  });
+
+  it('addRecipients: invalid address, nothing new or empty text = 400 and nothing saved', async () => {
+    build([]);
+    await expect(service.addRecipients('cinque@example.it, non-una-mail')).rejects.toThrow(
+      'non-una-mail',
+    );
+    expect(recipients.rows.map((r) => r.email)).not.toContain('cinque@example.it');
+    await expect(service.addRecipients('uno@example.it')).rejects.toBeInstanceOf(
       BadRequestException,
     );
+    await expect(service.addRecipients(' , ')).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('sendTest: ultimo avviso con [PROVA], nessun avviso = 400', async () => {

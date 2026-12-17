@@ -28,6 +28,7 @@ import {
   type SupplyInfo,
 } from './notice-enrich';
 import * as q from './outage-notices.queries';
+import { parseRecipientList } from './recipient-list';
 
 export const OUTAGE_MAILBOX_FACTORY = 'OUTAGE_MAILBOX_FACTORY';
 
@@ -110,12 +111,28 @@ export class OutageNoticesService {
     return this.recipientsRepo.find({ order: { email: 'ASC' } });
   }
 
-  async addRecipient(email: string): Promise<OutageNoticeRecipient> {
-    const value = email.trim().toLowerCase();
-    if (await this.recipientsRepo.findOneBy({ email: value })) {
-      throw new BadRequestException(`${value} è già nell'elenco.`);
+  // Uno o più indirizzi separati da virgola, punto e virgola, spazi o a capo: un indirizzo non
+  // valido blocca tutto, quelli già presenti si saltano.
+  async addRecipients(text: string): Promise<{ added: string[]; skipped: string[] }> {
+    const { emails, invalid } = parseRecipientList(text);
+    if (invalid.length) {
+      throw new BadRequestException(`Indirizzi non validi: ${invalid.join(', ')}.`);
     }
-    return this.recipientsRepo.save({ email: value } as OutageNoticeRecipient);
+    if (!emails.length) throw new BadRequestException('Nessun indirizzo email indicato.');
+    const present = new Set((await this.recipientsRepo.find()).map((r) => r.email.toLowerCase()));
+    const added = emails.filter((e) => !present.has(e));
+    const skipped = emails.filter((e) => present.has(e));
+    if (!added.length) {
+      throw new BadRequestException(
+        skipped.length === 1
+          ? `${skipped[0]} è già nell'elenco.`
+          : "Gli indirizzi sono già tutti nell'elenco.",
+      );
+    }
+    for (const email of added) {
+      await this.recipientsRepo.save({ email } as OutageNoticeRecipient);
+    }
+    return { added, skipped };
   }
 
   async removeRecipient(id: number): Promise<void> {
