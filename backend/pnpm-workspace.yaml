@@ -34,6 +34,11 @@ overrides:
   # tar è anche dipendenza diretta: `$tar` segue il range di package.json, altrimenti
   # `pnpm update` (lockfile-refresh.yml) alza la diretta e il lockfile non è più frozen.
   tar: $tar
+  # cron: @nestjs/schedule lo vuole esatto (4.4.0 nella 12.0.4) e noi lo importiamo per
+  # SchedulerRegistry.addCronJob: due copie = due CronJob incompatibili (TS2345). `$cron`
+  # tiene una sola copia, quella della diretta, cosi' il bump di Dependabot passa
+  # (l'`ignore` di dependabot.yml non veniva rispettato nei gruppi: #499, #571, #579).
+  cron: $cron
   # undici (via cheerio): versioni < 7.19.0 vulnerabili. Togliere quando cheerio
   # dipende da >= 7.19.0.
   'undici@<7.19.0': ^7.19.0
