@@ -29,11 +29,17 @@ export const OUTAGE_STATUS_LABELS: Record<OutageNoticeStatusValue, string> = {
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-// Come il backend: virgola, punto e virgola, spazi o a capo; «Nome <indirizzo>» tiene l'indirizzo.
-const DISPLAY_NAME = /(?:"[^"]*"|[^,;<>\n"]*)\s*<([^<>]*)>/g;
-
+// Come recipientTokens del backend: virgola, punto e virgola, spazi o a capo; «Nome <indirizzo>»
+// tiene l'indirizzo. Solo pattern lineari: il testo lo scrive l'utente.
 function recipientTokens(text: string): string[] {
-  return text.replace(DISPLAY_NAME, ' $1 ').split(/[,;\s]+/).filter(Boolean);
+  return text
+    .replace(/"[^"]*"/g, ' ')
+    .split(/[,;\n]/)
+    .flatMap((piece) => {
+      const inner = /<([^<>]*)>/.exec(piece);
+      return (inner ? inner[1] : piece).split(/\s+/);
+    })
+    .filter(Boolean);
 }
 
 // Impostazioni → Avvisi e-distribuzione (solo Admin, come le API): casella

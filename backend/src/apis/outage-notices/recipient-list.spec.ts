@@ -35,6 +35,12 @@ describe('parseRecipientList', () => {
     });
   });
 
+  it('long runs of spaces or brackets stay fast (no backtracking)', () => {
+    const start = Date.now();
+    parseRecipientList('a' + ' '.repeat(5000) + '<'.repeat(5000) + '"'.repeat(5000));
+    expect(Date.now() - start).toBeLessThan(200);
+  });
+
   it('empty text: nothing', () => {
     expect(parseRecipientList(' ,; ')).toEqual({ emails: [], invalid: [] });
   });
