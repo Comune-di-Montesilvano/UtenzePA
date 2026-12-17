@@ -133,8 +133,12 @@ describe('forwardSubject / forwardHeader', () => {
   it('header with Rome time', () => {
     const h = forwardHeader(new Date('2026-12-14T13:34:59Z'));
     expect(h.text).toBe(
-      'Avviso di e-distribuzione ricevuto il 14/12/2026 14:34. Sotto ogni fornitura UtenzePA indica cosa alimenta.',
+      'Avviso di e-distribuzione ricevuto il 14/12/2026 14:34. Sotto ogni fornitura UtenzePA indica cosa alimenta.\n' +
+        'e-distribuzione non sempre segnala tutti i contatori coinvolti: se nella zona dei POD indicati ci sono utenze da verificare, controlla il loro POD su https://www.e-distribuzione.it/interruzione-corrente-primo.html',
     );
     expect(h.html).toContain('14/12/2026 14:34');
+    expect(h.html).toContain(
+      '<a href="https://www.e-distribuzione.it/interruzione-corrente-primo.html">https://www.e-distribuzione.it/interruzione-corrente-primo.html</a>',
+    );
   });
 });
