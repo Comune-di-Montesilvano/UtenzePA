@@ -61,6 +61,9 @@ export interface MonthlyPoint {
   // (il resto del totale è «non ripartito»).
   bands?: Partial<Record<BandKey, number>>;
   estimated_bands?: Partial<Record<BandKey, number>>;
+  // Solo nelle viste aggregate (Costi e consumi): contatori a carico e coperti tutto il mese.
+  meters_total?: number;
+  meters_covered?: number;
 }
 
 export interface ConsumptionSummary {

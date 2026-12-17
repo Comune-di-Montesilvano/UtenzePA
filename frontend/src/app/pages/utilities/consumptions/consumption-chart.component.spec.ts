@@ -32,3 +32,19 @@ describe('ConsumptionChartComponent: etichette dell\'asse', () => {
     for (let k = 1; k < l.length; k++) expect(l[k][0] - l[k - 1][0]).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe('ConsumptionChartComponent: viste aggregate', () => {
+  it('evidenzia i mesi del periodo scelto', () => {
+    const c = new ConsumptionChartComponent();
+    c.points = months('2026-01', 6);
+    expect(c.highlightRect()).toBeNull();
+    c.highlight = {from: '2026-02-10', to: '2026-03-31'};
+    expect(c.highlightRect()).toEqual({x: 20, width: 40});
+  });
+
+  it('nel tooltip i contatori coperti del mese, se ci sono', () => {
+    const c = new ConsumptionChartComponent();
+    c.points = [{...months('2026-01', 1)[0], meters_total: 5, meters_covered: 4} as MonthlyPoint];
+    expect(c.bars[0].title).toContain('4/5 contatori coperti');
+  });
+});
