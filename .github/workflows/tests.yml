@@ -233,6 +233,11 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
         if: env.BUILD == 'true'
+        with:
+          # Docker Hub tramite mirror.gcr.io (limite anonimo dei runner condivisi), stessi digest.
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Data per PKG_REFRESH
         if: env.BUILD == 'true'
@@ -328,6 +333,9 @@ jobs:
         with:
           persist-credentials: false
 
+      # Immagini docker.io tramite mirror.gcr.io (limite anonimo di Docker Hub sui runner).
+      - uses: ./.github/actions/docker-hub-mirror
+
       - name: Build dello stage di test
         run: docker build --pull --target test -t utenzepa-tinn:test tinn
 
@@ -395,7 +403,9 @@ jobs:
             mysql:*@sha256:*) ;;
             *) echo "::error::services.mysql.image senza digest: '$image'"; exit 1 ;;
           esac
-          echo "image=$image" >> "$GITHUB_OUTPUT"
+          # services: partono prima degli step: niente mirror del daemon, prefisso esplicito
+          # (mirror.gcr.io = cache di Docker Hub, stesso digest).
+          echo "image=mirror.gcr.io/library/$image" >> "$GITHUB_OUTPUT"
 
   migrations:
     needs: [changes, mysql-image]
@@ -552,6 +562,9 @@ jobs:
         with:
           pattern: image-{backend,frontend}
           merge-multiple: true
+
+      # Immagini docker.io tramite mirror.gcr.io (limite anonimo di Docker Hub sui runner).
+      - uses: ./.github/actions/docker-hub-mirror
 
       - name: Carica le immagini
         run: for f in image-backend.tar.gz image-frontend.tar.gz; do gunzip -c "$f" | docker load; done
