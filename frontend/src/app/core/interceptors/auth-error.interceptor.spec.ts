@@ -11,7 +11,7 @@ describe('authErrorInterceptor', () => {
   let http: HttpClient;
   let httpMock: HttpTestingController;
   let authSpy: { logout: Mock };
-  let routerSpy: { navigate: Mock };
+  let routerSpy: { navigate: Mock; url: string };
   let dialogSpy: { closeAll: Mock };
 
   beforeEach(() => {
@@ -20,6 +20,7 @@ describe('authErrorInterceptor', () => {
     };
     routerSpy = {
       navigate: vi.fn().mockName('Router.navigate'),
+      url: '/',
     };
     dialogSpy = {
       closeAll: vi.fn().mockName('MatDialog.closeAll'),
@@ -54,7 +55,21 @@ describe('authErrorInterceptor', () => {
 
     expect(authSpy.logout).toHaveBeenCalled();
     expect(dialogSpy.closeAll).toHaveBeenCalled();
-    expect(routerSpy.navigate).toHaveBeenCalledWith(['/login']);
+    expect(routerSpy.navigate).toHaveBeenCalledWith(['/login'], { queryParams: {} });
+  });
+
+  // Dopo il nuovo login si torna sulla pagina in cui la sessione e' scaduta.
+  it('passa al login la pagina corrente come returnUrl', () => {
+    routerSpy.url = '/utilities?selectedId=5';
+    http.get('/api/whatever').subscribe({ error: () => {} });
+
+    httpMock
+      .expectOne('/api/whatever')
+      .flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
+
+    expect(routerSpy.navigate).toHaveBeenCalledWith(['/login'], {
+      queryParams: { returnUrl: '/utilities?selectedId=5' },
+    });
   });
 
   it('non tocca dialog/sessione su un errore diverso da 401', () => {

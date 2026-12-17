@@ -14,6 +14,7 @@ Ogni elemento ha una scheda con i suoi collegamenti: da un immobile si arriva al
 - **Credenziali**: con l'account di dominio inserisci il nome utente del PC (es. `nome.cognome`) e la sua password. Gli account locali entrano con l'email.
 - **Primo accesso con l'account di dominio**: l'utente viene creato in automatico in sola consultazione (ruolo Lettore). Per modificare i dati chiedi a un amministratore di cambiarti il ruolo.
 - **Password dimenticata?**: vale solo per gli account locali. Ricevi un codice OTP via email e scegli una nuova password. Per l'account di dominio la password è quella del PC.
+- **Link diretti**: se apri il link di una scheda o di una pagina senza essere entrato, dopo il login l'applicazione apre quella pagina e non la dashboard. Lo stesso dopo la scadenza della sessione: rientrando torni dove eri. Se sei già entrato, la pagina di login porta direttamente alla dashboard.
 - **Più schede del browser**: dopo il login puoi aprire l'applicazione in altre schede o finestre dello stesso browser senza rientrare. Esci, o la scadenza per inattività, chiude la sessione in tutte le schede.
 - **Inattività**: dopo 30 minuti senza attività in nessuna delle schede l'applicazione esce da sola, chiude le schede aperte e torna al login. Lavorare in una scheda tiene attive anche le altre.
 - **Chiusura del browser**: senza Esci la sessione resta valida al massimo un'ora; su un PC condiviso usa sempre **Esci**.
