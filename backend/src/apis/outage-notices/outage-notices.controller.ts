@@ -54,8 +54,8 @@ export class OutageNoticesController {
   }
 
   @Post('recipients')
-  addRecipient(@Body() dto: AddRecipientDto): Promise<OutageNoticeRecipient> {
-    return this.service.addRecipient(dto.email);
+  addRecipients(@Body() dto: AddRecipientDto): Promise<{ added: string[]; skipped: string[] }> {
+    return this.service.addRecipients(dto.email);
   }
 
   @Delete('recipients/:id')

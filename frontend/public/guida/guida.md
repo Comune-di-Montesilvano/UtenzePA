@@ -1,6 +1,6 @@
 # UtenzePA – Guida per gli operatori
 
-_Ultimo aggiornamento: 2026-12-16_
+_Ultimo aggiornamento: 2026-12-17_
 
 ## Cos'è e chi lo usa
 
@@ -478,9 +478,9 @@ Per attivarlo:
 
 1. Il servizio informatico crea una **casella dedicata** sul server di posta del Comune e la configura sul server di UtenzePA (variabili `OUTAGE_IMAP_*`). UtenzePA la legge in sola lettura: nessun messaggio viene segnato, spostato o cancellato.
 2. Sul portale di e-distribuzione indica la casella dedicata come indirizzo per le notifiche, oppure fai inoltrare lì gli avvisi da un'altra casella con una regola automatica.
-3. In **Impostazioni → Avvisi e-distribuzione** aggiungi gli indirizzi dei **destinatari** e accendi l'interruttore.
+3. In **Impostazioni → Avvisi e-distribuzione** aggiungi gli indirizzi dei **destinatari** e accendi l'interruttore. Puoi incollarne più di uno insieme, separati da virgola (va bene anche l'elenco copiato dal programma di posta, con il nome davanti all'indirizzo): quelli già nell'elenco vengono saltati, un indirizzo scritto male blocca l'aggiunta e viene indicato nel messaggio.
 
-Ogni 15 minuti UtenzePA legge la casella e, per ogni avviso di e-distribuzione, manda una mail a tutti i destinatari (in Ccn: nessuno vede gli altri indirizzi). La mail ha l'oggetto originale con **[UtenzePA]** davanti e il testo originale, così com'è; sotto ogni riga con un POD trovi immobili (nome, funzione, indirizzo, destinazione di spesa), impianti (nome, tipo, indirizzo, destinazione, immobili serviti), lo stato dell'utenza e, se configurato, il collegamento alla scheda. Se il POD non è in UtenzePA la riga dice «Fornitura non presente in UtenzePA». UtenzePA non interpreta l'avviso: lavori, annullamento o rinvio li dice il testo di e-distribuzione.
+Ogni 15 minuti UtenzePA legge la casella e, per ogni avviso di e-distribuzione, manda una mail a tutti i destinatari (in Ccn: nessuno vede gli altri indirizzi). La mail ha l'oggetto originale con **[UtenzePA]** davanti e il testo originale, così com'è; sotto ogni riga con un POD trovi immobili (nome, funzione, indirizzo, destinazione di spesa, con le «Specifiche» sotto), impianti (nome, tipo, indirizzo, destinazione, immobili serviti, con le «Note» sotto; descrizioni oltre 150 caratteri tagliate), lo stato dell'utenza con codice cliente, matricola del contatore e disalimentabilità (**NON disalimentabile** evidenziato; «disalimentabilità non nota» se il campo della scheda è vuoto) e, se configurato, il collegamento alla scheda. Se il POD non è in UtenzePA la riga dice «Fornitura non presente in UtenzePA». UtenzePA non interpreta l'avviso: lavori, annullamento o rinvio li dice il testo di e-distribuzione.
 
 Non vengono inoltrati: gli avvisi con tutte le date già passate (ad esempio al primo avvio, quando la casella contiene avvisi vecchi), lo stesso avviso arrivato due volte (anche se inoltrato a mano e arrivato anche direttamente) e le mail che non vengono da e-distribuzione. Un avviso inoltrato a mano (come allegato o nel testo) viene riconosciuto solo se lo inoltra un indirizzo del dominio della casella di invio di UtenzePA o uno dei destinatari: la casella riceve posta da chiunque, e così nessuno da fuori può far girare un proprio messaggio a tutto l'elenco.
 

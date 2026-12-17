@@ -5,12 +5,23 @@ export interface SupplyInfo {
   utilityId: number;
   status: string;
   customerCode: string | null;
-  assets: { name: string; fn: string | null; address: string | null; destination: string | null }[];
+  meterNumber: string | null;
+  /** null = non noto. */
+  disconnectable: boolean | null;
+  assets: {
+    name: string;
+    fn: string | null;
+    address: string | null;
+    destination: string | null;
+    /** «Specifiche» dell'immobile. */
+    details: string | null;
+  }[];
   plants: {
     name: string;
     type: string | null;
     address: string | null;
     destination: string | null;
+    notes: string | null;
     assets: string[];
   }[];
 }
@@ -26,6 +37,26 @@ const join = (parts: (string | null | undefined)[]): string =>
 interface BlockLine {
   text: string;
   href?: string;
+  /** Riga di dettaglio della riga sopra (descrizione), rientrata. */
+  sub?: boolean;
+  /** Parte del testo da evidenziare nell'HTML. */
+  strong?: string;
+}
+
+const DESCRIPTION_MAX = 150;
+const NOT_DISCONNECTABLE = 'NON disalimentabile';
+
+// Descrizione su una riga: spazi e a capo compattati, oltre 150 caratteri tagliata.
+function description(label: string, value: string | null): BlockLine[] {
+  const flat = (value ?? '').replace(/\s+/g, ' ').trim();
+  if (!flat) return [];
+  const short = flat.length > DESCRIPTION_MAX ? `${flat.slice(0, DESCRIPTION_MAX - 1)}…` : flat;
+  return [{ text: `${label}: ${short}`, sub: true }];
+}
+
+function disconnectableLabel(value: boolean | null): string {
+  if (value === null) return 'disalimentabilità non nota';
+  return value ? 'disalimentabile' : NOT_DISCONNECTABLE;
 }
 
 function blockLines(pods: string[], info: Map<string, SupplyInfo>, link: LinkFn): BlockLine[] {
@@ -39,17 +70,24 @@ function blockLines(pods: string[], info: Map<string, SupplyInfo>, link: LinkFn)
     }
     for (const a of s.assets) {
       lines.push({ text: `Immobile: ${join([a.name, a.fn, a.address, a.destination])}` });
+      lines.push(...description('Specifiche', a.details));
     }
     for (const p of s.plants) {
       const name = p.type ? `${p.name} (${p.type})` : p.name;
       const assets = p.assets.length ? `immobili: ${p.assets.join(', ')}` : null;
       lines.push({ text: `Impianto: ${join([name, p.address, p.destination, assets])}` });
+      lines.push(...description('Note', p.notes));
     }
     if (!s.assets.length && !s.plants.length) {
       lines.push({ text: 'Nessun immobile o impianto collegato in UtenzePA' });
     }
     const code = s.customerCode ? `codice cliente ${s.customerCode}` : null;
-    lines.push({ text: `Utenza: ${join([s.status, code])}` });
+    const meter = s.meterNumber ? `matricola ${s.meterNumber}` : null;
+    const disconnectable = disconnectableLabel(s.disconnectable);
+    lines.push({
+      text: `Utenza: ${join([s.status, code, meter, disconnectable])}`,
+      ...(s.disconnectable === false ? { strong: NOT_DISCONNECTABLE } : {}),
+    });
     const href = link(s.utilityId);
     if (href) lines.push({ text: `Scheda: ${href}`, href });
   }
@@ -62,7 +100,9 @@ export function enrichText(text: string, info: Map<string, SupplyInfo>, link: Li
   for (const line of text.split('\n')) {
     out.push(line);
     const pods = findPods(line);
-    if (pods.length) out.push(...blockLines(pods, info, link).map((l) => `    → ${l.text}`));
+    if (pods.length) {
+      out.push(...blockLines(pods, info, link).map((l) => `    → ${l.sub ? '  ' : ''}${l.text}`));
+    }
   }
   return out.join('\n');
 }
@@ -80,9 +120,15 @@ const decodeEntities = (s: string): string =>
     .replace(/&amp;/gi, '&');
 
 function blockHtml(pods: string[], info: Map<string, SupplyInfo>, link: LinkFn): string {
-  const lines = blockLines(pods, info, link).map((l) =>
-    l.href ? `<a href="${escapeHtml(l.href)}">Apri la scheda in UtenzePA</a>` : escapeHtml(l.text),
-  );
+  const lines = blockLines(pods, info, link).map((l) => {
+    if (l.href) return `<a href="${escapeHtml(l.href)}">Apri la scheda in UtenzePA</a>`;
+    let html = escapeHtml(l.text);
+    if (l.strong) {
+      const strong = escapeHtml(l.strong);
+      html = html.replace(strong, `<strong style="color:#b00020">${strong}</strong>`);
+    }
+    return l.sub ? `<span style="padding-left:16px;font-style:italic">${html}</span>` : html;
+  });
   return (
     '<div style="margin:2px 0 8px 16px;color:#444;font-size:13px;font-weight:normal">' +
     lines.join('<br>') +

@@ -62,8 +62,9 @@ export class OutageNoticesService {
     return this.http.get<OutageNoticeRecipient[]>(`${this.BASE_URL}/recipients`, this.headers());
   }
 
-  addRecipient(email: string): Observable<OutageNoticeRecipient> {
-    return this.http.post<OutageNoticeRecipient>(`${this.BASE_URL}/recipients`, { email }, this.headers());
+  // Uno o più indirizzi separati da virgola: quelli già presenti tornano in `skipped`.
+  addRecipients(email: string): Observable<{ added: string[]; skipped: string[] }> {
+    return this.http.post<{ added: string[]; skipped: string[] }>(`${this.BASE_URL}/recipients`, { email }, this.headers());
   }
 
   removeRecipient(id: number): Observable<void> {

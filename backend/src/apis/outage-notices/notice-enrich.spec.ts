@@ -7,6 +7,8 @@ const info = new Map<string, SupplyInfo>([
       utilityId: 7,
       status: 'A carico del Comune',
       customerCode: 'C-123',
+      meterNumber: 'M-555',
+      disconnectable: false,
       assets: [],
       plants: [
         {
@@ -14,6 +16,7 @@ const info = new Map<string, SupplyInfo>([
           type: 'Impianto di sollevamento',
           address: 'Via Roma 1',
           destination: 'Fognature',
+          notes: 'Sollevamento acque\nbianche   quartiere nord',
           assets: ['Depuratore'],
         },
       ],
@@ -25,7 +28,17 @@ const info = new Map<string, SupplyInfo>([
       utilityId: 8,
       status: 'Cessata',
       customerCode: null,
-      assets: [{ name: 'Scuola <Rodari>', fn: 'Scuola', address: 'Via Milano', destination: null }],
+      meterNumber: null,
+      disconnectable: null,
+      assets: [
+        {
+          name: 'Scuola <Rodari>',
+          fn: 'Scuola',
+          address: 'Via Milano',
+          destination: null,
+          details: 'x'.repeat(200),
+        },
+      ],
       plants: [],
     },
   ],
@@ -59,6 +72,18 @@ describe('enrichText', () => {
     expect(lines[lines.length - 1]).toBe('Saluti');
   });
 
+  it('meter number, disconnectable and description lines', () => {
+    const lines = enrichText(text, info, noLink).split('\n');
+    expect(lines).toContain(
+      '    → Utenza: A carico del Comune · codice cliente C-123 · matricola M-555 · NON disalimentabile',
+    );
+    expect(lines).toContain('    →   Note: Sollevamento acque bianche quartiere nord');
+    const other = enrichText('IT001E00000002 il 18/12/2026', info, noLink).split('\n');
+    expect(other).toContain('    → Utenza: Cessata · disalimentabilità non nota');
+    const details = other.find((l) => l.includes('Specifiche:'))!;
+    expect(details).toBe(`    →   Specifiche: ${'x'.repeat(149)}…`);
+  });
+
   it('link only when provided', () => {
     expect(enrichText(text, info, noLink)).not.toContain('http');
     expect(enrichText(text, info, link)).toContain(
@@ -84,6 +109,12 @@ describe('enrichHtml', () => {
       /<p>IT001E00000009 - V X<\/p><div[^>]*>.*Fornitura non presente in UtenzePA/,
     );
     expect(out).toContain('<p>Fine</p>');
+  });
+
+  it('html: NON disalimentabile highlighted', () => {
+    expect(enrichHtml('<li>IT001E00000001</li>', info, noLink)).toMatch(
+      /<strong style="color:#b00020">NON disalimentabile<\/strong>/,
+    );
   });
 
   it('html: link when provided', () => {
