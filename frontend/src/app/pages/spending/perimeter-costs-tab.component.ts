@@ -22,8 +22,10 @@ import {coverageWarning, CostsPeriod, last12Months, spendPoints, typeLabel, year
 import {CostsHardType, PerimeterCosts, PerimeterTypeCosts, PerimeterUtilityCosts} from './spending.model';
 import {SpendingService} from './spending.service';
 
+// Colori «dato» delle barre: la luce in giallo pieno (--type-light è un ambra
+// scuro pensato per testo e chip, come riempimento sembra marrone).
 const TYPE_COLOR: Record<CostsHardType, string> = {
-  LIGHT: 'var(--type-light)', GAS: 'var(--type-gas)', WATER: 'var(--type-water)',
+  LIGHT: 'light-dark(#eab308, #facc15)', GAS: 'var(--type-gas)', WATER: 'var(--type-water)',
   INTERNET: 'var(--type-internet)', OTHER: 'var(--chart-series)',
 };
 const MONTHS = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
