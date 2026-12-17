@@ -42,6 +42,9 @@ interface Bar {
   template: `
     @if (hasData) {
       <svg [attr.viewBox]="'0 0 ' + width + ' 200'" style="width: 100%; height: 220px;" role="img" aria-label="Consumi mensili">
+        @if (highlightRect(); as h) {
+          <rect [attr.x]="h.x" y="0" [attr.width]="h.width" height="176" style="fill: var(--app-surface-2)" />
+        }
         <line x1="0" [attr.x2]="width" y1="175" y2="175" style="stroke: light-dark(#d1d5db, #3f3f46)" />
         @for (bar of bars; track $index) {
           <g>
@@ -79,15 +82,30 @@ interface Bar {
 })
 export class ConsumptionChartComponent {
   @Input() unit: string | null = null;
+  // Periodo scelto (Costi e consumi): i suoi mesi hanno lo sfondo evidenziato.
+  @Input() highlight: {from: string; to: string} | null = null;
 
   bars: Bar[] = [];
   legend: {label: string; color: string}[] = [];
   hasData = false;
   width = 0;
 
+  private months: string[] = [];
+
+  // Fascia dei mesi del periodo evidenziato (null se nessuno è nel grafico).
+  highlightRect(): {x: number; width: number} | null {
+    if (!this.highlight) return null;
+    const from = this.highlight.from.slice(0, 7);
+    const to = this.highlight.to.slice(0, 7);
+    const inside = this.months.map((m, i) => (m >= from && m <= to ? i : -1)).filter(i => i >= 0);
+    if (!inside.length) return null;
+    return {x: inside[0] * BAR_STEP, width: (inside[inside.length - 1] - inside[0] + 1) * BAR_STEP};
+  }
+
   @Input()
   set points(value: MonthlyPoint[]) {
     const points = value ?? [];
+    this.months = points.map(p => p.month);
     this.width = points.length * BAR_STEP;
     const max = Math.max(0, ...points.map(p => p.actual + p.estimated));
     this.hasData = max > 0;
@@ -149,7 +167,8 @@ export class ConsumptionChartComponent {
         label: axisLabel(i, month, year),
         title: `${monthName} ${year} — reale ${formatQty(p.actual, this.unit)} (${p.covered_days}/${p.days} gg)` +
           describe(actualParts) +
-          (p.estimated > 0 ? `, stimato ${formatQty(p.estimated, this.unit)}` + describe(estimatedParts) : ''),
+          (p.estimated > 0 ? `, stimato ${formatQty(p.estimated, this.unit)}` + describe(estimatedParts) : '') +
+          (p.meters_total ? ` · ${p.meters_covered ?? 0}/${p.meters_total} contatori coperti` : ''),
       };
     });
     this.legend = withBands

@@ -443,6 +443,9 @@ export function computeMonthlySeries(
   daily: Map<number, number>,
   today: number,
   bandDaily: Partial<Record<BandKey, Map<number, number>>> = {},
+  // 'AAAA-MM': la serie parte al più tardi da questo mese (periodo scelto in
+  // Costi e consumi più vecchio dello storico mostrato).
+  fromMonth?: string,
 ): MonthlyPoint[] {
   const mean = meanDaily(daily, today);
   // Stimato per fascia = stimato totale × quota della fascia sul reale
@@ -485,6 +488,10 @@ export function computeMonthlySeries(
       return true;
     };
     while (start > -(MAX_PAST_MONTHS - 1) && complete(start - 1)) start--;
+  }
+  if (fromMonth) {
+    const [fy, fm] = fromMonth.split('-').map(Number);
+    start = Math.min(start, (fy - year) * 12 + fm - 1 - month);
   }
 
   for (let offset = start; offset <= FUTURE_MONTHS; offset++) {

@@ -70,6 +70,7 @@ import {AttachmentService} from '../attachments/attachment.service';
 import {ActService} from '../acts/act.service';
 import {PhotosService} from '../../services/photos.service';
 import {forkJoin} from 'rxjs';
+import {PerimeterCostsTabComponent} from '../spending/perimeter-costs-tab.component';
 
 export interface PlantEditDialogData {
   // null = nuovo impianto.
@@ -113,7 +114,8 @@ const toDate = (iso?: string | null): Date | null => {
     MatCheckboxModule, MatButtonModule, MatIconModule, MatTabsModule, MatDatepickerModule, MatProgressBarModule,
     LocationMapComponent, PhotoGalleryComponent, EntityHistoryComponent,
     PlantInspectionsTabComponent, PlantFireEquipmentTabComponent,
-    EntitySheetComponent, StatusBadgeComponent, TabLabelComponent, PreviewCardComponent, LinkedTableComponent],
+    EntitySheetComponent, StatusBadgeComponent, TabLabelComponent, PreviewCardComponent, LinkedTableComponent,
+    PerimeterCostsTabComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './plant-edit-dialog.component.html',
 })

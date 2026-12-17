@@ -256,6 +256,25 @@ describe('consumption-calculator', () => {
   });
 
   describe('computeMonthlySeries', () => {
+    it('con fromMonth parte da quel mese anche senza dati', () => {
+      const daily = buildDailyConsumption([period(1, '2026-09-01', '2026-09-29', 29)]);
+      expect(computeMonthlySeries(daily, TODAY)[0].month).toBe('2026-09');
+      const series = computeMonthlySeries(daily, TODAY, {}, '2026-04');
+      expect(series[0]).toEqual({
+        month: '2026-04',
+        actual: 0,
+        covered_days: 0,
+        days: 30,
+        estimated: 0,
+      });
+      expect(series.find((p) => p.month === '2026-09')?.actual).toBe(29);
+    });
+
+    it('fromMonth dopo il primo mese calcolato non accorcia la serie', () => {
+      const daily = buildDailyConsumption([period(1, '2026-01-01', '2026-09-29', 272)]);
+      expect(computeMonthlySeries(daily, TODAY, {}, '2026-06')[0].month).toBe('2026-01');
+    });
+
     it('mesi dal primo dato fino al corrente + 12 futuri, stima stagionale sui futuri', () => {
       const daily = buildDailyConsumption([
         period(1, '2025-09-30', '2026-03-29', 362),
