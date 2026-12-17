@@ -1,4 +1,5 @@
 import { EntityManager, SelectQueryBuilder } from 'typeorm';
+import { Asset } from '@apis/asset/entity/asset.entity';
 import { BudgetChapterSpending } from '@apis/budget-chapter-spending/entity/budget-chapter-spending.entity';
 import { BudgetChapter } from '@apis/budget-chapters/entity/budgetChapter.entity';
 import { BudgetCommitmentYear } from '@apis/budget-commitments/entity/budget-commitment-year.entity';
@@ -7,9 +8,11 @@ import { InvoiceLine } from '@apis/invoices/entity/invoice-line.entity';
 import { Invoice } from '@apis/invoices/entity/invoice.entity';
 import { NOT_OFFSET_SQL } from '@apis/invoices/enum/payment-status.enum';
 import { NOT_REJECTED_SQL } from '@apis/invoices/sdi-status';
+import { Plant } from '@apis/plants/entity/plant.entity';
 import { ThirdParty } from '@apis/third-parties/entity/third-party.entity';
 import { partyNameSql } from '@apis/third-parties/third-party.name';
 import { UtilityConsumption } from '@apis/utility-consumptions/entity/utility-consumption.entity';
+import { UtilitySupplyEvent } from '@apis/utility-supply/entity/utility-supply-event.entity';
 import { UtilityType } from '@apis/utility-types/entity/utility_type.entity';
 import { inChargeSql } from '@apis/utility/cost-status';
 import { Utility } from '@apis/utility/entity/utility.entity';
@@ -388,4 +391,153 @@ export function contractCommitments(m: EntityManager, contractId: number): Promi
     .where('bcm.deleted = 0')
     .orderBy('bcy.fiscal_year', 'DESC')
     .getRawMany();
+}
+
+// --- Costi e consumi di un perimetro (immobile, impianto) ---
+
+const PERIMETER_COLUMNS = [
+  'u.id AS id',
+  'u.utility_id AS utility_code',
+  't.name AS type_name',
+  't.hard_type AS hard_type',
+  'u.cost_status AS cost_status',
+];
+
+const perimeterUtilities = (m: EntityManager) =>
+  m
+    .createQueryBuilder(Utility, 'u')
+    .leftJoin(UtilityType, 't', 't.id = u.utility_type_id_fk')
+    .select(PERIMETER_COLUMNS)
+    .addSelect(ymd('u.activated_on'), 'activated_on')
+    .where('u.deleted = 0');
+
+// Immobile o impianto non cancellato.
+export async function perimeterExists(
+  m: EntityManager,
+  kind: 'asset' | 'plant',
+  id: number,
+): Promise<boolean> {
+  const row: { n: string } | undefined = await m
+    .createQueryBuilder()
+    .select('COUNT(*)', 'n')
+    .from(kind === 'asset' ? Asset : Plant, 'e')
+    .where('e.id = :id AND e.deleted = 0', { id })
+    .getRawOne();
+  return Number(row?.n ?? 0) > 0;
+}
+
+// Utenze collegate direttamente all'immobile.
+export function assetDirectUtilities(m: EntityManager, assetId: number): Promise<Row[]> {
+  return perimeterUtilities(m)
+    .innerJoin('utility_assets', 'ua', 'ua.utility_id = u.id AND ua.asset_id = :assetId', {
+      assetId,
+    })
+    .getRawMany();
+}
+
+// Utenze degli impianti (non cancellati) dell'immobile, una riga per impianto.
+export function assetPlantUtilities(m: EntityManager, assetId: number): Promise<Row[]> {
+  return perimeterUtilities(m)
+    .innerJoin('utility_plants', 'up', 'up.utility_id = u.id')
+    .innerJoin(Plant, 'p', 'p.id = up.plant_id AND p.deleted = 0')
+    .innerJoin('plant_assets', 'pa', 'pa.plant_id = p.id AND pa.asset_id = :assetId', { assetId })
+    .addSelect('p.name', 'plant_name')
+    .getRawMany();
+}
+
+// Utenze dell'impianto.
+export function plantUtilities(m: EntityManager, plantId: number): Promise<Row[]> {
+  return perimeterUtilities(m)
+    .innerJoin('utility_plants', 'up', 'up.utility_id = u.id AND up.plant_id = :plantId', {
+      plantId,
+    })
+    .getRawMany();
+}
+
+// Utenze collegate anche a un altro immobile non cancellato, direttamente o
+// tramite un impianto non cancellato.
+export async function utilitiesOnOtherAssets(
+  m: EntityManager,
+  ids: number[],
+  assetId: number,
+): Promise<Set<number>> {
+  const direct = await m
+    .createQueryBuilder()
+    .select('DISTINCT ua.utility_id', 'id')
+    .from('utility_assets', 'ua')
+    .innerJoin(Asset, 'a', 'a.id = ua.asset_id AND a.deleted = 0')
+    .where('ua.utility_id IN (:...ids) AND ua.asset_id <> :assetId', { ids, assetId })
+    .getRawMany();
+  const viaPlant = await m
+    .createQueryBuilder()
+    .select('DISTINCT up.utility_id', 'id')
+    .from('utility_plants', 'up')
+    .innerJoin(Plant, 'p', 'p.id = up.plant_id AND p.deleted = 0')
+    .innerJoin('plant_assets', 'pa', 'pa.plant_id = p.id AND pa.asset_id <> :assetId', { assetId })
+    .innerJoin(Asset, 'a', 'a.id = pa.asset_id AND a.deleted = 0')
+    .where('up.utility_id IN (:...ids)', { ids })
+    .getRawMany();
+  return new Set([...direct, ...viaPlant].map((r: Row) => Number(r.id)));
+}
+
+// Utenze collegate anche a un altro impianto non cancellato.
+export async function utilitiesOnOtherPlants(
+  m: EntityManager,
+  ids: number[],
+  plantId: number,
+): Promise<Set<number>> {
+  const rows = await m
+    .createQueryBuilder()
+    .select('DISTINCT up.utility_id', 'id')
+    .from('utility_plants', 'up')
+    .innerJoin(Plant, 'p', 'p.id = up.plant_id AND p.deleted = 0')
+    .where('up.utility_id IN (:...ids) AND up.plant_id <> :plantId', { ids, plantId })
+    .getRawMany();
+  return new Set(rows.map((r: Row) => Number(r.id)));
+}
+
+// Tutte le righe valide delle utenze: servono anche fuori dal periodo (grafico
+// mensile, anni delle scorciatoie).
+export function perimeterLines(m: EntityManager, ids: number[]): Promise<Row[]> {
+  return validLines(m)
+    .select('il.utility_id_fk', 'utility_id')
+    .addSelect('il.amount', 'amount')
+    .addSelect(ymd('il.period_start'), 'period_start')
+    .addSelect(ymd('il.period_end'), 'period_end')
+    .addSelect(ymd('i.invoice_date'), 'invoice_date')
+    .where('il.utility_id_fk IN (:...ids)', { ids })
+    .getRawMany();
+}
+
+// Rilevazioni con le fasce (grafico per fascia).
+export function perimeterConsumptions(m: EntityManager, ids: number[]): Promise<Row[]> {
+  return m
+    .createQueryBuilder(UtilityConsumption, 'c')
+    .select([
+      'c.id AS id',
+      'c.utility_id_fk AS utility_id',
+      'c.kind AS kind',
+      'c.reading_value AS reading_value',
+      'c.meter_number AS meter_number',
+      'c.meter_constant AS meter_constant',
+      'c.consumption AS consumption',
+      'c.consumption_f0 AS consumption_f0',
+      'c.consumption_f1 AS consumption_f1',
+      'c.consumption_f2 AS consumption_f2',
+      'c.consumption_f3 AS consumption_f3',
+      'c.is_estimated AS is_estimated',
+    ])
+    .addSelect(ymd('c.reading_date'), 'reading_date')
+    .addSelect(ymd('c.period_start'), 'period_start')
+    .addSelect(ymd('c.period_end'), 'period_end')
+    .where('c.utility_id_fk IN (:...ids) AND c.deleted = 0', { ids })
+    .getRawMany();
+}
+
+// Storico di fornitura delle utenze (giorni a carico del Comune).
+export function perimeterEvents(m: EntityManager, ids: number[]): Promise<UtilitySupplyEvent[]> {
+  return m
+    .createQueryBuilder(UtilitySupplyEvent, 'e')
+    .where('e.utility_id_fk IN (:...ids) AND e.deleted = 0', { ids })
+    .getMany();
 }

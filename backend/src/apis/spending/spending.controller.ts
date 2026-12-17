@@ -22,6 +22,8 @@ import {
 import { ChapterYear, ChapterYearSummary } from './chapter-year';
 import { ChapterUtilityStats, StatsPeriod } from './chapter-utility-stats';
 import { BudgetCheckDto } from './dto/budget-check.dto';
+import { CostsPeriodDto } from './dto/costs-period.dto';
+import type { PerimeterCosts } from './perimeter-costs';
 
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -38,6 +40,23 @@ export class SpendingController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<{ years: YearSpending[]; shared_utilities: number }> {
     return this.service.forAsset(id);
+  }
+
+  // Costi e consumi (tab delle schede immobile e impianto).
+  @Get('assets/:id/costs')
+  assetCosts(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() dto: CostsPeriodDto,
+  ): Promise<PerimeterCosts> {
+    return this.service.assetCosts(id, dto.from, dto.to);
+  }
+
+  @Get('plants/:id/costs')
+  plantCosts(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() dto: CostsPeriodDto,
+  ): Promise<PerimeterCosts> {
+    return this.service.plantCosts(id, dto.from, dto.to);
   }
 
   @Get('contracts/:id/chapters-summary')

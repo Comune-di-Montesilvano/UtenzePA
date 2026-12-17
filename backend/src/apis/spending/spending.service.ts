@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { idList } from '@apis/budget-commitments/id-list';
 import {
@@ -16,6 +16,9 @@ import {
 } from './chapter-items.sql';
 import * as q from './spending.queries';
 import { BudgetCheckDto } from './dto/budget-check.dto';
+import { costsWindow } from './dto/costs-period.dto';
+import { type PerimeterCosts, perimeterCosts, type PerimeterUtilityInput } from './perimeter-costs';
+import { toEventLike } from '@apis/utility-supply/supply-reconcile.service';
 import { invoiceCompetenceYear, lineFiscalYear } from './line-year';
 import { annualityFor } from '@apis/budget-commitments/annuality';
 import { commitmentLabel } from '@apis/budget-commitments/commitment-label';
@@ -343,5 +346,84 @@ export class SpendingService {
     );
     spent.forEach((r) => ensure(r).spent.push({ year: Number(r.year), total: Number(r.total) }));
     return [...rows.values()];
+  }
+
+  // Costi e consumi dell'immobile: utenze dirette e dei suoi impianti, una volta sola.
+  async assetCosts(assetId: number, from: string, to: string): Promise<PerimeterCosts> {
+    if (!(await q.perimeterExists(this.m, 'asset', assetId)))
+      throw new NotFoundException('Immobile non trovato');
+    const rows = [
+      ...(await q.assetDirectUtilities(this.m, assetId)).map((r) => ({ ...r, direct: true })),
+      ...(await q.assetPlantUtilities(this.m, assetId)).map((r) => ({ ...r, direct: false })),
+    ];
+    return this.perimeterCosts(rows, from, to, (ids) =>
+      q.utilitiesOnOtherAssets(this.m, ids, assetId),
+    );
+  }
+
+  // Costi e consumi dell'impianto: le sue utenze.
+  async plantCosts(plantId: number, from: string, to: string): Promise<PerimeterCosts> {
+    if (!(await q.perimeterExists(this.m, 'plant', plantId)))
+      throw new NotFoundException('Impianto non trovato');
+    const rows = (await q.plantUtilities(this.m, plantId)).map((r) => ({ ...r, direct: true }));
+    return this.perimeterCosts(rows, from, to, (ids) =>
+      q.utilitiesOnOtherPlants(this.m, ids, plantId),
+    );
+  }
+
+  private async perimeterCosts(
+    rows: (Record<string, unknown> & { direct: boolean })[],
+    from: string,
+    to: string,
+    sharedOf: (ids: number[]) => Promise<Set<number>>,
+  ): Promise<PerimeterCosts> {
+    const window = costsWindow({ from, to });
+    const byId = new Map<number, PerimeterUtilityInput>();
+    for (const r of rows) {
+      const id = Number(r.id);
+      const u = byId.get(id) ?? {
+        id,
+        utility_code: (r.utility_code as string) ?? null,
+        type_name: (r.type_name as string) ?? null,
+        hard_type: (r.hard_type as HardTypeEnum) ?? null,
+        cost_status: (r.cost_status as string) ?? null,
+        direct: false,
+        plants: [],
+        shared: false,
+        activated_on: (r.activated_on as string) ?? null,
+        lines: [],
+        consumptions: [],
+        events: [],
+      };
+      if (r.direct) u.direct = true;
+      if (r.plant_name && !u.plants.includes(String(r.plant_name)))
+        u.plants.push(String(r.plant_name));
+      byId.set(id, u);
+    }
+    const ids = [...byId.keys()];
+    if (ids.length) {
+      const shared = await sharedOf(ids);
+      const [lines, consumptions, events] = await Promise.all([
+        q.perimeterLines(this.m, ids),
+        q.perimeterConsumptions(this.m, ids),
+        q.perimeterEvents(this.m, ids),
+      ]);
+      for (const u of byId.values()) u.shared = shared.has(u.id);
+      for (const l of lines)
+        byId.get(Number(l.utility_id))?.lines.push({
+          amount: Number(l.amount),
+          period_start: (l.period_start as string) ?? null,
+          period_end: (l.period_end as string) ?? null,
+          invoice_date: String(l.invoice_date),
+        });
+      for (const c of consumptions)
+        byId.get(Number(c.utility_id))?.consumptions.push({
+          ...(c as unknown as ConsumptionRecord),
+          id: Number(c.id),
+          is_estimated: Number(c.is_estimated) === 1,
+        });
+      for (const e of events) byId.get(e.utility_id_fk)?.events.push(toEventLike(e));
+    }
+    return perimeterCosts([...byId.values()], window, todayDay());
   }
 }
