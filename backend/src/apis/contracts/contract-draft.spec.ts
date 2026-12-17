@@ -34,6 +34,6 @@ describe('contract-draft', () => {
   });
 
   it("NOT_DRAFT_SQL usa l'alias", () => {
-    expect(NOT_DRAFT_SQL('c')).toBe('c.draft = 0');
+    expect(NOT_DRAFT_SQL('c')).toBe('c.draft = false');
   });
 });

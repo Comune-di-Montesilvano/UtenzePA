@@ -16,9 +16,9 @@ type Qb = SelectQueryBuilder<Row>;
 // Contratto valido oggi: non chiuso, non in bozza (contract-draft.ts) e con
 // scadenza assente o non ancora passata (stessa definizione di "contratto
 // corrente" in UtilitiesService).
-const CURRENT = `(c.closed = 0 AND ${NOT_DRAFT_SQL('c')} AND (c.supply_expiry_date IS NULL OR c.supply_expiry_date >= CURDATE()))`;
-const HAS_CIG = "TRIM(IFNULL(c.cig_contract, '')) <> ''";
-const isSetSql = (col: string) => `IFNULL(TRIM(${col}), '') <> ''`;
+const CURRENT = `(c.closed = false AND ${NOT_DRAFT_SQL('c')} AND (c.supply_expiry_date IS NULL OR c.supply_expiry_date >= CURRENT_DATE))`;
+const HAS_CIG = "TRIM(COALESCE(c.cig_contract, '')) <> ''";
+const isSetSql = (col: string) => `COALESCE(TRIM(${col}), '') <> ''`;
 // Coordinate proprie o geocodificate.
 const hasPositionSql = (t: string) =>
   `((${isSetSql(`${t}.latitude`)} AND ${isSetSql(`${t}.longitude`)})
@@ -39,7 +39,7 @@ export function contractsWithoutCig(m: EntityManager): Promise<Row[]> {
       'utilities',
     )
     .where(
-      `c.deleted = 0 AND c.closed = 0 AND ${NOT_DRAFT_SQL('c')} AND c.contract_kind = 'STANDARD' AND NOT ${HAS_CIG}`,
+      `c.deleted = false AND c.closed = false AND ${NOT_DRAFT_SQL('c')} AND c.contract_kind = 'STANDARD' AND NOT ${HAS_CIG}`,
     )
     .orderBy('supplier')
     .addOrderBy('c.id')
@@ -53,7 +53,7 @@ function utilitiesInCharge(m: EntityManager): Qb {
     .from('utilities', 'u')
     .innerJoin('utility_types', 't', 't.id = u.utility_type_id_fk')
     .select(['u.id AS id', 'u.utility_id AS utility_id', 't.name AS type'])
-    .where(`u.deleted = 0 AND ${inChargeSql('u')}`);
+    .where(`u.deleted = false AND ${inChargeSql('u')}`);
 }
 
 // Utenze in carico al Comune (id e codice), per le anomalie calcolate fuori da SQL.
@@ -67,10 +67,10 @@ function withCurrentContracts(q: Qb): Qb {
     (sub) =>
       sub
         .select(
-          `GROUP_CONCAT(CONCAT('#', c.id, ' ', IFNULL(${partyNameSql('s')}, '?')) ORDER BY c.id SEPARATOR ', ')`,
+          `GROUP_CONCAT(CONCAT('#', c.id, ' ', COALESCE(${partyNameSql('s')}, '?')) ORDER BY c.id SEPARATOR ', ')`,
         )
         .from('contract_utilities', 'cu')
-        .innerJoin('contracts', 'c', 'c.id = cu.contract_id AND c.deleted = 0')
+        .innerJoin('contracts', 'c', 'c.id = cu.contract_id AND c.deleted = false')
         .leftJoin('third_parties', 's', 's.id = c.supplier_id_fk')
         .where(`cu.utility_id = u.id AND ${CURRENT}`),
     'contracts',
@@ -83,7 +83,7 @@ function currentContractOf(q: Qb, extra = ''): string {
     .subQuery()
     .select('1')
     .from('contract_utilities', 'cu')
-    .innerJoin('contracts', 'c', 'c.id = cu.contract_id AND c.deleted = 0')
+    .innerJoin('contracts', 'c', 'c.id = cu.contract_id AND c.deleted = false')
     .where(`cu.utility_id = u.id AND ${CURRENT} ${extra}`)
     .getQuery();
 }
@@ -112,7 +112,8 @@ export function utilitiesWithoutCigContract(m: EntityManager): Promise<Row[]> {
 // dal 01/11, non è un'anomalia).
 export function utilitiesWithOverlappingContracts(m: EntityManager): Promise<Row[]> {
   const q = withCurrentContracts(utilitiesInCharge(m));
-  const open = (c: string) => `${c}.deleted = 0 AND ${c}.closed = 0 AND ${NOT_DRAFT_SQL(c)}`;
+  const open = (c: string) =>
+    `${c}.deleted = false AND ${c}.closed = false AND ${NOT_DRAFT_SQL(c)}`;
   const overlap = q
     .subQuery()
     .select('1')
@@ -125,13 +126,13 @@ export function utilitiesWithOverlappingContracts(m: EntityManager): Promise<Row
     )
     .innerJoin('contracts', 'c2', `c2.id = cu2.contract_id AND ${open('c2')}`)
     .where('cu1.utility_id = u.id')
-    .andWhere('(c1.supply_expiry_date IS NULL OR c1.supply_expiry_date >= CURDATE())')
-    .andWhere('(c2.supply_expiry_date IS NULL OR c2.supply_expiry_date >= CURDATE())')
+    .andWhere('(c1.supply_expiry_date IS NULL OR c1.supply_expiry_date >= CURRENT_DATE)')
+    .andWhere('(c2.supply_expiry_date IS NULL OR c2.supply_expiry_date >= CURRENT_DATE)')
     .andWhere(
-      "IFNULL(c1.supply_start_date, '1900-01-01') <= IFNULL(c2.supply_expiry_date, '9999-12-31')",
+      "COALESCE(c1.supply_start_date, '1900-01-01') <= COALESCE(c2.supply_expiry_date, '9999-12-31')",
     )
     .andWhere(
-      "IFNULL(c2.supply_start_date, '1900-01-01') <= IFNULL(c1.supply_expiry_date, '9999-12-31')",
+      "COALESCE(c2.supply_start_date, '1900-01-01') <= COALESCE(c1.supply_expiry_date, '9999-12-31')",
     )
     .getQuery();
   return byUtility(q.andWhere(`EXISTS ${overlap}`));
@@ -141,7 +142,7 @@ export function duplicateCigs(m: EntityManager): Promise<{ cig: string; contract
   return qb(m)
     .from('contracts', 'c')
     .select(['MIN(TRIM(c.cig_contract)) AS cig', 'GROUP_CONCAT(c.id ORDER BY c.id) AS contracts'])
-    .where(`c.deleted = 0 AND c.closed = 0 AND ${NOT_DRAFT_SQL('c')} AND ${HAS_CIG}`)
+    .where(`c.deleted = false AND c.closed = false AND ${NOT_DRAFT_SQL('c')} AND ${HAS_CIG}`)
     .groupBy('LOWER(TRIM(c.cig_contract))')
     .having('COUNT(*) > 1')
     .getRawMany();
@@ -154,7 +155,7 @@ export function grantsWithoutAssets(m: EntityManager): Promise<Row[]> {
     .subQuery()
     .select('1')
     .from('utilizer_grant_assets', 'a')
-    .innerJoin('assets', 's', 's.id = a.asset_id AND s.deleted = 0')
+    .innerJoin('assets', 's', 's.id = a.asset_id AND s.deleted = false')
     .where('a.utilizer_grant_id = g.id')
     .getQuery();
   return q
@@ -164,12 +165,12 @@ export function grantsWithoutAssets(m: EntityManager): Promise<Row[]> {
         sub
           .select(`GROUP_CONCAT(${partyNameSql('tp')} ORDER BY tp.id SEPARATOR ', ')`)
           .from('utilizer_grant_parties', 'gp')
-          .innerJoin('third_parties', 'tp', 'tp.id = gp.third_party_id AND tp.deleted = 0')
+          .innerJoin('third_parties', 'tp', 'tp.id = gp.third_party_id AND tp.deleted = false')
           .where('gp.utilizer_grant_id = g.id'),
       'counterparty',
     )
     .addSelect('g.subject', 'subject')
-    .where(`g.deleted = 0 AND NOT EXISTS ${assets}`)
+    .where(`g.deleted = false AND NOT EXISTS ${assets}`)
     .orderBy('counterparty')
     .addOrderBy('g.id')
     .getRawMany();
@@ -183,12 +184,12 @@ export function plantsWithoutPosition(m: EntityManager): Promise<Row[]> {
     .subQuery()
     .select('1')
     .from('plant_assets', 'pa')
-    .innerJoin('assets', 'a', 'a.id = pa.asset_id AND a.deleted = 0')
+    .innerJoin('assets', 'a', 'a.id = pa.asset_id AND a.deleted = false')
     .where(`pa.plant_id = p.id AND ${hasPositionSql('a')}`)
     .getQuery();
   return q
     .select(['p.id AS id', 'p.code AS code', 'p.name AS name', 'p.type AS type'])
-    .where(`p.deleted = 0 AND NOT ${hasPositionSql('p')} AND NOT EXISTS ${locatedAsset}`)
+    .where(`p.deleted = false AND NOT ${hasPositionSql('p')} AND NOT EXISTS ${locatedAsset}`)
     .orderBy('p.type')
     .addOrderBy('p.code')
     .getRawMany();
@@ -201,12 +202,12 @@ export function plantsWithoutAsset(m: EntityManager): Promise<Row[]> {
     .subQuery()
     .select('1')
     .from('plant_assets', 'pa')
-    .innerJoin('assets', 'a', 'a.id = pa.asset_id AND a.deleted = 0')
+    .innerJoin('assets', 'a', 'a.id = pa.asset_id AND a.deleted = false')
     .where('pa.plant_id = p.id')
     .getQuery();
   return q
     .select(['p.id AS id', 'p.code AS code', 'p.name AS name', 'p.type AS type'])
-    .where('p.deleted = 0 AND p.type IN (:...types)', { types: ASSET_REQUIRED_TYPES })
+    .where('p.deleted = false AND p.type IN (:...types)', { types: ASSET_REQUIRED_TYPES })
     .andWhere(`NOT EXISTS ${inAsset}`)
     .orderBy('p.type')
     .addOrderBy('p.code')
@@ -219,12 +220,12 @@ export function grantsWithoutParties(m: EntityManager): Promise<Row[]> {
     .subQuery()
     .select('1')
     .from('utilizer_grant_parties', 'gp')
-    .innerJoin('third_parties', 'tp', 'tp.id = gp.third_party_id AND tp.deleted = 0')
+    .innerJoin('third_parties', 'tp', 'tp.id = gp.third_party_id AND tp.deleted = false')
     .where('gp.utilizer_grant_id = g.id')
     .getQuery();
   return q
     .select(['g.id AS id', 'g.subject AS subject'])
-    .where(`g.deleted = 0 AND NOT EXISTS ${parties}`)
+    .where(`g.deleted = false AND NOT EXISTS ${parties}`)
     .orderBy('g.id')
     .getRawMany();
 }
@@ -234,10 +235,10 @@ export function partiesWithoutIdentifier(m: EntityManager): Promise<Row[]> {
   return qb(m)
     .from('third_parties', 'tp')
     .select(['tp.id AS id', `${partyNameSql('tp')} AS name`, 'tp.type AS type'])
-    .where('tp.deleted = 0')
+    .where('tp.deleted = false')
     .andWhere(
-      `((tp.type = 'LEGAL' AND IFNULL(TRIM(tp.vat_number), '') = '')
-        OR (tp.type = 'NATURAL' AND IFNULL(TRIM(tp.tax_code), '') = ''))`,
+      `((tp.type = 'LEGAL' AND COALESCE(TRIM(tp.vat_number), '') = '')
+        OR (tp.type = 'NATURAL' AND COALESCE(TRIM(tp.tax_code), '') = ''))`,
     )
     .orderBy('name')
     .getRawMany();
@@ -289,18 +290,18 @@ export function utilitiesByCostStatus(
             'parties',
           )
           .from('utility_assets', 'ua')
-          .innerJoin('assets', 'sa', 'sa.id = ua.asset_id AND sa.deleted = 0')
+          .innerJoin('assets', 'sa', 'sa.id = ua.asset_id AND sa.deleted = false')
           .innerJoin('utilizer_grant_assets', 'uga', 'uga.asset_id = ua.asset_id')
           .innerJoin(
             'utilizer_grant',
             'g',
-            `g.id = uga.utilizer_grant_id AND g.deleted = 0
+            `g.id = uga.utilizer_grant_id AND g.deleted = false
              AND g.status = 'ACTIVE' AND g.direction = 'ACTIVE'
              AND (g.end_date IS NULL OR g.end_date >= :today
-               OR (g.tacit_renewal = 1 AND IFNULL(g.renewal_months, 0) > 0))`,
+               OR (g.tacit_renewal = true AND COALESCE(g.renewal_months, 0) > 0))`,
           )
           .innerJoin('utilizer_grant_parties', 'gp', 'gp.utilizer_grant_id = g.id')
-          .innerJoin('third_parties', 'tp', 'tp.id = gp.third_party_id AND tp.deleted = 0')
+          .innerJoin('third_parties', 'tp', 'tp.id = gp.third_party_id AND tp.deleted = false')
           .groupBy('ua.utility_id'),
       'x',
       'x.utility_id = u.id',
@@ -309,7 +310,7 @@ export function utilitiesByCostStatus(
       .setParameter('today', today);
   }
   return q
-    .where(`u.deleted = 0 AND u.supply_active = 1 AND ${costStatusSql(status, 'u')}`)
+    .where(`u.deleted = false AND u.supply_active = true AND ${costStatusSql(status, 'u')}`)
     .orderBy('u.pending_since IS NULL')
     .addOrderBy('u.pending_since')
     .addOrderBy('u.utility_id')
@@ -326,7 +327,7 @@ export function assetsWithoutClassification(m: EntityManager): Promise<Row[]> {
             WHEN a.nature_id IS NULL THEN 'natura' ELSE 'funzione' END`,
       'missing',
     )
-    .where('a.deleted = 0 AND (a.nature_id IS NULL OR a.function_id IS NULL)')
+    .where('a.deleted = false AND (a.nature_id IS NULL OR a.function_id IS NULL)')
     .orderBy('a.asset_name')
     .getRawMany();
 }
@@ -342,13 +343,15 @@ export function rentedWithoutPassive(m: EntityManager): Promise<Row[]> {
     .innerJoin(
       'utilizer_grant',
       'g',
-      "g.id = uga.utilizer_grant_id AND g.deleted = 0 AND g.status = 'ACTIVE' AND g.direction = 'PASSIVE'",
+      "g.id = uga.utilizer_grant_id AND g.deleted = false AND g.status = 'ACTIVE' AND g.direction = 'PASSIVE'",
     )
     .where('uga.asset_id = a.id')
     .getQuery();
   return q
     .select(['a.id AS id', 'a.asset_name AS asset_name'])
-    .where(`a.deleted = 0 AND a.ownership = 0 AND a.status = 'Attivo' AND NOT EXISTS ${passive}`)
+    .where(
+      `a.deleted = false AND a.ownership = 0 AND a.status = 'Attivo' AND NOT EXISTS ${passive}`,
+    )
     .orderBy('a.asset_name')
     .getRawMany();
 }
@@ -364,22 +367,26 @@ export function utilitiesWithUncommittedChapter(m: EntityManager): Promise<Row[]
     .subQuery()
     .select('1')
     .from('budget_commitment_contracts', 'x')
-    .innerJoin('budget_commitments', 'any_c', 'any_c.id = x.commitment_id AND any_c.deleted = 0')
+    .innerJoin(
+      'budget_commitments',
+      'any_c',
+      'any_c.id = x.commitment_id AND any_c.deleted = false',
+    )
     .where('x.contract_id = c.id')
     .getQuery();
   const sameChapter = q
     .subQuery()
     .select('1')
     .from('budget_commitment_contracts', 'y')
-    .innerJoin('budget_commitments', 'bc', 'bc.id = y.commitment_id AND bc.deleted = 0')
+    .innerJoin('budget_commitments', 'bc', 'bc.id = y.commitment_id AND bc.deleted = false')
     .where('y.contract_id = c.id AND bc.budget_chapter_id_fk = u.budget_chapter_code_fk')
     .getQuery();
   const uncommitted = q
     .subQuery()
     .select('1')
     .from('contract_utilities', 'cu')
-    .innerJoin('contracts', 'c', 'c.id = cu.contract_id AND c.deleted = 0')
-    .where(`cu.utility_id = u.id AND c.closed = 0 AND ${NOT_DRAFT_SQL('c')}`)
+    .innerJoin('contracts', 'c', 'c.id = cu.contract_id AND c.deleted = false')
+    .where(`cu.utility_id = u.id AND c.closed = false AND ${NOT_DRAFT_SQL('c')}`)
     .andWhere(`EXISTS ${anyCommitment} AND NOT EXISTS ${sameChapter}`)
     .getQuery();
   return byUtility(q.andWhere(`EXISTS ${uncommitted}`));
@@ -406,13 +413,13 @@ export function linesWithoutUtility(m: EntityManager, from: string): Promise<Row
     .subQuery()
     .select('1')
     .from('invoice_import_issues', 'ii')
-    .where("ii.invoice_id_fk = i.id AND ii.type = 'UNKNOWN_UTILITY' AND ii.muted = 0")
+    .where("ii.invoice_id_fk = i.id AND ii.type = 'UNKNOWN_UTILITY' AND ii.muted = false")
     .getQuery();
   return q
     .innerJoin(
       'invoices',
       'i',
-      `i.id = il.invoice_id_fk AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')}`,
+      `i.id = il.invoice_id_fk AND i.deleted = false AND ${NOT_REJECTED_SQL('i')}`,
     )
     .select([
       'i.id AS invoice_id',
@@ -441,7 +448,7 @@ export function chapterLabels(m: EntityManager, ids: number[]): Promise<Row[]> {
       'b.article AS article',
       'b.description AS description',
     ])
-    .where('b.deleted = 0 AND b.id IN (:...ids)', { ids })
+    .where('b.deleted = false AND b.id IN (:...ids)', { ids })
     .getRawMany();
 }
 
@@ -452,20 +459,20 @@ export function chaptersWithoutBudget(m: EntityManager, year: number): Promise<R
     .subQuery()
     .select('1')
     .from('utilities', 'u')
-    .where(`u.budget_chapter_code_fk = b.id AND u.deleted = 0 AND ${inChargeSql('u')}`)
+    .where(`u.budget_chapter_code_fk = b.id AND u.deleted = false AND ${inChargeSql('u')}`)
     .getQuery();
   const commitments = q
     .subQuery()
     .select('1')
     .from('budget_commitments', 'c')
     .innerJoin('budget_commitment_years', 'cy', 'cy.commitment_id = c.id')
-    .where('c.budget_chapter_id_fk = b.id AND c.deleted = 0 AND cy.fiscal_year = :year')
+    .where('c.budget_chapter_id_fk = b.id AND c.deleted = false AND cy.fiscal_year = :year')
     .getQuery();
   const budget = q
     .subQuery()
     .select('1')
     .from('budget_chapter_spending', 's')
-    .where('s.budget_chapter_id_fk = b.id AND s.deleted = 0 AND s.year = :year')
+    .where('s.budget_chapter_id_fk = b.id AND s.deleted = false AND s.year = :year')
     .andWhere('s.adjusted_budget IS NOT NULL')
     .getQuery();
   return q
@@ -475,7 +482,7 @@ export function chaptersWithoutBudget(m: EntityManager, year: number): Promise<R
       'b.article AS article',
       'b.description AS description',
     ])
-    .where('b.deleted = 0')
+    .where('b.deleted = false')
     .andWhere(`(EXISTS ${utilities} OR EXISTS ${commitments})`)
     .andWhere(`NOT EXISTS ${budget}`)
     .setParameter('year', year)
@@ -493,21 +500,21 @@ export function utilitiesWithoutPosition(m: EntityManager): Promise<Row[]> {
     .subQuery()
     .select('1')
     .from('utility_assets', 'ua')
-    .innerJoin('assets', 'a', 'a.id = ua.asset_id AND a.deleted = 0')
+    .innerJoin('assets', 'a', 'a.id = ua.asset_id AND a.deleted = false')
     .where(`ua.utility_id = u.id AND ${hasPositionSql('a')}`)
     .getQuery();
   const plantAsset = q
     .subQuery()
     .select('1')
     .from('plant_assets', 'pa')
-    .innerJoin('assets', 'pa_a', 'pa_a.id = pa.asset_id AND pa_a.deleted = 0')
+    .innerJoin('assets', 'pa_a', 'pa_a.id = pa.asset_id AND pa_a.deleted = false')
     .where(`pa.plant_id = p.id AND ${hasPositionSql('pa_a')}`)
     .getQuery();
   const plant = q
     .subQuery()
     .select('1')
     .from('utility_plants', 'up')
-    .innerJoin('plants', 'p', 'p.id = up.plant_id AND p.deleted = 0')
+    .innerJoin('plants', 'p', 'p.id = up.plant_id AND p.deleted = false')
     .where(`up.utility_id = u.id AND (${hasPositionSql('p')} OR EXISTS ${plantAsset})`)
     .getQuery();
   return byUtility(
@@ -529,7 +536,7 @@ export function assetsWithoutCadastre(m: EntityManager): Promise<Row[]> {
     .getQuery();
   return q
     .select(['b.id AS id', 'b.asset_name AS asset_name'])
-    .where(`b.deleted = 0 AND b.ownership = 1 AND NOT EXISTS ${units}`)
+    .where(`b.deleted = false AND b.ownership = 1 AND NOT EXISTS ${units}`)
     .orderBy('b.asset_name')
     .getRawMany();
 }
@@ -541,10 +548,10 @@ export function assetsWithoutMefId(m: EntityManager): Promise<Row[]> {
     .innerJoin(
       'asset_natures',
       'n',
-      "n.id = b.nature_id AND n.name = 'Fabbricato' AND n.deleted = 0",
+      "n.id = b.nature_id AND n.name = 'Fabbricato' AND n.deleted = false",
     )
     .select(['b.id AS id', 'b.asset_name AS asset_name'])
-    .where('b.deleted = 0 AND b.ownership = 1 AND b.mef_id IS NULL')
+    .where('b.deleted = false AND b.ownership = 1 AND b.mef_id IS NULL')
     .orderBy('b.asset_name')
     .getRawMany();
 }
@@ -558,7 +565,7 @@ export function unitsWithoutSubordinate(m: EntityManager): Promise<Row[]> {
     .select('1')
     .from('assets', 'o')
     .innerJoin('asset_cadastral_units', 'ou', 'ou.asset_id = o.id')
-    .where('o.deleted = 0 AND o.id <> b.id')
+    .where('o.deleted = false AND o.id <> b.id')
     .andWhere('ou.sheet = u.sheet AND ou.parcel = u.parcel')
     .andWhere("COALESCE(o.address, '') = COALESCE(b.address, '')")
     .andWhere("COALESCE(o.toponym, '') = COALESCE(b.toponym, '')")
@@ -567,7 +574,7 @@ export function unitsWithoutSubordinate(m: EntityManager): Promise<Row[]> {
   return q
     .select(['b.id AS id', 'b.asset_name AS asset_name'])
     .distinct(true)
-    .where("b.deleted = 0 AND (u.subordinate IS NULL OR TRIM(u.subordinate) = '')")
+    .where("b.deleted = false AND (u.subordinate IS NULL OR TRIM(u.subordinate) = '')")
     .andWhere(`EXISTS ${twin}`)
     .orderBy('b.asset_name')
     .getRawMany();
@@ -579,29 +586,29 @@ export function functionsWithoutMefType(m: EntityManager): Promise<Row[]> {
     .subQuery()
     .select('1')
     .from('assets', 'b')
-    .where('b.function_id = f.id AND b.deleted = 0 AND b.ownership = 1')
+    .where('b.function_id = f.id AND b.deleted = false AND b.ownership = 1')
     .getQuery();
   return q
     .select(['f.id AS id', 'f.name AS name'])
-    .where(`f.deleted = 0 AND f.mef_building_type IS NULL AND EXISTS ${owned}`)
+    .where(`f.deleted = false AND f.mef_building_type IS NULL AND EXISTS ${owned}`)
     .orderBy('f.name')
     .getRawMany();
 }
 
 // Gemello SQL di fireEquipmentDeadlines (plants/plant.calc.ts): scadenza
 // valida fino a fine mese, controllo semestrale = ultimo controllo + 6 mesi.
-// Oggi passato da Node (stesso todayIso della scheda impianto), non CURDATE().
+// Oggi passato da Node (stesso todayIso della scheda impianto), non CURRENT_DATE.
 export function fireEquipmentOverdue(m: EntityManager, today: string): Promise<Row[]> {
   return qb(m)
     .from('plants', 'p')
     .innerJoin(
       'plant_fire_equipment',
       'e',
-      "e.plant_id = p.id AND e.deleted = 0 AND e.equipment_type = 'EXTINGUISHER'",
+      "e.plant_id = p.id AND e.deleted = false AND e.equipment_type = 'EXTINGUISHER'",
     )
     .select(['p.id AS id', 'p.code AS code', 'p.name AS name', 'p.type AS type'])
     .distinct(true)
-    .where("p.deleted = 0 AND p.type = 'FIRE_PROTECTION'")
+    .where("p.deleted = false AND p.type = 'FIRE_PROTECTION'")
     .andWhere(
       `(LAST_DAY(e.revision_due_on) < CAST(:today AS DATE)
         OR LAST_DAY(e.test_due_on) < CAST(:today AS DATE)
@@ -622,13 +629,13 @@ export function reactivePenalty(m: EntityManager, today: string): Promise<Row[]>
       .innerJoin(
         'utility_consumptions',
         'uc',
-        `uc.utility_id_fk = u.id AND uc.deleted = 0 AND uc.kind = 'PERIOD' AND uc.reactive_penalty = 1
+        `uc.utility_id_fk = u.id AND uc.deleted = false AND uc.kind = 'PERIOD' AND uc.reactive_penalty = true
          AND uc.period_end > DATE_SUB(CAST(:today AS DATE), INTERVAL 365 DAY)`,
         { today },
       )
       .select(['u.id AS id', 'u.utility_id AS utility_id', 't.name AS type'])
       .distinct(true)
-      .where('u.deleted = 0'),
+      .where('u.deleted = false'),
   );
 }
 
@@ -654,11 +661,11 @@ export function inspectionCandidates(m: EntityManager): Promise<Row[]> {
         sub
           .select("GROUP_CONCAT(i.kind SEPARATOR '\\n')")
           .from('plant_inspections', 'i')
-          .where('i.plant_id = p.id AND i.deleted = 0')
+          .where('i.plant_id = p.id AND i.deleted = false')
           .andWhere('(i.last_date IS NOT NULL OR i.next_date IS NOT NULL)'),
       'dated_kinds',
     )
-    .where("p.deleted = 0 AND p.type IN ('ELEVATOR', 'ELECTRICAL_SYSTEM', 'THERMAL')")
+    .where("p.deleted = false AND p.type IN ('ELEVATOR', 'ELECTRICAL_SYSTEM', 'THERMAL')")
     .orderBy('p.code')
     .getRawMany();
 }
@@ -667,7 +674,7 @@ export function inspectionCandidates(m: EntityManager): Promise<Row[]> {
 export function pendingSupplyEvents(m: EntityManager): Promise<Row[]> {
   return qb(m)
     .from('utility_supply_events', 'e')
-    .innerJoin('utilities', 'u', 'u.id = e.utility_id_fk AND u.deleted = 0')
+    .innerJoin('utilities', 'u', 'u.id = e.utility_id_fk AND u.deleted = false')
     .innerJoin('utility_types', 't', 't.id = u.utility_type_id_fk')
     .select([
       'u.id AS utility_pk',
@@ -677,8 +684,8 @@ export function pendingSupplyEvents(m: EntityManager): Promise<Row[]> {
       'e.requested_on AS requested_on',
       'e.create_date AS create_date',
     ])
-    .where('e.deleted = 0 AND e.cancelled_on IS NULL AND e.effective_on IS NULL')
-    .andWhere('e.date_unknown = 0 AND e.utilizer_grant_id_fk IS NULL')
+    .where('e.deleted = false AND e.cancelled_on IS NULL AND e.effective_on IS NULL')
+    .andWhere('e.date_unknown = false AND e.utilizer_grant_id_fk IS NULL')
     .andWhere("e.type IN ('ACTIVATION', 'CESSATION')")
     .orderBy('t.name')
     .addOrderBy('u.utility_id')
@@ -692,9 +699,9 @@ export function recentUtilityLines(m: EntityManager, today: string, from: string
     .innerJoin(
       'invoices',
       'i',
-      `i.id = il.invoice_id_fk AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')}`,
+      `i.id = il.invoice_id_fk AND i.deleted = false AND ${NOT_REJECTED_SQL('i')}`,
     )
-    .innerJoin('utilities', 'u', 'u.id = il.utility_id_fk AND u.deleted = 0')
+    .innerJoin('utilities', 'u', 'u.id = il.utility_id_fk AND u.deleted = false')
     .select([
       'i.id AS invoice_id',
       'i.invoice_id AS number',
@@ -728,7 +735,7 @@ export function supplyEvents(m: EntityManager, utilityIds: number[]): Promise<Ro
       'e.utilizer_grant_id_fk AS utilizer_grant_id_fk',
       'e.create_date AS create_date',
     ])
-    .where('e.deleted = 0 AND e.utility_id_fk IN (:...utilityIds)', { utilityIds })
+    .where('e.deleted = false AND e.utility_id_fk IN (:...utilityIds)', { utilityIds })
     .getRawMany();
 }
 
@@ -774,7 +781,7 @@ export function outcomeDiscarded(m: EntityManager): Promise<Row[]> {
   return qb(m)
     .from('invoices', 'i')
     .select(['i.id AS invoice_id', 'i.invoice_id AS number'])
-    .where('i.deleted = 0 AND i.sdi_outcome_discarded = 1')
+    .where('i.deleted = false AND i.sdi_outcome_discarded = true')
     .orderBy('i.invoice_date', 'DESC')
     .addOrderBy('i.id', 'DESC')
     .getRawMany();
@@ -810,10 +817,10 @@ export function importIssues(m: EntityManager): Promise<Row[]> {
         'uu.utility_id AS utility_code',
         'p.name AS pattern',
       ])
-      .where("m.status <> 'IGNORED' AND ii.muted = 0")
+      .where("m.status <> 'IGNORED' AND ii.muted = false")
       .andWhere(
         `(ii.invoice_id_fk IS NULL
-        OR (i.deleted = 0 AND i.import_locked = 0 AND COALESCE(i.sdi_status, '') <> 'REJECTED'))`,
+        OR (i.deleted = false AND i.import_locked = false AND COALESCE(i.sdi_status, '') <> 'REJECTED'))`,
       )
       .andWhere(`(ii.type <> 'UNKNOWN_UTILITY' OR EXISTS ${lineWithoutUtility})`)
       .andWhere("ii.type <> 'MISSING_COMMITMENT'")
@@ -860,12 +867,12 @@ export function commitmentsCheck(m: EntityManager, year: number): Promise<Row[]>
           .innerJoin(
             'invoices',
             'i',
-            `i.id = s.invoice_id_fk AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')}`,
+            `i.id = s.invoice_id_fk AND i.deleted = false AND ${NOT_REJECTED_SQL('i')}`,
           )
           .where('s.commitment_id_fk = bc.id AND s.fiscal_year = bcy.fiscal_year'),
       'spent',
     )
-    .where('bc.deleted = 0 AND bcy.fiscal_year >= :year', { year })
+    .where('bc.deleted = false AND bcy.fiscal_year >= :year', { year })
     .orderBy('bcy.fiscal_year')
     .addOrderBy('b.chapter_code')
     .addOrderBy('b.article')
@@ -894,7 +901,7 @@ export function sharesMismatch(m: EntityManager): Promise<Row[]> {
           .groupBy('s.invoice_id_fk'),
       't',
     )
-    .innerJoin('invoices', 'i', `i.id = t.id AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')}`)
+    .innerJoin('invoices', 'i', `i.id = t.id AND i.deleted = false AND ${NOT_REJECTED_SQL('i')}`)
     .select(['i.id AS id', 'i.invoice_id AS number', 't.total AS total', 't.shares AS shares'])
     .where('ABS(t.shares - t.total) > 0.01')
     .orderBy('i.invoice_date', 'DESC')
@@ -937,14 +944,14 @@ export function invoicesWithoutCommitment(m: EntityManager, from: string): Promi
           sub
             .select('GROUP_CONCAT(DISTINCT bcy.fiscal_year)')
             .from('budget_commitment_contracts', 'x')
-            .innerJoin('budget_commitments', 'bc', 'bc.id = x.commitment_id AND bc.deleted = 0')
+            .innerJoin('budget_commitments', 'bc', 'bc.id = x.commitment_id AND bc.deleted = false')
             .innerJoin('budget_commitment_years', 'bcy', 'bcy.commitment_id = bc.id')
             .where('x.contract_id = i.contratto_id_fk'),
         'years',
       )
       // Note di credito da compensare, compensate e stornate: niente quota AUTO per regola.
       .where(
-        `i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND ${NOT_OFFSET_SQL('i')} AND i.contratto_id_fk IS NOT NULL`,
+        `i.deleted = false AND ${NOT_REJECTED_SQL('i')} AND ${NOT_OFFSET_SQL('i')} AND i.contratto_id_fk IS NOT NULL`,
       )
       .andWhere(`NOT EXISTS ${shares}`)
       .andWhere(`${amount} <> 0`)
@@ -973,7 +980,7 @@ export function accountingCommitmentsWithoutContract(
       'bc.commitment_num AS commitment_num',
       'bc.commitment_sub AS commitment_sub',
     ])
-    .where(`bc.deleted = 0 AND bc.source = 'ACCOUNTING' AND NOT EXISTS ${contracts}`)
+    .where(`bc.deleted = false AND bc.source = 'ACCOUNTING' AND NOT EXISTS ${contracts}`)
     .andWhere('bc.commitment_year >= :fromYear', { fromYear })
     .orderBy('bc.commitment_year', 'DESC')
     .addOrderBy('bc.commitment_num')
@@ -1014,7 +1021,9 @@ export function draftsOverdue(m: EntityManager): Promise<Row[]> {
     .from('contracts', 'c')
     .select(['c.id AS id', 'c.cig_contract AS cig_contract'])
     .addSelect("DATE_FORMAT(c.supply_start_date, '%Y-%m-%d')", 'supply_start_date')
-    .where('c.deleted = 0 AND c.closed = 0 AND c.draft = 1 AND c.supply_start_date < CURDATE()')
+    .where(
+      'c.deleted = false AND c.closed = false AND c.draft = true AND c.supply_start_date < CURRENT_DATE',
+    )
     .orderBy('c.supply_start_date')
     .addOrderBy('c.id')
     .getRawMany();
@@ -1026,7 +1035,7 @@ export function draftsOverdue(m: EntityManager): Promise<Row[]> {
 export function chapterForecastRows(m: EntityManager, year: number): Promise<Row[]> {
   return qb(m)
     .from('chapter_forecasts', 'f')
-    .innerJoin('budget_chapters', 'b', 'b.id = f.budget_chapter_id_fk AND b.deleted = 0')
+    .innerJoin('budget_chapters', 'b', 'b.id = f.budget_chapter_id_fk AND b.deleted = false')
     .select([
       'f.budget_chapter_id_fk AS chapter_id',
       'f.hard_type AS hard_type',
@@ -1047,9 +1056,9 @@ export function chapterForecastRows(m: EntityManager, year: number): Promise<Row
 // fine di un periodo non stimato) da più di `days` giorni, o senza nessuna:
 // il contatore non trasmette o il distributore non lo legge. Oggi passato da Node.
 export function remoteMetersStale(m: EntityManager, today: string, days: number): Promise<Row[]> {
-  const last = `(SELECT MAX(IF(uc.kind = 'READING', uc.reading_date, uc.period_end))
+  const last = `(SELECT MAX(CASE WHEN uc.kind = 'READING' THEN uc.reading_date ELSE uc.period_end END)
     FROM utility_consumptions uc
-    WHERE uc.utility_id_fk = u.id AND uc.deleted = 0 AND uc.is_estimated = 0)`;
+    WHERE uc.utility_id_fk = u.id AND uc.deleted = false AND uc.is_estimated = false)`;
   return utilitiesInCharge(m)
     .addSelect(`DATE_FORMAT(${last}, '%Y-%m-%d')`, 'last_reading')
     .andWhere("u.meter_reading_mode = 'REMOTE'")
@@ -1070,12 +1079,12 @@ export function utilitiesDuplicateMeter(m: EntityManager): Promise<Row[]> {
     .innerJoin(
       'utilities',
       'o',
-      'o.deleted = 0 AND o.id <> u.id AND LOWER(TRIM(o.meter_number)) = LOWER(TRIM(u.meter_number))',
+      'o.deleted = false AND o.id <> u.id AND LOWER(TRIM(o.meter_number)) = LOWER(TRIM(u.meter_number))',
     )
     .select(['u.id AS id', 'u.utility_id AS utility_id', 't.name AS type'])
     .addSelect('TRIM(u.meter_number)', 'meter')
     .addSelect("GROUP_CONCAT(o.utility_id ORDER BY o.id SEPARATOR ', ')", 'others')
-    .where("u.deleted = 0 AND u.meter_number IS NOT NULL AND TRIM(u.meter_number) <> ''")
+    .where("u.deleted = false AND u.meter_number IS NOT NULL AND TRIM(u.meter_number) <> ''")
     .groupBy('u.id')
     .addGroupBy('u.utility_id')
     .addGroupBy('t.name')
@@ -1106,7 +1115,7 @@ export function invoicesWithoutAttribution(m: EntityManager, from: string): Prom
       `${partyNameSql('s')} AS supplier`,
     ])
     .addSelect("DATE_FORMAT(i.invoice_date, '%Y-%m-%d')", 'date')
-    .where(`i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND ${NOT_OFFSET_SQL('i')}`)
+    .where(`i.deleted = false AND ${NOT_REJECTED_SQL('i')} AND ${NOT_OFFSET_SQL('i')}`)
     .andWhere('i.contratto_id_fk IS NULL AND i.total_amount <> 0')
     .andWhere('i.invoice_date >= :from', { from })
     .andWhere(`NOT EXISTS ${lines}`)
@@ -1132,21 +1141,21 @@ export function invoicesLiquidatedUnpaid(
     .innerJoin(
       'acc_liquidations',
       'l',
-      `l.invoice_id_fk = i.id AND l.cancelled = 0 AND l.paid_date IS NULL
-       AND (l.mandate_date IS NULL OR YEAR(l.mandate_date) >= :year)`,
+      `l.invoice_id_fk = i.id AND l.cancelled = false AND l.paid_date IS NULL
+       AND (l.mandate_date IS NULL OR EXTRACT(YEAR FROM l.mandate_date) >= :year)`,
       { year },
     )
     .select(['i.id AS id', 'i.invoice_id AS number', 'i.total_amount AS amount'])
     .addSelect("DATE_FORMAT(i.invoice_date, '%Y-%m-%d')", 'date')
     .addSelect("DATE_FORMAT(MIN(l.mandate_date), '%Y-%m-%d')", 'mandate_date')
-    .where(`i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND i.payment_status = :liquidated`, {
+    .where(`i.deleted = false AND ${NOT_REJECTED_SQL('i')} AND i.payment_status = :liquidated`, {
       liquidated: PaymentStatus.LIQUIDATED,
     })
     .andWhere('i.invoice_date >= :from', { from })
     .andWhere(
-      `IF(l.mandate_date IS NULL,
-          i.invoice_date < DATE_SUB(CAST(:today AS DATE), INTERVAL :invoiceDays DAY),
-          l.mandate_date < DATE_SUB(CAST(:today AS DATE), INTERVAL :mandateDays DAY))`,
+      `CASE WHEN l.mandate_date IS NULL
+          THEN i.invoice_date < DATE_SUB(CAST(:today AS DATE), INTERVAL :invoiceDays DAY)
+          ELSE l.mandate_date < DATE_SUB(CAST(:today AS DATE), INTERVAL :mandateDays DAY) END`,
       { today, mandateDays, invoiceDays },
     )
     .groupBy('i.id')
@@ -1191,7 +1200,7 @@ export function invoicesTotalMismatch(
     ])
     .addSelect("DATE_FORMAT(i.invoice_date, '%Y-%m-%d')", 'date')
     .addSelect(`EXISTS ${imported}`, 'imported')
-    .where(`i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND i.total_amount IS NOT NULL`)
+    .where(`i.deleted = false AND ${NOT_REJECTED_SQL('i')} AND i.total_amount IS NOT NULL`)
     .andWhere('ABS(i.total_amount - t.line_total) > :tolerance', { tolerance })
     .andWhere('i.invoice_date >= :from', { from })
     .orderBy('i.invoice_date', 'DESC')

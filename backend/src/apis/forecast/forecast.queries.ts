@@ -24,7 +24,7 @@ export function utilities(m: EntityManager): Promise<Row[]> {
     .addSelect(inChargeSql('u'), 'in_charge')
     .from('utilities', 'u')
     .leftJoin('utility_types', 't', 't.id = u.utility_type_id_fk')
-    .where('u.deleted = 0')
+    .where('u.deleted = false')
     .getRawMany();
 }
 
@@ -47,7 +47,7 @@ export function lines(
     .innerJoin(
       'invoices',
       'i',
-      `i.id = il.invoice_id_fk AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND ${NOT_OFFSET_SQL('i')}`,
+      `i.id = il.invoice_id_fk AND i.deleted = false AND ${NOT_REJECTED_SQL('i')} AND ${NOT_OFFSET_SQL('i')}`,
     )
     .where('il.utility_id_fk IN (:...ids)', { ids })
     .andWhere('COALESCE(il.period_end, i.invoice_date) >= :since', { since })
@@ -70,7 +70,7 @@ export function consumptions(m: EntityManager, ids: number[], cutoff: string): P
     .addSelect('uc.consumption', 'consumption')
     .addSelect('uc.is_estimated', 'is_estimated')
     .from('utility_consumptions', 'uc')
-    .where('uc.utility_id_fk IN (:...ids) AND uc.deleted = 0', { ids })
+    .where('uc.utility_id_fk IN (:...ids) AND uc.deleted = false', { ids })
     .andWhere('COALESCE(uc.period_end, uc.reading_date) <= :cutoff', { cutoff })
     .getRawMany();
 }
@@ -90,7 +90,7 @@ export function events(m: EntityManager, ids: number[]): Promise<Row[]> {
     .addSelect('e.deleted', 'deleted')
     .addSelect('e.create_date', 'create_date')
     .from('utility_supply_events', 'e')
-    .where('e.utility_id_fk IN (:...ids) AND e.deleted = 0', { ids })
+    .where('e.utility_id_fk IN (:...ids) AND e.deleted = false', { ids })
     .getRawMany();
 }
 
@@ -106,7 +106,7 @@ export function chapters(m: EntityManager): Promise<Row[]> {
     .addSelect('d.name', 'destination')
     .from('budget_chapters', 'b')
     .leftJoin('spending_destinations', 'd', 'd.id = b.spending_destination_id')
-    .where('b.deleted = 0')
+    .where('b.deleted = false')
     .getRawMany();
 }
 
@@ -119,12 +119,12 @@ export function commitments(m: EntityManager, year: number): Promise<Row[]> {
     .subQuery()
     .select('1')
     .from('budget_commitment_contracts', 'bx')
-    .innerJoin('contracts', 'cx', 'cx.id = bx.contract_id AND cx.deleted = 0')
+    .innerJoin('contracts', 'cx', 'cx.id = bx.contract_id AND cx.deleted = false')
     .innerJoin('contract_utilities', 'cu', 'cu.contract_id = cx.id')
     .innerJoin(
       'utilities',
       'ux',
-      'ux.id = cu.utility_id AND ux.deleted = 0 AND ux.budget_chapter_code_fk = bcm.budget_chapter_id_fk',
+      'ux.id = cu.utility_id AND ux.deleted = false AND ux.budget_chapter_code_fk = bcm.budget_chapter_id_fk',
     )
     .where('bx.commitment_id = bcm.id')
     .getQuery();
@@ -136,7 +136,7 @@ export function commitments(m: EntityManager, year: number): Promise<Row[]> {
     .addSelect('bcm.budget_chapter_id_fk', 'chapter_id')
     .addSelect(`bcy.amount - ${COMMITMENT_SPENT}`, 'remaining')
     .addSelect(`EXISTS ${linked}`, 'supply_linked')
-    .where('bcm.deleted = 0 AND bcy.fiscal_year = :year AND bcy.amount IS NOT NULL', { year })
+    .where('bcm.deleted = false AND bcy.fiscal_year = :year AND bcy.amount IS NOT NULL', { year })
     .andWhere('bcm.budget_chapter_id_fk IS NOT NULL')
     .getRawMany();
 }
@@ -158,9 +158,9 @@ export function sharesWithoutLines(m: EntityManager, year: number): Promise<Row[
     .innerJoin(
       'invoices',
       'i',
-      `i.id = s.invoice_id_fk AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')}`,
+      `i.id = s.invoice_id_fk AND i.deleted = false AND ${NOT_REJECTED_SQL('i')}`,
     )
-    .innerJoin('budget_commitments', 'bcm', 'bcm.id = s.commitment_id_fk AND bcm.deleted = 0')
+    .innerJoin('budget_commitments', 'bcm', 'bcm.id = s.commitment_id_fk AND bcm.deleted = false')
     .where('s.fiscal_year = :year', { year })
     .andWhere(`NOT EXISTS ${withLines}`)
     .groupBy('bcm.budget_chapter_id_fk')
@@ -194,12 +194,12 @@ export function feeShares(
       .innerJoin(
         'invoices',
         'i',
-        `i.id = s.invoice_id_fk AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND ${NOT_OFFSET_SQL('i')}`,
+        `i.id = s.invoice_id_fk AND i.deleted = false AND ${NOT_REJECTED_SQL('i')} AND ${NOT_OFFSET_SQL('i')}`,
       )
       .innerJoin(
         'budget_commitments',
         'bcm',
-        'bcm.id = s.commitment_id_fk AND bcm.deleted = 0 AND bcm.budget_chapter_id_fk IS NOT NULL',
+        'bcm.id = s.commitment_id_fk AND bcm.deleted = false AND bcm.budget_chapter_id_fk IS NOT NULL',
       )
       .where(`NOT EXISTS ${withLines}`)
       // Solo fatture di un contratto di fornitura (con utenze): lavori e servizi
@@ -223,11 +223,13 @@ export function chapterContractTypes(m: EntityManager): Promise<Row[]> {
     .addSelect('t.hard_type', 'hard_type')
     .from('budget_commitments', 'bcm')
     .innerJoin('budget_commitment_contracts', 'bx', 'bx.commitment_id = bcm.id')
-    .innerJoin('contracts', 'cx', 'cx.id = bx.contract_id AND cx.deleted = 0')
+    .innerJoin('contracts', 'cx', 'cx.id = bx.contract_id AND cx.deleted = false')
     .innerJoin('contract_utilities', 'cu', 'cu.contract_id = cx.id')
-    .innerJoin('utilities', 'ux', 'ux.id = cu.utility_id AND ux.deleted = 0')
+    .innerJoin('utilities', 'ux', 'ux.id = cu.utility_id AND ux.deleted = false')
     .innerJoin('utility_types', 't', 't.id = ux.utility_type_id_fk')
-    .where('bcm.deleted = 0 AND bcm.budget_chapter_id_fk IS NOT NULL AND t.hard_type IS NOT NULL')
+    .where(
+      'bcm.deleted = false AND bcm.budget_chapter_id_fk IS NOT NULL AND t.hard_type IS NOT NULL',
+    )
     .getRawMany();
 }
 
@@ -244,7 +246,7 @@ export function utilityContracts(m: EntityManager): Promise<Row[]> {
     .innerJoin(
       'contracts',
       'c',
-      'c.id = cu.contract_id AND c.deleted = 0 AND c.closed = 0 AND c.draft = 0',
+      'c.id = cu.contract_id AND c.deleted = false AND c.closed = false AND c.draft = false',
     )
     .getRawMany();
 }
@@ -271,8 +273,8 @@ export function contractsOfTypes(m: EntityManager): Promise<Row[]> {
     .innerJoin('utilities', 'u', 'u.id = cu.utility_id')
     .innerJoin('utility_types', 't', 't.id = u.utility_type_id_fk AND t.hard_type IS NOT NULL')
     .leftJoin('third_parties', 'tp', 'tp.id = c.supplier_id_fk')
-    .leftJoin('consip_agreement', 'ca', 'ca.id = c.consip_agreement_id AND ca.deleted = 0')
-    .where('c.deleted = 0 AND c.closed = 0 AND c.draft = 0')
+    .leftJoin('consip_agreement', 'ca', 'ca.id = c.consip_agreement_id AND ca.deleted = false')
+    .where('c.deleted = false AND c.closed = false AND c.draft = false')
     .getRawMany();
 }
 
@@ -282,7 +284,7 @@ export async function contractExists(m: EntityManager, id: number): Promise<bool
     .createQueryBuilder()
     .select('c.id', 'id')
     .from('contracts', 'c')
-    .where('c.id = :id AND c.deleted = 0', { id })
+    .where('c.id = :id AND c.deleted = false', { id })
     .getRawOne();
   return !!row;
 }
@@ -292,7 +294,7 @@ export async function agreementExists(m: EntityManager, id: number): Promise<boo
     .createQueryBuilder()
     .select('a.id', 'id')
     .from('consip_agreement', 'a')
-    .where('a.id = :id AND a.deleted = 0', { id })
+    .where('a.id = :id AND a.deleted = false', { id })
     .getRawOne();
   return !!row;
 }

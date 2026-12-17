@@ -91,7 +91,7 @@ describe('ContractsService', () => {
       expect(qb.innerJoin).toHaveBeenCalledWith(
         'contract.utilities',
         'typed_utility',
-        'typed_utility.utility_type_id_fk = :utilityTypeId AND typed_utility.deleted = 0',
+        'typed_utility.utility_type_id_fk = :utilityTypeId AND typed_utility.deleted = false',
         { utilityTypeId: 3 },
       );
     });
@@ -440,7 +440,7 @@ describe('ContractsService', () => {
     it('solo contratti senza CIG e non esclusi', async () => {
       await service.findAll({ missing_cig: true } as never);
       expect(qb.andWhere).toHaveBeenCalledWith(
-        "TRIM(IFNULL(contract.cig_contract, '')) = '' AND contract.contract_kind = 'STANDARD' AND contract.draft = 0",
+        "TRIM(COALESCE(contract.cig_contract, '')) = '' AND contract.contract_kind = 'STANDARD' AND contract.draft = false",
       );
     });
   });

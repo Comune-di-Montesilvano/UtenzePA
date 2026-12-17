@@ -56,7 +56,7 @@ export class BudgetChaptersService extends BaseService<
   async findAll(filter?: SearchBudgetChapterDto): Promise<BudgetChapter[]> {
     const alias = this.entityName;
     const qb = this.repo.createQueryBuilder(alias);
-    qb.leftJoinAndSelect(`${alias}.utilityTypes`, 'utilityTypes', 'utilityTypes.deleted = 0');
+    qb.leftJoinAndSelect(`${alias}.utilityTypes`, 'utilityTypes', 'utilityTypes.deleted = false');
     // La scheda aperta dalla riga mostra "Ultima modifica": findOne lo joina, findAll no.
     qb.leftJoinAndSelect(`${alias}.updated_by`, 'updated_by');
     qb.where(`${alias}.deleted = :deleted`, { deleted: filter?.deleted ?? false });
@@ -211,7 +211,7 @@ export class BudgetChaptersService extends BaseService<
       .addSelect('COUNT(u.id)', 'utilities_count')
       .addSelect('SUM(u.estimated_annual_consumption)', 'estimated_sum')
       .addSelect('SUM(u.actual_consumption)', 'actual_sum')
-      .where('u.deleted = 0')
+      .where('u.deleted = false')
       .andWhere('u.budget_chapter_code_fk = :chapterId', { chapterId })
       .andWhere('ut.hard_type <> :internet', { internet: HardTypeEnum.INTERNET })
       .groupBy('ut.hard_type')

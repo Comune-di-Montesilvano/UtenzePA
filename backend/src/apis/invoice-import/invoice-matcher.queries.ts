@@ -41,10 +41,10 @@ export async function utilityByCode(
     .createQueryBuilder()
     .select(UTILITY_FIELDS)
     .from('utilities', 'u')
-    .where('u.deleted = 0')
+    .where('u.deleted = false')
     .andWhere(
       '(u.utility_id = :normalized OR (u.utility_code = :code AND EXISTS (SELECT 1 FROM contract_utilities cu ' +
-        'JOIN contracts c ON c.id = cu.contract_id WHERE cu.utility_id = u.id AND c.supplier_id_fk = :supplierId AND c.deleted = 0)))',
+        'JOIN contracts c ON c.id = cu.contract_id WHERE cu.utility_id = u.id AND c.supplier_id_fk = :supplierId AND c.deleted = false)))',
       { normalized, code, supplierId },
     )
     .orderBy('u.utility_id = :normalized', 'DESC')
@@ -67,8 +67,8 @@ export function utilitiesOfContractRef(
     .distinct(true)
     .from('contracts', 'c')
     .innerJoin('contract_utilities', 'cu', 'cu.contract_id = c.id')
-    .innerJoin('utilities', 'u', 'u.id = cu.utility_id AND u.deleted = 0')
-    .where(`c.deleted = 0 AND ${NOT_DRAFT_SQL('c')} AND c.supplier_id_fk = :supplierId`, {
+    .innerJoin('utilities', 'u', 'u.id = cu.utility_id AND u.deleted = false')
+    .where(`c.deleted = false AND ${NOT_DRAFT_SQL('c')} AND c.supplier_id_fk = :supplierId`, {
       supplierId,
     })
     .andWhere('(c.consip_order = :ref OR c.cig_contract = :ref)', { ref })
@@ -96,7 +96,7 @@ export async function contractOfUtility(
       utilityId,
       supplierId,
     })
-    .andWhere(`c.deleted = 0 AND ${NOT_DRAFT_SQL('c')}`)
+    .andWhere(`c.deleted = false AND ${NOT_DRAFT_SQL('c')}`)
     .andWhere('(c.supply_start_date IS NULL OR c.supply_start_date <= :day)', { day })
     .andWhere('(c.supply_expiry_date IS NULL OR c.supply_expiry_date >= :day)')
     .orderBy('CASE WHEN TRIM(c.cig_contract) = :cig THEN 0 ELSE 1 END')
@@ -123,7 +123,7 @@ export function headerContracts(
     .createQueryBuilder()
     .select(['c.id AS id', 'c.cig_contract AS cig_contract'])
     .from('contracts', 'c')
-    .where(`c.deleted = 0 AND ${NOT_DRAFT_SQL('c')} AND c.supplier_id_fk = :supplierId`, {
+    .where(`c.deleted = false AND ${NOT_DRAFT_SQL('c')} AND c.supplier_id_fk = :supplierId`, {
       supplierId,
     })
     .andWhere('(TRIM(c.cig_contract) IN (:cig, :ref) OR TRIM(c.consip_order) = :ref)', { cig, ref })
@@ -144,7 +144,7 @@ export async function hasCommitment(
     .from('budget_commitments', 'bc')
     .innerJoin('budget_commitment_contracts', 'bcc', 'bcc.commitment_id = bc.id')
     .innerJoin('budget_commitment_years', 'bcy', 'bcy.commitment_id = bc.id')
-    .where('bc.deleted = 0 AND bcc.contract_id = :contractId AND bcy.fiscal_year = :year', {
+    .where('bc.deleted = false AND bcc.contract_id = :contractId AND bcy.fiscal_year = :year', {
       contractId,
       year,
     })
@@ -174,7 +174,7 @@ export async function invoiceByNumber(
     .getRepository(Invoice)
     .createQueryBuilder('i')
     .select('i.id', 'id')
-    .where('i.deleted = 0 AND i.supplier_id_fk = :supplierId', { supplierId })
+    .where('i.deleted = false AND i.supplier_id_fk = :supplierId', { supplierId })
     .andWhere('i.invoice_id = :number AND i.invoice_date = :date', { number, date })
     .orderBy('i.id')
     .limit(1)
@@ -193,7 +193,7 @@ export function invoicesOfDay(
     .getRepository(Invoice)
     .createQueryBuilder('i')
     .select(['i.id AS id', 'i.invoice_id AS invoice_id'])
-    .where('i.deleted = 0 AND i.supplier_id_fk = :supplierId AND i.invoice_date = :date', {
+    .where('i.deleted = false AND i.supplier_id_fk = :supplierId AND i.invoice_date = :date', {
       supplierId,
       date,
     })
