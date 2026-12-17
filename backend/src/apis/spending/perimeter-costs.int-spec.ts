@@ -160,5 +160,7 @@ describe('Costi e consumi di immobile e impianto (integrazione)', () => {
     });
     const r = await service.assetCosts(asset, FROM, TO);
     expect(r.total).toEqual({ spend: 65, utilities: 1 });
+    // Riepilogo della scheda: stesso totale, senza consumi.
+    expect(await service.assetSpend(asset, FROM, TO)).toEqual({ spend: 65 });
   });
 });

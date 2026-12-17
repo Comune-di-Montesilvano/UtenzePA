@@ -44,6 +44,15 @@ export class SpendingController {
     return this.service.assetCosts(id, dto.from, dto.to);
   }
 
+  // Solo la spesa del periodo (riepilogo della scheda immobile).
+  @Get('assets/:id/spend')
+  assetSpend(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() dto: CostsPeriodDto,
+  ): Promise<{ spend: number }> {
+    return this.service.assetSpend(id, dto.from, dto.to);
+  }
+
   @Get('plants/:id/costs')
   plantCosts(
     @Param('id', ParseIntPipe) id: number,
