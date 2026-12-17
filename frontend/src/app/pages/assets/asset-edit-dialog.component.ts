@@ -322,8 +322,8 @@ export class AssetEditDialogComponent implements OnInit {
     this.destinations.list().subscribe(list => (this.destinationOptions = destinationOptions(list)));
     if (!this.isNew) {
       const p = last12Months(new Date());
-      this.spendingService.costs('asset', this.data.item.id, p.from, p.to).subscribe({
-        next: s => this.lastYearSpend = s.total.spend,
+      this.spendingService.assetSpend(this.data.item.id, p.from, p.to).subscribe({
+        next: s => this.lastYearSpend = s.spend,
         error: err => console.error('Errore nel caricamento della spesa da fatture:', err)
       });
     }

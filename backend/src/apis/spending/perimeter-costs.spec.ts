@@ -240,4 +240,56 @@ describe('perimeterCosts', () => {
     );
     expect(r.types[0].coverage).toBe(1);
   });
+
+  it('la serie del tipo parte quando tutti i contatori hanno dati, non prima di «dal»', () => {
+    const r = perimeterCosts(
+      [
+        utility(1, { consumptions: [period('2024-01-01', '2026-11-30', 1000)] }),
+        utility(2, { consumptions: [period('2025-06-01', '2026-11-30', 500)] }),
+      ],
+      year2026,
+      today,
+    );
+    expect(r.types[0].monthly[0].month).toBe('2025-06');
+  });
+
+  it('nei mesi futuri non conta i contatori coperti', () => {
+    const r = perimeterCosts(
+      [utility(1, { consumptions: [period('2026-01-01', '2026-11-30', 1000)] })],
+      w('2026-06-01', '2027-06-30'),
+      today,
+    );
+    const months = r.types[0].monthly;
+    expect(months.find((p) => p.month === '2026-11')?.meters_total).toBe(1);
+    const future = months.filter((p) => p.month > '2026-12');
+    expect(future.length).toBeGreaterThan(0);
+    future.forEach((p) => expect(p.meters_total).toBeUndefined());
+  });
+
+  it('la spesa mensile copre tutto il periodo anche oltre le proiezioni', () => {
+    const r = perimeterCosts(
+      [
+        utility(1, {
+          consumptions: [period('2026-01-01', '2026-11-30', 1000)],
+          lines: [line(1200, '2028-01-01', '2028-12-31')],
+        }),
+      ],
+      w('2026-01-01', '2028-12-31'),
+      today,
+    );
+    const spent = r.monthly_spend.reduce((t, m) => t + (m.by_type.LIGHT ?? 0), 0);
+    expect(spent).toBeCloseTo(r.total.spend, 1);
+    expect(r.monthly_spend.find((m) => m.month === '2028-06')?.by_type.LIGHT).toBeGreaterThan(0);
+  });
+
+  it('riga con periodo invertito: a carico dallo stesso giorno in cui conta la spesa', () => {
+    const r = perimeterCosts(
+      [utility(1, { lines: [line(100, '2026-06-10', '2026-05-20')] })],
+      year2026,
+      today,
+    );
+    const may = r.types[0].monthly.find((p) => p.month === '2026-05');
+    expect(may?.spend).toBe(100);
+    expect(may?.meters_total).toBe(1);
+  });
 });

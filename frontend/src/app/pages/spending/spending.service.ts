@@ -26,6 +26,11 @@ export class SpendingService {
     return this.http.get<PerimeterCosts>(`${this.api}/${path}/${id}/costs`, {headers: this.headers(), params: {from, to}});
   }
 
+  // Solo la spesa dell'immobile nel periodo (riepilogo della scheda, senza consumi).
+  assetSpend(id: number, from: string, to: string): Observable<{spend: number}> {
+    return this.http.get<{spend: number}>(`${this.api}/assets/${id}/spend`, {headers: this.headers(), params: {from, to}});
+  }
+
   contractChapters(id: number): Observable<ChapterSummary[]> {
     return this.http.get<ChapterSummary[]>(`${this.api}/contracts/${id}/chapters-summary`, {headers: this.headers()});
   }

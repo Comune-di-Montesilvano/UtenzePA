@@ -18,7 +18,7 @@ import * as q from './spending.queries';
 import { BudgetCheckDto } from './dto/budget-check.dto';
 import { costsWindow } from './dto/costs-period.dto';
 import { type PerimeterCosts, perimeterCosts, type PerimeterUtilityInput } from './perimeter-costs';
-import { toEventLike } from '@apis/utility-supply/supply-reconcile.service';
+import { toEventLike } from '@apis/utility-supply/supply-event-like';
 import { invoiceCompetenceYear, lineFiscalYear } from './line-year';
 import { annualityFor } from '@apis/budget-commitments/annuality';
 import { commitmentLabel } from '@apis/budget-commitments/commitment-label';
@@ -31,6 +31,7 @@ import { HardTypeEnum } from '@apis/utility-types/enum/hard-type.enum';
 import {
   type ChapterUtilityStats,
   chapterUtilityStats,
+  lineShare,
   periodWindows,
   type StatsPeriod,
 } from './chapter-utility-stats';
@@ -352,6 +353,46 @@ export class SpendingService {
     return this.perimeterCosts(rows, from, to, (ids) =>
       q.utilitiesOnOtherAssets(this.m, ids, assetId),
     );
+  }
+
+  // Spesa dell'immobile nel periodo, senza consumi (riepilogo della scheda):
+  // stesso totale di assetCosts (le utenze a costo zero non spostano la somma).
+  async assetSpend(assetId: number, from: string, to: string): Promise<{ spend: number }> {
+    if (!(await q.perimeterExists(this.m, 'asset', assetId)))
+      throw new NotFoundException('Immobile non trovato');
+    const window = costsWindow({ from, to });
+    const ids = [
+      ...new Set(
+        [
+          ...(await q.assetDirectUtilities(this.m, assetId)),
+          ...(await q.assetPlantUtilities(this.m, assetId)),
+        ].map((r) => Number(r.id)),
+      ),
+    ];
+    if (!ids.length) return { spend: 0 };
+    const lines = (
+      await Promise.all([
+        q.perimeterLines(this.m, ids),
+        q.contractOnlyLines(this.m, ids),
+        q.contractOnlyInvoices(this.m, ids),
+      ])
+    ).flat();
+    const byUtility = new Map<number, number>();
+    for (const l of lines) {
+      const share = lineShare(
+        {
+          amount: Number(l.amount),
+          period_start: (l.period_start as string) ?? null,
+          period_end: (l.period_end as string) ?? null,
+          invoice_date: String(l.invoice_date),
+        },
+        window,
+      );
+      const id = Number(l.utility_id);
+      byUtility.set(id, (byUtility.get(id) ?? 0) + share);
+    }
+    const round2 = (n: number) => Math.round(n * 100) / 100;
+    return { spend: round2([...byUtility.values()].reduce((t, v) => t + round2(v), 0)) };
   }
 
   // Costi e consumi dell'impianto: le sue utenze.

@@ -115,7 +115,12 @@ function monthRange(month: string): DayWindow {
   return { start, end: next - 1 };
 }
 
-const lineDay = (l: StatsLine): number => toDay(l.period_start ?? l.period_end ?? l.invoice_date);
+// Primo giorno della riga, come lo conta lineShare: inizio del periodo se
+// valido, altrimenti il giorno su cui cade la riga intera.
+const lineDay = (l: StatsLine): number =>
+  l.period_start && l.period_end && l.period_end >= l.period_start
+    ? toDay(l.period_start)
+    : toDay(l.period_end ?? l.period_start ?? l.invoice_date);
 
 // Giorno a carico del Comune: dallo storico di fornitura; volturata per tutto
 // il periodo attivo = nessun giorno; senza storico dall'attivazione, poi dal
@@ -195,6 +200,21 @@ function utilityCosts(u: PerimeterUtilityInput, window: DayWindow, today: number
       buildDailyBands(u.consumptions),
       monthKey(window.start),
     ).map((p) => ({ ...p, spend: spendOf(monthRange(p.month)) }));
+    // Mesi del periodo oltre le proiezioni (to lontano): solo spesa.
+    const have = new Set(monthly.map((p) => p.month));
+    for (const { month } of monthWindows(window)) {
+      if (have.has(month)) continue;
+      const r = monthRange(month);
+      monthly.push({
+        month,
+        actual: 0,
+        covered_days: 0,
+        days: r.end - r.start + 1,
+        estimated: 0,
+        spend: spendOf(r),
+      });
+    }
+    monthly.sort((a, b) => a.month.localeCompare(b.month));
   } else {
     monthly = monthWindows(window).map(({ month }) => {
       const r = monthRange(month);
@@ -247,10 +267,16 @@ const addBands = (
 
 // Serie del tipo = somma mese per mese; mese coperto per intero solo se lo
 // sono tutti i contatori a carico, altrimenti il meno coperto (il grafico lo
-// disegna «coperto in parte»).
-function mergeMonthly(calcs: UtilityCalc[]): CostsMonth[] {
+// disegna «coperto in parte»). Prima di «dal» parte dal mese in cui tutti i
+// contatori hanno una serie (altrimenti la somma sembra un calo); nei mesi
+// futuri niente conteggio dei contatori coperti.
+function mergeMonthly(calcs: UtilityCalc[], fromMonth: string, today: number): CostsMonth[] {
+  const firsts = calcs.map((c) => c.row.monthly[0]?.month).filter((m): m is string => !!m);
+  const latestFirst = firsts.length ? firsts.reduce((a, b) => (a > b ? a : b)) : fromMonth;
+  const start = latestFirst < fromMonth ? latestFirst : fromMonth;
+  const current = monthKey(today);
   const months = new Set<string>();
-  calcs.forEach((c) => c.row.monthly.forEach((p) => months.add(p.month)));
+  calcs.forEach((c) => c.row.monthly.forEach((p) => p.month >= start && months.add(p.month)));
   return [...months].sort().map((month) => {
     const range = monthRange(month);
     const days = range.end - range.start + 1;
@@ -275,12 +301,13 @@ function mergeMonthly(calcs: UtilityCalc[]): CostsMonth[] {
       if (coveredDays === days) full++;
       minCovered = Math.min(minCovered, coveredDays);
     }
-    point.meters_total = total;
-    point.meters_covered = full;
-    point.covered_days = total === 0 ? 0 : full === total ? days : minCovered;
     if (point.bands && !Object.keys(point.bands).length) delete point.bands;
     if (point.estimated_bands && !Object.keys(point.estimated_bands).length)
       delete point.estimated_bands;
+    if (month > current) return point;
+    point.meters_total = total;
+    point.meters_covered = full;
+    point.covered_days = total === 0 ? 0 : full === total ? days : minCovered;
     return point;
   });
 }
@@ -316,7 +343,7 @@ export function perimeterCosts(
       unit_cost: consumption ? round4(costSpend / consumption) : null,
       coverage: unit && inCharge ? round3(covered / inCharge) : null,
       meters: group.length,
-      monthly: mergeMonthly(group),
+      monthly: mergeMonthly(group, monthKey(window.start), today),
       utilities: group.map((c) => c.row).sort((a, b) => b.spend - a.spend),
     });
   }

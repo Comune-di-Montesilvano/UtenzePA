@@ -168,7 +168,11 @@ const dateIt = (iso: string): string => iso.split('-').reverse().join('/');
               <table class="app-simple-table pc-table">
                 <thead>
                   <tr>
-                    <th>Codice</th><th>Tipo</th><th>Collegata</th><th>A carico di</th>
+                    <th>Codice</th><th>Tipo</th>
+                    @if (kind === 'asset') {
+                      <th>Collegata</th>
+                    }
+                    <th>A carico di</th>
                     <th class="num">Spesa</th>
                     @if (t.unit) {
                       <th class="num">Consumo</th><th class="num">Costo unitario</th><th class="num">Dati</th>
@@ -185,7 +189,9 @@ const dateIt = (iso: string): string => iso.split('-').reverse().join('/');
                         }
                       </td>
                       <td>{{ u.type_name }}</td>
-                      <td>{{ linkedVia(u) }}</td>
+                      @if (kind === 'asset') {
+                        <td>{{ linkedVia(u) }}</td>
+                      }
                       <td><app-status-badge size="sm" [info]="status(u)"></app-status-badge></td>
                       <td class="num">{{ eur(u.spend) }}</td>
                       @if (t.unit) {
@@ -333,7 +339,7 @@ export class PerimeterCostsTabComponent implements OnInit {
   }
 
   linkedVia(u: PerimeterUtilityCosts): string {
-    return [...(u.direct && this.kind === 'asset' ? ['Diretta'] : []), ...u.plants].join(', ') || '—';
+    return [...(u.direct ? ['Diretta'] : []), ...u.plants].join(', ') || '—';
   }
 
   status(u: PerimeterUtilityCosts) {

@@ -3,7 +3,7 @@ import { NOT_DRAFT_SQL } from '@apis/contracts/contract-draft';
 import { Invoice } from '@apis/invoices/entity/invoice.entity';
 import { ThirdParty } from '@apis/third-parties/entity/third-party.entity';
 import { UtilitySupplyEvent } from '@apis/utility-supply/entity/utility-supply-event.entity';
-import { toEventLike } from '@apis/utility-supply/supply-reconcile.service';
+import { toEventLike } from '@apis/utility-supply/supply-event-like';
 import type { SupplyEventLike } from '@apis/utility-supply/supply-state';
 import { Utility } from '@apis/utility/entity/utility.entity';
 import { findMeterConflict } from '@apis/utility/meter-number.helper';
