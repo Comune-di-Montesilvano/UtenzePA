@@ -82,9 +82,10 @@ Riferimento: `docs/ci-cd-security-baseline.md` di ComunicaPA. ✅ = fatto, ⚠�
 **Dipendenze**
 - ✅ Lockfile congelato in CI. ✅ `pnpm-audit` HIGH+ e `dependency-review` sulle PR.
 - ✅ Dependabot su npm (3 progetti), Docker, compose (mysql) e Actions, con cooldown (`tinn` usa solo pacchetti Debian della base: aggiornati dal rebuild con `apt-get upgrade`).
-- ✅ Immagini base per digest, Trivy a versione fissa: `trivy-version-check.yml` (lunedì) apre una PR di aggiornamento (commit verificato col token della App, permesso `workflows`) dopo 3 giorni dall'uscita, mai in auto-merge; pnpm/corepack con issue da `toolchain-version-check.yml`. ✅ Trivy fs (segreti, misconfig). ✅ `publiccode-validate.yml` con i controlli esterni del parser (logo e screenshot ora pubblicati con URL assoluti).
+- ✅ Immagini base per digest, Trivy a versione fissa: `trivy-version-check.yml` (lunedì) apre una PR di aggiornamento (commit verificato col token della App, permesso `workflows`) dopo 30 giorni dall'uscita, mai in auto-merge; pnpm/corepack con PR da `toolchain-version-check.yml` (auto-merge nella stessa major), LTS mysql con issue. ✅ Trivy fs (segreti, misconfig). ✅ `publiccode-validate.yml` con i controlli esterni del parser (logo e screenshot ora pubblicati con URL assoluti).
 - ✅ Eccezioni motivate e limitate (`.trivyignore.yaml` con `expired_at`/`paths`, override `pkg@<versione`).
-- ✅ Correzione autonoma (`security-autofix.yml`, script e `autofix.config.json` in `scripts/security`): 48h + provenienza, merge queue, file consentiti; refresh notturno dei lockfile con commit verificato.
+- ✅ Correzione autonoma (`security-autofix.yml`, script e `autofix.config.json` in `scripts/security`): HIGH/CRITICAL a 48h, LOW/MEDIUM a 30 giorni, anche devDependencies, provenienza, merge queue, file consentiti; refresh notturno dei lockfile (30 giorni) con commit verificato.
+- ✅ `requeue-green-prs.yml` (da ComunicaPA): a fine Test/Sicurezza su PR e ogni ora accoda nella merge queue le PR con auto-merge attivo, check verdi e `CLEAN` ma fuori coda (GitHub a volte non le accoda se l'auto-merge è stato attivato prima dei check), con disattivazione + riattivazione dell'auto-merge (`gh pr merge N` con l'auto-merge già attivo esce 0 senza accodare) e token della App; PR senza auto-merge mai toccate.
 
 **Release**
 - ✅ Build solo in CI; Trivy bloccante sui tag, non regressione sui rebuild.

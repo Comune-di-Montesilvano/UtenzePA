@@ -14,8 +14,8 @@ import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { parsePnpmAudit, parseTrivy, diffFindings, readIgnoreGhsas } from './findings.mjs';
-import { chooseVersion } from './choose-version.mjs';
+import { parsePnpmAudit, parseTrivy, diffFindings, readIgnoreGhsas, ALL_SEVERITIES } from './findings.mjs';
+import { chooseVersion, minAgeHoursFor } from './choose-version.mjs';
 import { fetchCandidates } from './npm-registry.mjs';
 import { applyNpmFixes, planNpmFix, workspaceManifests } from './apply-npm.mjs';
 import { checkImages, runtimeImage } from './base-image.mjs';
@@ -52,9 +52,15 @@ export const MAX_QUEUE_FAILURES = 1;
  * `queued` = gia' in coda, `requeue` = check verdi, mergeabili ma fuori coda (auto-merge attivo
  * che non le accoda, visto su #535), al massimo MAX_QUEUE_FAILURES uscite per check falliti
  * (una ripetizione per gli e2e instabili).
+ * Opzioni: `prefixes` (branch considerati; null = tutti), `requireAutoMerge` (solo PR con
+ * auto-merge attivo, `autoMergeRequest` non null: chi l'ha attivato vuole il merge a check verdi;
+ * le PR lasciate a revisione manuale, es. major Dependabot, non lo hanno). Usato anche da
+ * `requeue-green-prs.yml` per tutte le PR in auto-merge (PR #530 del bot lockfile mai accodata).
  */
-export function queueActions(prs) {
-  const autofix = prs.filter((p) => p.headRefName?.startsWith('security-autofix/'));
+export function queueActions(prs, { prefixes = ['security-autofix/'], requireAutoMerge = false } = {}) {
+  const autofix = prs
+    .filter((p) => !prefixes || prefixes.some((pre) => p.headRefName?.startsWith(pre)))
+    .filter((p) => !requireAutoMerge || p.autoMergeRequest);
   const queued = autofix.filter((p) => p.mergeQueueEntry).map((p) => p.number);
   const requeue = autofix
     .filter((p) => !p.mergeQueueEntry && p.mergeStateStatus === 'CLEAN')
@@ -64,12 +70,16 @@ export function queueActions(prs) {
   return { queued, requeue };
 }
 
+const RANK = { LOW: 1, MEDIUM: 2, HIGH: 3, CRITICAL: 4 };
+
 /** Un gruppo per ecosystem+pkg+versione installata, con range vulnerabili e advisory uniti. */
 export function groupFindings(findings) {
   const groups = new Map();
   for (const f of findings) {
     const key = findingKey(f);
-    const g = groups.get(key) ?? { key, ecosystem: f.ecosystem, dir: f.dir ?? '.', pkg: f.pkg, current: f.version, vulnerableRanges: [], fixedRanges: [], ghsa: [], targets: [] };
+    const g = groups.get(key) ?? { key, ecosystem: f.ecosystem, dir: f.dir ?? '.', pkg: f.pkg, current: f.version, vulnerableRanges: [], fixedRanges: [], ghsa: [], targets: [], severity: f.severity };
+    // Gravità del gruppo = la più alta: decide l'età minima della versione corretta.
+    if ((RANK[f.severity] ?? 0) > (RANK[g.severity] ?? 0)) g.severity = f.severity;
     if (f.vulnerableRange && !g.vulnerableRanges.includes(f.vulnerableRange)) g.vulnerableRanges.push(f.vulnerableRange);
     if (f.fixedRange && !g.fixedRanges.includes(f.fixedRange)) g.fixedRanges.push(f.fixedRange);
     const id = [f.id, ...f.aliases].find((x) => x.startsWith('GHSA-')) ?? f.id;
@@ -136,13 +146,13 @@ export function verifyFixed({ before, after, fixedKeys }) {
 export function prBody({ fixed, pending, unfixable }) {
   const lines = [
     'Correzioni di sicurezza applicate da `security-autofix.yml` (design: `docs/superpowers/specs/2026-11-02-security-autofix-design.md`).',
-    'Versione corretta più bassa, pubblicata da almeno 48 ore, provenienza verificata. Merge automatico dopo i test della merge queue.',
+    'Versione corretta più bassa, pubblicata da almeno 48 ore (HIGH/CRITICAL) o 30 giorni (LOW/MEDIUM), provenienza verificata. Merge automatico dopo i test della merge queue.',
     '',
     '| ecosistema | pacchetto | da | a | tipo | advisory | età | provenienza |',
     '|---|---|---|---|---|---|---|---|',
     ...fixed.map((f) => `| ${f.ecosystem} | ${f.pkg} | ${f.from} | ${f.version} | ${f.kind} | ${f.ghsa.join(' ')} | ${f.ageHours ?? '?'}h | ${f.provenance ?? ''} |`),
   ];
-  if (pending.length) lines.push('', `In attesa (< 48h): ${pending.map((p) => `${p.pkg}@${p.version}`).join(', ')}.`);
+  if (pending.length) lines.push('', `In attesa dell'età minima: ${pending.map((p) => `${p.pkg}@${p.version}`).join(', ')}.`);
   if (unfixable.length) lines.push('', `Non correggibili: ${unfixable.map((u) => `${u.pkg} (${u.reason})`).join(', ')}.`);
   return lines.join('\n');
 }
@@ -164,22 +174,23 @@ export function pnpmInputs(specs, config) {
 /** Finding npm di una directory pnpm, con la directory e le eccezioni del suo pnpm-workspace.yaml. */
 function npmFindings(dir, auditJson) {
   const ignoreGhsas = readIgnoreGhsas(readFileSync(join(dir, 'pnpm-workspace.yaml'), 'utf8'));
-  return parsePnpmAudit(auditJson, { ignoreGhsas })
+  return parsePnpmAudit(auditJson, { ignoreGhsas, severities: ALL_SEVERITIES })
     .map((f) => ({ ...f, dir, target: dir === '.' ? f.target : `${dir}/${f.target}` }));
 }
 
 function scanNow(config) {
   const out = [];
   for (const dir of config.pnpmDirs) {
-    const audit = spawnSync('pnpm', ['audit', '--prod', '--json'], { cwd: dir, encoding: 'utf8', maxBuffer: 64 << 20 });
+    // Anche le devDependencies (tool di build, es. @nestjs/cli): stesso perimetro degli alert Dependabot.
+    const audit = spawnSync('pnpm', ['audit', '--json'], { cwd: dir, encoding: 'utf8', maxBuffer: 64 << 20 });
     out.push(...npmFindings(dir, JSON.parse(audit.stdout)));
   }
   if (config.pip) {
-    const trivy = spawnSync('trivy', ['fs', '--quiet', '--skip-db-update', '--scanners', 'vuln', '--severity', 'CRITICAL,HIGH',
+    const trivy = spawnSync('trivy', ['fs', '--quiet', '--skip-db-update', '--scanners', 'vuln', '--severity', 'CRITICAL,HIGH,MEDIUM,LOW',
       '--ignore-unfixed', '--ignorefile', '.trivyignore.yaml', '--skip-dirs', '.cache', '--format', 'json', '.'],
     { encoding: 'utf8', maxBuffer: 64 << 20 });
     if (trivy.status !== 0) throw new Error(`trivy: ${trivy.stderr.slice(-300)}`);
-    out.push(...parseTrivy(JSON.parse(trivy.stdout)).filter((f) => f.ecosystem === 'pip'));
+    out.push(...parseTrivy(JSON.parse(trivy.stdout), { severities: ALL_SEVERITIES }).filter((f) => f.ecosystem === 'pip'));
   }
   return out;
 }
@@ -201,7 +212,7 @@ async function main() {
   // npm dal pnpm audit (fonte con range e advisory), pip dal Trivy fs, immagini dagli scan di latest.
   const before = [
     ...pnpmInputs(a.pnpm, config).flatMap(([dir, file]) => npmFindings(dir, readJson(file))),
-    ...(config.pip && a['trivy-fs'] ? parseTrivy(readJson(a['trivy-fs'])).filter((f) => f.ecosystem === 'pip') : []),
+    ...(config.pip && a['trivy-fs'] ? parseTrivy(readJson(a['trivy-fs']), { severities: ALL_SEVERITIES }).filter((f) => f.ecosystem === 'pip') : []),
   ];
   const imageApps = new Map();
   for (const spec of a['trivy-image']) {
@@ -221,7 +232,7 @@ async function main() {
     try {
       const { candidates, previous } = await fetchCandidates(g.pkg, g.current);
       r = chooseVersion({ current: g.current, vulnerableRanges: g.vulnerableRanges, fixedRanges: g.fixedRanges,
-        skipVersions: skipFor(excluded, g.pkg), candidates, previous, now: new Date(),
+        skipVersions: skipFor(excluded, g.pkg), candidates, previous, now: new Date(), minAgeHours: minAgeHoursFor(g.severity),
         forceVersion: forcePkg === g.pkg ? forceVer : undefined });
       if (r.action === 'fix') {
         const c = candidates.find((x) => x.version === r.version);
@@ -231,7 +242,7 @@ async function main() {
     } catch (e) { r = { action: 'unfixable', reason: `registry: ${e.message}` }; }
     const item = { ecosystem: 'npm', dir: g.dir, pkg: g.pkg, from: g.current, ghsa: g.ghsa, key: g.key, ...r };
     if (r.action === 'fix') {
-      npmFixes.set(g.dir, [...(npmFixes.get(g.dir) ?? []), { pkg: g.pkg, version: g.current, to: r.version, ghsa: g.ghsa }]);
+      npmFixes.set(g.dir, [...(npmFixes.get(g.dir) ?? []), { pkg: g.pkg, version: g.current, to: r.version, ghsa: g.ghsa, minAgeHours: minAgeHoursFor(g.severity) }]);
       fixed.push(item);
     }
     else (r.action === 'pending' ? pending : unfixable).push(item);
@@ -253,6 +264,7 @@ async function main() {
     const dir = mkdtempSync('.cache/autofix/pip-');
     writeFileSync(join(dir, 'in.json'), JSON.stringify(pipGroups.map((g) => ({ pkg: g.pkg, current: g.current,
       vulnerable_ranges: pipRanges(g.vulnerableRanges), ghsa: g.ghsa, skip_versions: skipFor(excluded, g.pkg),
+      min_age_hours: minAgeHoursFor(g.severity),
       force_version: forcePkg === g.pkg ? forceVer : undefined }))));
     const args = ['scripts/security/pip_fix.py', '--fixes', join(dir, 'in.json'), '--dir', config.pip?.dir, '--out', join(dir, 'out.json')];
     if (dry) args.push('--dry-run');

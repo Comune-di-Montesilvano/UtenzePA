@@ -2,10 +2,14 @@ version: 2
 # Ogni ecosistema: minor+patch raggruppate in una sola PR, mergiata in automatico
 # (vedi dependabot-automerge.yml); le major restano PR aperte come promemoria per
 # l'upgrade manuale.
-# Controllo giornaliero con cooldown: una versione viene proposta solo 7 giorni dopo
-# l'uscita, 14 per le major (release ritirate o compromesse restano fuori). Gli advisory di
+# Controllo giornaliero con cooldown di 30 giorni (politica del repo dal 2026-12-17, come
+# ComunicaPA: ogni versione non urgente si adotta dopo 30 giorni, le major dopo 60): una
+# versione appena pubblicata, anche compromessa e ritirata dopo qualche giorno, non entra in
+# automatico. Major a 60 giorni solo per npm: docker, docker-compose e github-actions non
+# supportano semver-major-days (le loro major restano comunque manuali). Gli advisory di
 # sicurezza passano comunque dai Dependabot security updates, senza cooldown e
-# indipendenti da questo schedule. Giro alle 01:00 cosi' l'auto-merge finisce prima
+# indipendenti da questo schedule; se l'alert non arriva li corregge security-autofix.yml
+# (48h per HIGH/CRITICAL). Giro alle 01:00 cosi' l'auto-merge finisce prima
 # del rebuild giornaliero di latest (release.yml, 04:30 UTC).
 # Le famiglie (@sentry/*, @angular/*) hanno un gruppo proprio per tutti i tipi di
 # aggiornamento, prima del gruppo minor-patch: un pacchetto finisce nel primo gruppo
@@ -18,8 +22,8 @@ updates:
       time: "01:00"
       timezone: Europe/Rome
     cooldown:
-      default-days: 7
-      semver-major-days: 14
+      default-days: 30
+      semver-major-days: 60
     open-pull-requests-limit: 10
     groups:
       # @sentry/nestjs e @sentry/node vanno tenuti allineati - un bump isolato
@@ -46,8 +50,8 @@ updates:
       time: "01:00"
       timezone: Europe/Rome
     cooldown:
-      default-days: 7
-      semver-major-days: 14
+      default-days: 30
+      semver-major-days: 60
     open-pull-requests-limit: 10
     groups:
       # I pacchetti @angular/* vanno aggiornati insieme come famiglia (peer
@@ -79,8 +83,8 @@ updates:
       time: "01:00"
       timezone: Europe/Rome
     cooldown:
-      default-days: 7
-      semver-major-days: 14
+      default-days: 30
+      semver-major-days: 60
     groups:
       e2e-minor-patch:
         update-types:
@@ -103,8 +107,7 @@ updates:
       time: "01:00"
       timezone: Europe/Rome
     cooldown:
-      default-days: 7
-      semver-major-days: 14
+      default-days: 30
     groups:
       docker-minor-patch:
         update-types:
@@ -123,8 +126,7 @@ updates:
       time: "01:00"
       timezone: Europe/Rome
     cooldown:
-      default-days: 7
-      semver-major-days: 14
+      default-days: 30
     ignore:
       - dependency-name: mysql
         update-types:
@@ -145,8 +147,7 @@ updates:
       time: "01:00"
       timezone: Europe/Rome
     cooldown:
-      default-days: 7
-      semver-major-days: 14
+      default-days: 30
     groups:
       actions-minor-patch:
         update-types:
