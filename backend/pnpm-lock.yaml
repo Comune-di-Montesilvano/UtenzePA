@@ -197,7 +197,7 @@ overrides:
   multer@<2.5.0: ^2.5.0
   playwright@<1.56.1: ^1.56.1
   tar: ^8.0.4
-  cron: 4.4.0
+  cron: 4.4.2
   undici@<7.19.0: ^7.19.0
   zod@<4.6.6: ^4.6.6
 
@@ -266,8 +266,8 @@ importers:
         specifier: ^1.4.7
         version: 1.4.7
       cron:
-        specifier: 4.4.0
-        version: 4.4.0
+        specifier: 4.4.2
+        version: 4.4.2
       csv-parser:
         specifier: ^3.2.1
         version: 3.2.1
@@ -3384,8 +3384,8 @@ packages:
   create-require@1.1.1:
     resolution: {integrity: sha512-dcKFX3jn0MpIaXjisoRvexIJVEKzaq7z2rZKxf+MSr9TkdmHmsU4m2lcLojrj/FHl8mk5VxMmYA+ftRkP/3oKQ==}
 
-  cron@4.4.0:
-    resolution: {integrity: sha512-fkdfq+b+AHI4cKdhZlppHveI/mgz2qpiYxcm+t5E5TsxX7QrLS1VE0+7GENEk9z0EeGPcpSciGv6ez24duWhwQ==}
+  cron@4.4.2:
+    resolution: {integrity: sha512-sXlg/D5CdX7M4q3isDCbBD3XCHXExr3yBFwfZ1xaSe/IUVd3DmsnVzeSRjLlJeohbK+j4UtdKmY9k735RMl5XQ==}
     engines: {node: '>=18.x'}
 
   cross-env@10.1.0:
@@ -3622,8 +3622,8 @@ packages:
     resolution: {integrity: sha512-HqD3yTBfnBxIrbnM1DoD6Pcq8NECnh8d4As1Qgh0z5Gg3jRRIqijury0CL3ghu/edArpUYiYqQiDUQBIs4np3Q==}
     engines: {node: '>=10.0.0'}
 
-  enhanced-resolve@5.27.3:
-    resolution: {integrity: sha512-2NjfiEb9rnQdwYRribMsOKy+XV7pCs4tMw3Irqmdfw6re4dHxGdTkrbdXH54kdkOy2SOPN191ORPDpWN4K9zQQ==}
+  enhanced-resolve@5.27.2:
+    resolution: {integrity: sha512-Cpp3nuaI7ZdgEsvVP6zzk08uxrfGTSUnDwijv6PZfe8qHjcUYv5X9bJF71WTt5HwOeaeVandf9zACK4jcWroNw==}
     engines: {node: '>=10.13.0'}
 
   ensure-posix-path@1.1.1:
@@ -4755,8 +4755,8 @@ packages:
   minimist@1.2.8:
     resolution: {integrity: sha512-2yyAR8qBkN3YuheJanUpWC5U3bb5osDywNB8RzDVlDwDHbocAJveqqj1u8+SVD7jkWT4yvsHCpWqqWqAxb0zCA==}
 
-  minimizer-webpack-plugin@5.16.2:
-    resolution: {integrity: sha512-qmfj7mgZ5d70MBx5pzX9kFuOo2CKJl5Vsg+deZsVWtnAhNcxCEjhfVIDJlyNotDOcxFVdgaHjhAvjDG1/TuHSQ==}
+  minimizer-webpack-plugin@5.16.1:
+    resolution: {integrity: sha512-GTAiZx8Bhk8J2chYwvErMUKUvXc1JFs4FVgCAYpI7KJjlM/Eyd2iuLbbtK/wJ2CaP28Bpj3ALMglESW930wE1g==}
     engines: {node: '>= 10.13.0'}
     peerDependencies:
       '@minify-html/node': '*'
@@ -5955,8 +5955,8 @@ packages:
   walk-sync@0.2.7:
     resolution: {integrity: sha512-OH8GdRMowEFr0XSHQeX5fGweO6zSVHo7bG/0yJQx6LAj9Oukz0C8heI3/FYectT66gY0IPGe89kOvU410/UNpg==}
 
-  watchpack@2.8.0:
-    resolution: {integrity: sha512-4FxpPce9Z1mlqDKSKJDmsFrnlkQnWW41Ne3AnLGV1jQFNgzp4YJOw78Em68PiuWVPIzyc/4NwjU556BImZCT3w==}
+  watchpack@2.6.4:
+    resolution: {integrity: sha512-5H3Tce2GfzWbcr9VnSqyak2whFaONw4BdmI5BDnMXold4qSlCFd64XaMQESRh2vkDKmdUkv6rUo17UvZ9f9nXw==}
     engines: {node: '>=10.13.0'}
 
   wcwidth@1.0.1:
@@ -7936,7 +7936,7 @@ snapshots:
     dependencies:
       '@nestjs/common': 11.2.14(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)
       '@nestjs/core': 11.2.14(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/platform-express@11.2.14)(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      cron: 4.4.0
+      cron: 4.4.2
 
   '@nestjs/schematics@11.1.0(prettier@3.10.3)(typescript@5.9.3)':
     dependencies:
@@ -9775,7 +9775,7 @@ snapshots:
 
   create-require@1.1.1: {}
 
-  cron@4.4.0:
+  cron@4.4.2:
     dependencies:
       '@types/luxon': 3.7.6
       luxon: 3.7.2
@@ -10010,7 +10010,7 @@ snapshots:
 
   engine.io-parser@5.2.3: {}
 
-  enhanced-resolve@5.27.3:
+  enhanced-resolve@5.27.2:
     dependencies:
       graceful-fs: 4.2.12
       tapable: 2.3.6
@@ -11371,7 +11371,7 @@ snapshots:
 
   minimist@1.2.8: {}
 
-  minimizer-webpack-plugin@5.16.2(postcss@8.5.35)(uglify-js@3.19.3)(webpack@5.113.0(postcss@8.5.35)(uglify-js@3.19.3)):
+  minimizer-webpack-plugin@5.16.1(postcss@8.5.35)(uglify-js@3.19.3)(webpack@5.113.0(postcss@8.5.35)(uglify-js@3.19.3)):
     dependencies:
       jest-worker: 27.5.1
       schema-utils: 4.8.7(webpack@5.113.0(postcss@8.5.35)(uglify-js@3.19.3))
@@ -12482,7 +12482,7 @@ snapshots:
       ensure-posix-path: 1.1.1
       matcher-collection: 1.1.2
 
-  watchpack@2.8.0:
+  watchpack@2.6.4:
     dependencies:
       graceful-fs: 4.2.12
 
@@ -12503,14 +12503,14 @@ snapshots:
       '@webassemblyjs/wasm-parser': 1.14.1
       browserslist: 4.29.6
       chrome-trace-event: 1.0.4
-      enhanced-resolve: 5.27.3
+      enhanced-resolve: 5.27.2
       events: 3.3.0
       graceful-fs: 4.2.12
       mime-db: 1.54.0
-      minimizer-webpack-plugin: 5.16.2(postcss@8.5.35)(uglify-js@3.19.3)(webpack@5.113.0(postcss@8.5.35)(uglify-js@3.19.3))
+      minimizer-webpack-plugin: 5.16.1(postcss@8.5.35)(uglify-js@3.19.3)(webpack@5.113.0(postcss@8.5.35)(uglify-js@3.19.3))
       schema-utils: 4.8.7(webpack@5.113.0(postcss@8.5.35)(uglify-js@3.19.3))
       tapable: 2.3.6
-      watchpack: 2.8.0
+      watchpack: 2.6.4
       webpack-sources: 3.8.0
     transitivePeerDependencies:
       - '@minify-html/node'
