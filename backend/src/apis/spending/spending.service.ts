@@ -302,13 +302,6 @@ export class SpendingService {
     return toYears(await q.utilityYears(this.m, utilityId));
   }
 
-  // Un'utenza collegata a più immobili conta intera su ciascuno:
-  // shared_utilities dice alla UI quante sono, per la nota.
-  async forAsset(assetId: number): Promise<{ years: YearSpending[]; shared_utilities: number }> {
-    const years = toYears(await q.assetYears(this.m, assetId));
-    return { years, shared_utilities: await q.sharedUtilities(this.m, assetId) };
-  }
-
   // Per capitolo: utenze in carico al Comune (attive e non volturate) del
   // contratto, impegni per esercizio, speso dalle fatture del contratto
   // (voci di CHAPTER_ITEMS: quote, altrimenti righe con il capitolo dell'utenza).

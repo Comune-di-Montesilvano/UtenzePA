@@ -271,6 +271,25 @@ Nel tab **Dati tecnici**, sezione Contatore:
 
 Tutte e due si filtrano nell'elenco utenze (Filtri avanzati → Caratteristiche tecniche).
 
+### Vedere costi e consumi di un immobile o di un impianto
+
+Apri la scheda dell'immobile o dell'impianto, tab **Costi e consumi**: quanto è costata la struttura nel periodo e quanto ha consumato, per tipo di utenza.
+
+1. Scegli il periodo con **Dal** e **Al**, oppure con i pulsanti **Ultimi 12 mesi** (all'apertura) e gli anni con fatture.
+2. Il riquadro **Totale** dà la spesa del periodo in euro, IVA inclusa; sotto, un riquadro per tipo (luce, gas, acqua, connettività) con spesa, consumo, costo unitario, numero di contatori e quota di giorni con dati.
+3. Premi un riquadro per vedere il tipo nel dettaglio: il grafico somma i consumi di tutti i contatori, mese per mese, con le fasce come nella scheda dell'utenza. L'interruttore sopra il grafico passa dai consumi (kWh, Smc, m³) agli euro. Con **Contatore** guardi un solo contatore. I mesi del periodo scelto hanno lo sfondo evidenziato.
+4. Nella tabella sotto, un clic su una riga apre la scheda dell'utenza.
+
+Cosa conta:
+
+- per l'immobile, le utenze collegate direttamente e quelle collegate a un suo impianto (una volta sola); per l'impianto, le sue utenze;
+- la spesa viene dalle righe delle fatture sulle utenze, ripartita sui giorni del periodo della riga: una bolletta a cavallo di due anni conta per metà in ciascuno. I canoni del contratto fatturati senza righe sulle utenze non sono compresi;
+- le utenze senza spesa né consumo nel periodo (es. una linea gratuita) non compaiono;
+- un'utenza collegata anche ad altri immobili o impianti (icona di condivisione) è contata intera anche qui;
+- **Dati** è la quota dei giorni a carico del Comune con letture o consumi: sotto il 60% è evidenziata e il consumo del periodo è parziale. Le stime del fornitore contano come nella scheda dell'utenza.
+
+Nel **Riepilogo** dell'immobile la spesa da fatture è quella degli ultimi 12 mesi, con la stessa regola.
+
 ### Consultare la mappa
 
 **Mappa** mostra immobili, utenze e impianti con livelli separati. La mappa occupa tutta la pagina: in alto a sinistra la ricerca (immobile o indirizzo) e il pulsante **Livelli e filtri**, che apre il riquadro con livelli, filtri, posizione e l'elenco dei non geolocalizzati; con il riquadro chiuso, il numero sul pulsante conta i filtri diversi dal predefinito. In basso a destra **Legenda** spiega i colori dei tipi di utenza e i simboli. Riquadro e legenda partono chiusi e restano come li hai lasciati.

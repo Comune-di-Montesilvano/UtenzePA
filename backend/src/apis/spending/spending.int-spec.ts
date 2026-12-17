@@ -388,25 +388,6 @@ describe('SpendingService (integrazione)', () => {
       );
     });
 
-    it('forAsset: righe delle utenze dell’immobile e utenze condivise', async () => {
-      const asset = await insert(ds, 'assets', { ...who, asset_name: 'Scuola', ownership: 1 });
-      const otherAsset = await insert(ds, 'assets', {
-        ...who,
-        asset_name: 'Palestra',
-        ownership: 1,
-      });
-      await insert(ds, 'utility_assets', { utility_id: uA, asset_id: asset });
-      await insert(ds, 'utility_assets', { utility_id: uB, asset_id: asset });
-      await insert(ds, 'utility_assets', { utility_id: uB, asset_id: otherAsset });
-      expect(await service.forAsset(asset)).toStrictEqual({
-        years: [
-          { year: 2026, total: 25, invoices: 1 },
-          { year: 2025, total: 137, invoices: 3 },
-        ],
-        shared_utilities: 1,
-      });
-    });
-
     it('budgetCheck: righe sul capitolo dell’utenza, quote sull’annualità; fattura stessa esclusa', async () => {
       expect(
         await service.budgetCheck({

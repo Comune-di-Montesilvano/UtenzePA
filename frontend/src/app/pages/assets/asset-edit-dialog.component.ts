@@ -59,7 +59,8 @@ import {dateIt, hasAnyValue, hasInvalid, isEditorRole, lastModifiedLabel, select
 import {EntityNavigatorService, nameFrom} from '../../core/services/entity-navigator.service';
 import {partyNames} from '../../core/helpers/party-name.helper';
 import {SpendingService} from '../spending/spending.service';
-import type {AssetSpending} from '../spending/spending.model';
+import {PerimeterCostsTabComponent} from '../spending/perimeter-costs-tab.component';
+import {last12Months} from '../spending/perimeter-costs.helpers';
 import {ComplexService} from '../complexes/complex.service';
 import {ConfirmDialogComponent, ConfirmDialogData} from '../../core/components/confirm-dialog.component';
 import {CadastralUnit, cadastralUnitLabel} from './entity/cadastral-unit';
@@ -108,6 +109,7 @@ interface UtilityTypeButton {
     MatTabsModule, MatTooltipModule, MatIconModule, MatExpansionModule, OnlyNumbersDirective, LatitudeInputDirective,
     LongitudeInputDirective, LocationMapComponent, PhotoGalleryComponent, EntityHistoryComponent,
     EntitySheetComponent, StatusBadgeComponent, TabLabelComponent, PreviewCardComponent, LinkedTableComponent, FilterableSelectComponent,
+    PerimeterCostsTabComponent,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './asset-edit-dialog.component.html',
@@ -157,7 +159,8 @@ export class AssetEditDialogComponent implements OnInit {
   // Impostazione dell'ente: catasto senza sezioni = colonna nascosta.
   readonly withSection = inject(BrandingService).current().cadastral_sections !== false;
   // Spesa da fatture per anno (Riepilogo).
-  assetSpending: AssetSpending | null = null;
+  // Spesa degli ultimi 12 mesi (stessa regola del tab Costi e consumi).
+  lastYearSpend: number | null = null;
   readonly eur = (n: number): string => formatEuro(n);
   readonly canEdit = isEditorRole(this.authService.getCurrentUser()?.role);
   readonly lastModified = lastModifiedLabel(this.data.item.update_date, this.data.item.updated_by);
@@ -318,8 +321,9 @@ export class AssetEditDialogComponent implements OnInit {
   ngOnInit(): void {
     this.destinations.list().subscribe(list => (this.destinationOptions = destinationOptions(list)));
     if (!this.isNew) {
-      this.spendingService.asset(this.data.item.id).subscribe({
-        next: s => this.assetSpending = s,
+      const p = last12Months(new Date());
+      this.spendingService.costs('asset', this.data.item.id, p.from, p.to).subscribe({
+        next: s => this.lastYearSpend = s.total.spend,
         error: err => console.error('Errore nel caricamento della spesa da fatture:', err)
       });
     }

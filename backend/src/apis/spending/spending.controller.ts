@@ -35,13 +35,6 @@ export class SpendingController {
     return this.service.forUtility(id);
   }
 
-  @Get('assets/:id/spending')
-  asset(
-    @Param('id', ParseIntPipe) id: number,
-  ): Promise<{ years: YearSpending[]; shared_utilities: number }> {
-    return this.service.forAsset(id);
-  }
-
   // Costi e consumi (tab delle schede immobile e impianto).
   @Get('assets/:id/costs')
   assetCosts(

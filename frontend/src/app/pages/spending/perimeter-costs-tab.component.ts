@@ -30,6 +30,7 @@ const MONTHS = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', '
 const BAR_STEP = 20;
 const CHART_HEIGHT = 160;
 const BASELINE = 175;
+const SPEND_WIDTH = 860;
 
 interface SpendBar {
   x: number;
@@ -124,11 +125,11 @@ const dateIt = (iso: string): string => iso.split('-').reverse().join('/');
                 <g>
                   <title>{{ bar.title }}</title>
                   @for (s of bar.segments; track $index) {
-                    <rect [attr.x]="bar.x" [attr.y]="s.y" width="14" [attr.height]="s.h" [style.fill]="s.color" />
+                    <rect [attr.x]="bar.x" [attr.y]="s.y" [attr.width]="spendBarWidth" [attr.height]="s.h" [style.fill]="s.color" />
                   }
-                  <rect [attr.x]="bar.x - 3" y="0" width="20" height="176" fill="transparent" />
+                  <rect [attr.x]="bar.x - 3" y="0" [attr.width]="spendBarWidth + 6" height="176" fill="transparent" />
                   @if (bar.label) {
-                    <text [attr.x]="bar.x + 7" y="192" text-anchor="middle" font-size="10" style="fill: var(--app-muted)">{{ bar.label }}</text>
+                    <text [attr.x]="bar.x + spendBarWidth / 2" y="192" text-anchor="middle" font-size="10" style="fill: var(--app-muted)">{{ bar.label }}</text>
                   }
                 </g>
               }
@@ -147,7 +148,7 @@ const dateIt = (iso: string): string => iso.split('-').reverse().join('/');
                 <mat-form-field appearance="outline" subscriptSizing="dynamic" class="pc-meter">
                   <mat-label>Contatore</mat-label>
                   <mat-select [value]="meterId" (selectionChange)="meterId = $event.value">
-                    <mat-option [value]="null">Tutti ({{ t.meters }})</mat-option>
+                    <mat-option [value]="ALL">Tutti ({{ t.meters }})</mat-option>
                     @for (u of t.utilities; track u.id) {
                       <mat-option [value]="u.id">{{ u.utility_code }}</mat-option>
                     }
@@ -248,12 +249,15 @@ export class PerimeterCostsTabComponent implements OnInit {
   years: number[] = [];
   data: PerimeterCosts | null = null;
   selected: PerimeterTypeCosts | null = null;
-  meterId: number | null = null;
+  // 0 = tutti i contatori (null non si vede nel mat-select).
+  readonly ALL = 0;
+  meterId = 0;
   mode: 'qty' | 'eur' = 'qty';
   loading = false;
   error: string | null = null;
   spendBars: SpendBar[] = [];
   spendWidth = 0;
+  spendBarWidth = 14;
 
   ngOnInit(): void {
     this.load$.pipe(
@@ -270,7 +274,7 @@ export class PerimeterCostsTabComponent implements OnInit {
         if (data.years.length) this.years = data.years;
         const keep = data.types.find(t => t.hard_type === this.selected?.hard_type);
         this.selected = keep ?? data.types[0] ?? null;
-        if (!this.selected?.utilities.some(u => u.id === this.meterId)) this.meterId = null;
+        if (!this.selected?.utilities.some(u => u.id === this.meterId)) this.meterId = this.ALL;
         if (!this.selected?.unit) this.mode = 'eur';
         this.buildSpendBars(data);
         this.cdr.markForCheck();
@@ -307,14 +311,14 @@ export class PerimeterCostsTabComponent implements OnInit {
 
   selectType(t: PerimeterTypeCosts): void {
     this.selected = t;
-    this.meterId = null;
+    this.meterId = this.ALL;
     if (!t.unit) this.mode = 'eur';
   }
 
   chartPoints(): MonthlyPoint[] {
     const t = this.selected;
     if (!t) return [];
-    const monthly = this.meterId === null ? t.monthly : t.utilities.find(u => u.id === this.meterId)?.monthly ?? [];
+    const monthly = this.meterId === this.ALL ? t.monthly : t.utilities.find(u => u.id === this.meterId)?.monthly ?? [];
     return this.mode === 'eur' || !t.unit ? spendPoints(monthly) : monthly;
   }
 
@@ -362,7 +366,10 @@ export class PerimeterCostsTabComponent implements OnInit {
     const totals = months.map(m => Object.values(m.by_type).reduce((a, b) => a + (b ?? 0), 0));
     const max = Math.max(0, ...totals);
     const scale = (v: number) => (max > 0 ? (v / max) * CHART_HEIGHT : 0);
-    this.spendWidth = Math.max(months.length * BAR_STEP, BAR_STEP);
+    // Pochi mesi: barre più larghe, il grafico occupa la larghezza disponibile.
+    const step = Math.max(BAR_STEP, Math.floor(SPEND_WIDTH / Math.max(months.length, 1)));
+    this.spendBarWidth = Math.round(step * 0.7);
+    this.spendWidth = Math.max(months.length * step, step);
     let lastLabel = -Infinity;
     this.spendBars = months.map((m, i) => {
       const [y, mm] = m.month.split('-').map(Number);
@@ -383,7 +390,7 @@ export class PerimeterCostsTabComponent implements OnInit {
         .filter(t => m.by_type[t.hard_type])
         .map(t => `${typeLabel(t.hard_type)} ${formatEuro(m.by_type[t.hard_type])}`);
       return {
-        x: i * BAR_STEP + 3,
+        x: i * step + 3,
         label,
         segments,
         title: `${MONTHS[mm - 1]} ${y} — ${formatEuro(totals[i])}${parts.length ? ` (${parts.join(', ')})` : ''}`,

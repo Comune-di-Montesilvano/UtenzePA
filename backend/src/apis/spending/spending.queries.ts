@@ -315,34 +315,6 @@ export function utilityYears(m: EntityManager, utilityId: number): Promise<Row[]
     .getRawMany();
 }
 
-export function assetYears(m: EntityManager, assetId: number): Promise<Row[]> {
-  return yearTotals(
-    validLines(m).innerJoin(
-      'utility_assets',
-      'ua',
-      'ua.utility_id = il.utility_id_fk AND ua.asset_id = :assetId',
-      { assetId },
-    ),
-  ).getRawMany();
-}
-
-// Utenze dell'immobile collegate anche ad altri immobili.
-export async function sharedUtilities(m: EntityManager, assetId: number): Promise<number> {
-  const qb = m.createQueryBuilder().from('utility_assets', 'ua');
-  const other = qb
-    .subQuery()
-    .select('1')
-    .from('utility_assets', 'o')
-    .where('o.utility_id = ua.utility_id AND o.asset_id <> ua.asset_id')
-    .getQuery();
-  const row: { shared: string } | undefined = await qb
-    .select('COUNT(*)', 'shared')
-    .where('ua.asset_id = :assetId', { assetId })
-    .andWhere(`EXISTS ${other}`)
-    .getRawOne();
-  return Number(row?.shared ?? 0);
-}
-
 // --- Capitoli del contratto ---
 
 // Utenze in carico al Comune (attive e non volturate) del contratto, per capitolo.

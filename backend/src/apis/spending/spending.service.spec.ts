@@ -30,15 +30,6 @@ describe('SpendingService', () => {
     expect(mq.utilityYears).toHaveBeenCalledWith(m, 3);
   });
 
-  it('spesa per immobile con conteggio utenze condivise con altri immobili', async () => {
-    mq.assetYears.mockResolvedValue([{ year: 2026, total: '5', invoices: '1' }]);
-    mq.sharedUtilities.mockResolvedValue(2);
-    expect(await service.forAsset(8)).toEqual({
-      years: [{ year: 2026, total: 5, invoices: 1 }],
-      shared_utilities: 2,
-    });
-  });
-
   describe('riepilogo capitoli del contratto', () => {
     beforeEach(() => {
       mq.contractUtilityChapters.mockResolvedValue([]);

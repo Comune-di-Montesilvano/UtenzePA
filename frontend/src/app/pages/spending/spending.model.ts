@@ -6,11 +6,6 @@ export interface YearSpending {
   invoices: number;
 }
 
-export interface AssetSpending {
-  years: YearSpending[];
-  shared_utilities: number;
-}
-
 export interface ChapterSummary {
   budget_chapter_id: number | null;
   chapter_code: string | null;
