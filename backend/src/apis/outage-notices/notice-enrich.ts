@@ -173,11 +173,21 @@ function romeDateTime(d: Date): string {
   return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
 }
 
+/** Pagina pubblica di e-distribuzione per controllare un'interruzione dal numero di POD. */
+export const OUTAGE_CHECK_URL = 'https://www.e-distribuzione.it/interruzione-corrente-primo.html';
+
+const CHECK_NOTE =
+  'e-distribuzione non sempre segnala tutti i contatori coinvolti: se nella zona dei POD indicati ci sono utenze da verificare, controlla il loro POD su';
+
 export function forwardHeader(received: Date | null): { text: string; html: string } {
   const when = received ? ` il ${romeDateTime(received)}` : '';
-  const text = `Avviso di e-distribuzione ricevuto${when}. Sotto ogni fornitura UtenzePA indica cosa alimenta.`;
+  const intro = `Avviso di e-distribuzione ricevuto${when}. Sotto ogni fornitura UtenzePA indica cosa alimenta.`;
   return {
-    text,
-    html: `<p style="font-family:sans-serif;font-size:13px;color:#444;border-bottom:1px solid #ccc;padding-bottom:6px">${escapeHtml(text)}</p>`,
+    text: `${intro}\n${CHECK_NOTE} ${OUTAGE_CHECK_URL}`,
+    html:
+      '<div style="font-family:sans-serif;font-size:13px;color:#444;border-bottom:1px solid #ccc;padding-bottom:6px">' +
+      `<p style="margin:0 0 4px">${escapeHtml(intro)}</p>` +
+      `<p style="margin:0">${escapeHtml(CHECK_NOTE)} <a href="${OUTAGE_CHECK_URL}">${OUTAGE_CHECK_URL}</a></p>` +
+      '</div>',
   };
 }
