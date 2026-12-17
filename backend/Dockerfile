@@ -21,7 +21,7 @@ FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e6
 # Corepack gestisce pnpm (versione pinnata in package.json → "packageManager").
 # corepack dal tarball del registry npm, verificato con sha256 (niente `npm install` senza
 # hash; da Node 25 non e' piu' nell'immagine). toolchain-version-check.yml segnala le nuove versioni.
-ADD --checksum=sha256:9128cfe26aee0c99f4fc68c15c6b8b12309a68be0de2c012cdfea2a463cb722f     https://registry.npmjs.org/corepack/-/corepack-0.36.0.tgz /tmp/corepack.tgz
+ADD --checksum=sha256:6d6d915f2ff791d251248003ba839842735be525adec278f7058755c51f5ef60     https://registry.npmjs.org/corepack/-/corepack-0.37.0.tgz /tmp/corepack.tgz
 RUN mkdir -p /usr/local/lib/node_modules/corepack     && tar -xzf /tmp/corepack.tgz --strip-components=1 -C /usr/local/lib/node_modules/corepack     && rm /tmp/corepack.tgz     && ln -sf ../lib/node_modules/corepack/dist/corepack.js /usr/local/bin/corepack     && corepack enable
 
 # pnpm esegue un controllo di coerenza lockfile/node_modules prima di run script
@@ -180,7 +180,7 @@ COPY --chown=nestjs:nodejs package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
 # corepack dal tarball del registry npm, verificato con sha256 (niente `npm install` senza
 # hash; da Node 25 non e' piu' nell'immagine). toolchain-version-check.yml segnala le nuove versioni.
-ADD --checksum=sha256:9128cfe26aee0c99f4fc68c15c6b8b12309a68be0de2c012cdfea2a463cb722f     https://registry.npmjs.org/corepack/-/corepack-0.36.0.tgz /tmp/corepack.tgz
+ADD --checksum=sha256:6d6d915f2ff791d251248003ba839842735be525adec278f7058755c51f5ef60     https://registry.npmjs.org/corepack/-/corepack-0.37.0.tgz /tmp/corepack.tgz
 RUN mkdir -p /usr/local/lib/node_modules/corepack     && tar -xzf /tmp/corepack.tgz --strip-components=1 -C /usr/local/lib/node_modules/corepack     && rm /tmp/corepack.tgz     && ln -sf ../lib/node_modules/corepack/dist/corepack.js /usr/local/bin/corepack     && corepack enable
 
 # Install all dependencies (including dev)
