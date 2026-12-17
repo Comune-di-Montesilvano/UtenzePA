@@ -1,8 +1,19 @@
 name: Toolchain version check
-# pnpm (campo packageManager di package.json) e corepack (Dockerfile) sono fissati a mano e
-# Dependabot non li aggiorna: questo job apre una issue quando esce una versione piu' nuova,
-# dopo 7 giorni come il cooldown di Dependabot (una release compromessa e ritirata nel
-# frattempo non arriva mai a una PR). Stesso schema di trivy-version-check.yml.
+# Versioni fissate che Dependabot non vede (regola del repo, come ComunicaPA: ognuna deve avere
+# chi la segnala): pnpm (packageManager con hash di backend/, frontend/ ed e2e/package.json),
+# corepack (ADD --checksum nei Dockerfile di backend/ e frontend/) e la LTS di mysql (solo issue:
+# Dependabot ne ignora le major e serve una migrazione dei dati). PR di aggiornamento da
+# scripts/ci/toolchain-update.mjs, con le regole di Dependabot:
+# - solo versioni stabili pubblicate da almeno 30 giorni, 60 per una major nuova (politica del
+#   repo: una release compromessa e ritirata nel frattempo non arriva mai a una PR);
+# - tarball verificato contro dist.integrity del registry npm, mai un calo di fiducia
+#   (attestazione di provenienza persa = errore); sha256 (corepack) e sha512 (pnpm) dal tarball;
+# - stessa major → auto-merge (merge queue: test completi e build delle immagini con la
+#   versione nuova); major nuova → PR a revisione manuale.
+# Commit verificato via GraphQL col token della GitHub App (con GITHUB_TOKEN la PR resterebbe
+# senza check). Chiude le vecchie issue "Aggiornare <tool> a ..." aperte dalla versione
+# precedente di questo job. Playwright non c'e': @playwright/test lo aggiorna Dependabot (/e2e)
+# e la CI scarica il browser della stessa versione.
 on:
   schedule:
     - cron: "15 6 * * 1"
@@ -18,14 +29,14 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
       issues: write
     strategy:
       fail-fast: false
       matrix:
-        tool: [pnpm, corepack]
+        tool: [pnpm, corepack, mysql]
     steps:
       # Traffico in uscita registrato (audit, non bloccato): host contattati nel log del
       # post-step e nella pagina insights StepSecurity della run.
@@ -37,51 +48,132 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Confronta versione fissata con ultima release
+      - name: Scegli versione e aggiorna i file
+        id: up
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TOOL: ${{ matrix.tool }}
-          COOLDOWN_DAYS: "7"
+        run: node scripts/ci/toolchain-update.mjs --tool "$TOOL" --cooldown-days 30 --major-cooldown-days 60
+
+      # pnpm 12 registra se stesso nel lockfile (packageManagerDependencies): cambiato
+      # packageManager, i tre lockfile vanno rigenerati con la versione nuova, altrimenti il
+      # frozen install della CI fallisce (ComunicaPA #536). action-setup legge la versione nuova
+      # da backend/package.json appena riscritto.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: matrix.tool == 'pnpm' && steps.up.outputs.target != ''
+        with:
+          package_json_file: backend/package.json
+
+      - name: Versione Node dall'immagine base
+        id: node
+        if: matrix.tool == 'pnpm' && steps.up.outputs.target != ''
+        run: |
+          major=$(sed -nE 's/^FROM node:([0-9]+)-.*/\1/p' backend/Dockerfile | head -n1)
+          [ -n "$major" ] || { echo "::error::FROM node:<major> non trovato in backend/Dockerfile"; exit 1; }
+          echo "major=$major" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: matrix.tool == 'pnpm' && steps.up.outputs.target != ''
+        with:
+          node-version: ${{ steps.node.outputs.major }}
+
+      - name: Lockfile rigenerati
+        id: lock
+        if: matrix.tool == 'pnpm' && steps.up.outputs.target != ''
+        env:
+          TARGET: ${{ steps.up.outputs.target }}
         run: |
           set -euo pipefail
-          if [ "$TOOL" = pnpm ]; then
-            pinned=$(jq -r '.packageManager // ""' backend/package.json | sed -nE 's/^pnpm@([0-9]+\.[0-9]+\.[0-9]+)(\+.*)?$/\1/p')
-            where='il campo `packageManager` di `backend/package.json`, `frontend/package.json` ed `e2e/package.json` (tutti uguali, con l'"'"'hash: `pnpm@X.Y.Z+sha512.<hex>`, hex dell'"'"'integrity del registry npm)'
-          else
-            pinned=$(grep -hoE 'corepack[-@][0-9]+\.[0-9]+\.[0-9]+' backend/Dockerfile frontend/Dockerfile | sed -E 's/^corepack[-@]//' | sort -u)
-            where='versione di corepack (`corepack-X.Y.Z.tgz` con `--checksum=sha256:` di `ADD`, o `corepack@X.Y.Z`) in `backend/Dockerfile` e `frontend/Dockerfile` (tutti uguali; sha256 del tarball dopo averne verificato l'"'"'integrity del registry)'
+          if [ "$(pnpm --version)" != "$TARGET" ]; then
+            echo "::error::pnpm $(pnpm --version), atteso $TARGET"; exit 1
           fi
-          if [ -z "$pinned" ] || [ "$(printf '%s\n' "$pinned" | wc -l)" -ne 1 ]; then
-            echo "::error::Versioni $TOOL fissate incoerenti o assenti: $(tr '\n' ' ' <<<"$pinned")"
-            exit 1
-          fi
+          files=""
+          for dir in backend frontend e2e; do
+            (cd "$dir" && pnpm install --lockfile-only --ignore-scripts)
+            files="$files $dir/pnpm-lock.yaml"
+          done
+          echo "files=$files" >> "$GITHUB_OUTPUT"
 
-          meta=$(curl -fsSL --retry 3 "https://registry.npmjs.org/$TOOL")
-          latest=$(jq -r '."dist-tags".latest' <<<"$meta")
-          published=$(jq -r --arg v "$latest" '.time[$v]' <<<"$meta")
-          age_days=$(( ( $(date -u +%s) - $(date -u -d "$published" +%s) ) / 86400 ))
-          # Ultima della stessa major (solo versioni stabili): aggiornamento senza rotture,
-          # indicato nella issue accanto a quella piu' recente in assoluto.
-          same_major=$(jq -r --arg m "${pinned%%.*}." '.versions | keys[] | select(startswith($m)) | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' <<<"$meta" | sort -V | tail -1)
-          echo "$TOOL fissato: $pinned, ultimo: $latest (pubblicato $published, $age_days giorni fa), ultimo ${pinned%%.*}.x: $same_major"
+      # LTS mysql nuova: solo issue (serve verifica e migrazione dei dati, mai un semplice bump).
+      - name: Issue LTS mysql
+        if: steps.up.outputs.mode == 'issue'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PINNED: ${{ steps.up.outputs.pinned }}
+          TARGET: ${{ steps.up.outputs.target }}
+        run: |
+          set -euo pipefail
+          title="Nuova LTS mysql $TARGET disponibile (fissata $PINNED)"
+          existing=$(gh issue list -R "$REPO" --state open --search "in:title \"Nuova LTS mysql $TARGET\"" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then echo "Issue gia' aperta: #$existing"; exit 0; fi
+          gh issue create -R "$REPO" --title "$title" --body "$(cat <<EOF
+          La LTS di MySQL (\`mysql:lts\`) è ora la **$TARGET**; il compose usa **mysql:$PINNED** (Dependabot ignora le major di mysql). Le innovation (numerate per anno) non sono LTS e restano fuori.
 
-          [ "$latest" = "$pinned" ] && { echo "$TOOL aggiornato."; exit 0; }
-          if [ "$(printf '%s\n%s\n' "$pinned" "$latest" | sort -V | tail -1)" != "$latest" ]; then
-            echo "Fissato piu' recente dell'ultima release, niente da fare."
-            exit 0
-          fi
-          [ "$age_days" -lt "$COOLDOWN_DAYS" ] && { echo "Release troppo recente, attendo."; exit 0; }
+          Una major richiede la migrazione dei dati (backup, upgrade in place o dump/restore) e la verifica di TypeORM, delle migration (job \`migrations\`) e dei test d'integrazione, mai il solo bump dell'immagine. In produzione: backup prima dell'aggiornamento, scriverlo nelle note di rilascio.
 
-          existing=$(gh issue list --state open --search "in:title \"Aggiornare $TOOL a $latest\"" --json number --jq '.[0].number // empty')
-          [ -n "$existing" ] && { echo "Issue gia' aperta: #$existing"; exit 0; }
-          gh issue create --title "Aggiornare $TOOL a $latest (fissato $pinned)" --body "$(cat <<EOF
-          Disponibile **$TOOL $latest** (pubblicato $published). Fissato: **$pinned**.
-          Ultima della stessa major: **$same_major**.
-
-          Da aggiornare in $where.
-
-          Changelog: https://www.npmjs.com/package/$TOOL?activeTab=versions
+          Release notes: https://dev.mysql.com/doc/relnotes/mysql/$TARGET.x/en/
 
           _Issue aperta da \`toolchain-version-check.yml\`._
           EOF
           )"
+
+      - name: Token GitHub App
+        id: app
+        if: steps.up.outputs.target != '' && steps.up.outputs.mode != 'issue'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.BOT_CLIENT_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+          # Commit sul branch toolchain-version/* e PR (creazione, auto-merge).
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: PR di aggiornamento
+        if: steps.up.outputs.target != '' && steps.up.outputs.mode != 'issue'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          ISSUES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TOOL: ${{ matrix.tool }}
+          PINNED: ${{ steps.up.outputs.pinned }}
+          TARGET: ${{ steps.up.outputs.target }}
+          PUBLISHED: ${{ steps.up.outputs.published }}
+          AUTOMERGE: ${{ steps.up.outputs.automerge }}
+          FILES: ${{ steps.up.outputs.files }} ${{ steps.lock.outputs.files }}
+        run: |
+          set -euo pipefail
+          CHANGELOG="https://www.npmjs.com/package/$TOOL?activeTab=versions"
+          branch="toolchain-version/$TOOL-$TARGET"
+          url=$(gh pr list -R "$REPO" --state open --head "$branch" --json url --jq '.[0].url // empty')
+          if [ -n "$url" ]; then
+            echo "PR gia' aperta: $url"
+          else
+            git diff --stat
+            allow=()
+            for f in $FILES; do allow+=(--allow "$f"); done
+            node scripts/security/gh-commit.mjs --repo "$REPO" --branch "$branch" --base "$(git rev-parse HEAD)" \
+              --message "chore(deps): $TOOL $TARGET" "${allow[@]}"
+            if [ "$AUTOMERGE" = "true" ]; then
+              merge_note='Stessa major: auto-merge, la merge queue esegue test completi e build delle immagini con la versione nuova.'
+            else
+              merge_note='**Major nuova: nessun auto-merge.** Leggere il changelog (rotture, formato del lockfile) e mergiare a mano se i check sono verdi.'
+            fi
+            url=$(gh pr create -R "$REPO" --base main --head "$branch" --title "chore(deps): $TOOL $TARGET" --body "$(cat <<EOF
+          Aggiorna **$TOOL** da **$PINNED** a **$TARGET** (pubblicato $PUBLISHED, oltre il periodo minimo: 30 giorni, 60 per una major).
+
+          File: $FILES. Tarball verificato contro \`dist.integrity\` del registry npm; hash ricavati dal tarball.
+
+          $merge_note
+
+          Changelog: $CHANGELOG
+
+          _PR aperta da \`toolchain-version-check.yml\`._
+          EOF
+            )")
+            if [ "$AUTOMERGE" = "true" ]; then gh pr merge --auto "$url"; fi
+          fi
+          echo "PR: $url" >> "$GITHUB_STEP_SUMMARY"
+          # Issue aperte dalla versione precedente del job (solo issue): sostituite dalla PR.
+          for n in $(GH_TOKEN="$ISSUES_TOKEN" gh issue list -R "$REPO" --state open --search "in:title \"Aggiornare $TOOL a\"" --json number --jq '.[].number'); do
+            GH_TOKEN="$ISSUES_TOKEN" gh issue close "$n" -R "$REPO" --comment "Sostituita da $url"
+          done

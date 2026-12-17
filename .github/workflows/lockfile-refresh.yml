@@ -5,6 +5,9 @@ name: Refresh lockfile
 # ammessa dai range di package.json e degli overrides; se il lockfile cambia apre (o
 # aggiorna) la PR `deps/lockfile-refresh` in auto-merge squash, con i soliti check
 # (lint, test, migration, docker + Trivy, e2e) come gate e merge dalla merge queue.
+# Solo versioni pubblicate da almeno 30 giorni (`--minimum-release-age`, politica del repo
+# come ComunicaPA): le versioni gia' nel lockfile sono escluse dal controllo per la sola
+# esecuzione (scripts/ci/lockfile-locked.mjs), quindi nessun downgrade.
 # Token GitHub App (come dependabot-automerge.yml): push e PR fatti con GITHUB_TOKEN non
 # farebbero partire tests.yml. Commit creato via API (scripts/security/gh-commit.mjs,
 # createCommitOnBranch): «Verified» da GitHub, nessuna credenziale git nel runner, solo i
@@ -52,17 +55,36 @@ jobs:
         with:
           package_json_file: backend/package.json
 
+      # Major di Node dall'immagine base del backend (come ComunicaPA), non scritta qui.
+      - name: Versione Node dall'immagine base
+        id: node
+        run: |
+          major=$(sed -nE 's/^FROM node:([0-9]+)-.*/\1/p' backend/Dockerfile | head -n1)
+          [ -n "$major" ] || { echo "::error::FROM node:<major> non trovato in backend/Dockerfile"; exit 1; }
+          echo "major=$major" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 26
+          node-version: ${{ steps.node.outputs.major }}
 
       - name: pnpm update
         # `pnpm install` dopo l'update: riscrive nel lockfile gli overrides che rimandano
         # a una dipendenza diretta (`tar: $tar`), altrimenti il frozen install della CI fallisce.
+        # Solo versioni pubblicate da almeno 30 giorni (politica del repo). pnpm verifica l'eta'
+        # anche delle voci gia' nel lockfile: quelle di main vanno in minimumReleaseAgeExclude per
+        # la sola esecuzione (scripts/ci/lockfile-locked.mjs, aggiunte all'eventuale lista del
+        # progetto), poi pnpm-workspace.yaml torna com'era (o sparisce, in e2e).
         run: |
           set -euo pipefail
           for dir in backend frontend e2e; do
-            (cd "$dir" && pnpm update --lockfile-only && pnpm install --lockfile-only)
+            (
+              cd "$dir"
+              tracked=false; git ls-files --error-unmatch pnpm-workspace.yaml >/dev/null 2>&1 && tracked=true
+              node "$GITHUB_WORKSPACE/scripts/ci/lockfile-locked.mjs" pnpm-lock.yaml pnpm-workspace.yaml
+              pnpm update --lockfile-only --minimum-release-age=43200
+              pnpm install --lockfile-only --minimum-release-age=43200
+              if $tracked; then git checkout -- pnpm-workspace.yaml; else rm -f pnpm-workspace.yaml; fi
+            )
           done
 
       - name: PR con auto-merge

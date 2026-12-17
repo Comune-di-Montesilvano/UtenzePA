@@ -78,6 +78,14 @@ test('queueActions: solo branch security-autofix/*', () => {
   assert.deepEqual(queueActions([qpr({ headRefName: 'dependabot/npm_and_yarn/x' })]), { queued: [], requeue: [] });
 });
 
+test('queueActions con prefixes null + requireAutoMerge: ogni branch, solo PR in auto-merge', () => {
+  const opts = { prefixes: null, requireAutoMerge: true };
+  const lockfile = qpr({ number: 530, headRefName: 'deps/lockfile-refresh', autoMergeRequest: { enabledAt: 'x' } });
+  const manual = qpr({ number: 9, headRefName: 'dependabot/npm_and_yarn/major', autoMergeRequest: null });
+  const queuedPr = qpr({ number: 11, headRefName: 'fix/x', autoMergeRequest: { enabledAt: 'x' }, mergeQueueEntry: { state: 'QUEUED' } });
+  assert.deepEqual(queueActions([lockfile, manual, queuedPr], opts), { queued: [11], requeue: [530] });
+});
+
 test('single con check falliti → split subito', () => {
   const pr = { number: 1, mode: 'single', createdAt: h(1), failedChecks: true };
   assert.equal(nextMode({ openPrs: [pr], now }).mode, 'split');
@@ -171,4 +179,11 @@ test('prFixMarkers: pkg@versione dai marker del body PR (bug reale: prendeva "au
   assert.deepEqual(prFixMarkers(body), ['follow-redirects@1.16.2', '@scope/x@1.0.0', 'node:26-alpine@sha256:c6ad']);
   assert.deepEqual(prFixMarkers(''), []);
   assert.deepEqual(prFixMarkers(null), []);
+});
+
+test('groupFindings: gravità del gruppo = la più alta dei finding', () => {
+  const f = (severity, id) => ({ tool: 'pnpm', ecosystem: 'npm', pkg: 'x', version: '1.0.0', id, aliases: [], severity, vulnerableRange: '<1.0.1', fixedRange: null, fixedVersions: [], target: 'pnpm-lock.yaml' });
+  // Stesso id → stesso gruppo (findingKey = ecosystem:pkg:id).
+  assert.equal(groupFindings([f('LOW', 'GHSA-a'), f('HIGH', 'GHSA-a')])[0].severity, 'HIGH');
+  assert.equal(groupFindings([f('MEDIUM', 'GHSA-b'), f('LOW', 'GHSA-b')])[0].severity, 'MEDIUM');
 });

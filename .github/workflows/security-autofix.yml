@@ -1,9 +1,11 @@
 name: Autofix sicurezza
-# Correzioni autonome delle vulnerabilita' HIGH/CRITICAL con versione corretta su main
-# (design in ComunicaPA: docs/superpowers/specs/2026-11-02-security-autofix-design.md; script e
+# Correzioni autonome delle vulnerabilita' con versione corretta su main, anche nelle
+# devDependencies (design in ComunicaPA: docs/superpowers/specs/2026-11-02-security-autofix-design.md; script e
 # config in scripts/security, autofix.config.json = progetti backend e frontend, niente pip). Rete di sicurezza per
-# quando Dependabot non apre l'alert o il cooldown di 7 giorni blocca la PR raggruppata:
-#  - versione corretta piu' bassa, pubblicata da almeno 48h, provenienza verificata (firma
+# quando Dependabot non apre l'alert o il cooldown di 30 giorni blocca la PR raggruppata:
+#  - versione corretta piu' bassa, pubblicata da almeno 48h (HIGH/CRITICAL) o 30 giorni
+#    (LOW/MEDIUM, politica del repo per ogni aggiornamento non urgente); immagini base solo
+#    HIGH/CRITICAL; provenienza verificata (firma
 #    registry npm / attestazione SLSA dallo stesso repository delle precedenti);
 #  - npm diretta → bump; transitiva → override sulla sola versione vulnerabile, nel progetto
 #    (backend o frontend) che la contiene; immagine base → digest piu' recente dello stesso tag;
@@ -99,7 +101,9 @@ jobs:
           mkdir -p "$W"
           : > "$W/pnpm.args"
           for dir in backend frontend; do
-            (cd "$dir" && pnpm audit --prod --json > "$GITHUB_WORKSPACE/$W/audit-$dir.json") || true
+            # Anche le devDependencies (tool di build, es. @nestjs/cli): stesso perimetro degli
+            # alert Dependabot. Tutte le gravita': LOW/MEDIUM con versione da almeno 30 giorni.
+            (cd "$dir" && pnpm audit --json > "$GITHUB_WORKSPACE/$W/audit-$dir.json") || true
             echo "--pnpm=$dir=$W/audit-$dir.json" >> "$W/pnpm.args"
           done
           trivy image --download-db-only --quiet
@@ -152,7 +156,9 @@ jobs:
           for n in $(jq -r '.requeue[]' "$W/queue-actions.json"); do
             if [ "$DRY_RUN" = "true" ]; then
               echo "dry-run: #$n da rimettere in coda"
-            elif gh pr merge "$n" -R "$REPO"; then
+            # Con l'auto-merge gia' attivo `gh pr merge N` esce 0 senza accodare (ComunicaPA #535):
+            # disattiva e riattiva.
+            elif gh pr merge "$n" -R "$REPO" --disable-auto && gh pr merge "$n" -R "$REPO" --auto; then
               queued=$(jq -c --argjson n "$n" '. + [$n]' <<< "$queued")
             else
               echo "::warning::#$n non rimessa in coda"
