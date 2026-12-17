@@ -283,7 +283,7 @@ Apri la scheda dell'immobile o dell'impianto, tab **Costi e consumi**: quanto è
 Cosa conta:
 
 - per l'immobile, le utenze collegate direttamente e quelle collegate a un suo impianto (una volta sola); per l'impianto, le sue utenze;
-- la spesa viene dalle righe delle fatture sulle utenze, ripartita sui giorni del periodo della riga: una bolletta a cavallo di due anni conta per metà in ciascuno. I canoni del contratto fatturati senza righe sulle utenze non sono compresi;
+- la spesa viene dalle righe delle fatture sulle utenze, ripartita sui giorni del periodo della riga: una bolletta a cavallo di due anni conta per metà in ciascuno. Se il contratto ha una sola utenza (es. una linea dati), le righe senza utenza e le fatture senza righe di quel contratto sono di quell'utenza; con più utenze, i canoni fatturati senza righe sulle utenze non sono compresi;
 - le utenze senza spesa né consumo nel periodo (es. una linea gratuita) non compaiono;
 - un'utenza collegata anche ad altri immobili o impianti (icona di condivisione) è contata intera anche qui;
 - **Dati** è la quota dei giorni a carico del Comune con letture o consumi: sotto il 60% è evidenziata e il consumo del periodo è parziale. Le stime del fornitore contano come nella scheda dell'utenza.

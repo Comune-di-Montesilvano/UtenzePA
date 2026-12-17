@@ -513,3 +513,61 @@ export function perimeterEvents(m: EntityManager, ids: number[]): Promise<Utilit
     .where('e.utility_id_fk IN (:...ids) AND e.deleted = 0', { ids })
     .getMany();
 }
+
+// Contratti con una sola utenza (non cancellata): quello che fatturano senza
+// indicare l'utenza è di quell'utenza (linee dati, canoni di un solo punto).
+const singleUtilityContracts = (m: EntityManager) =>
+  m
+    .createQueryBuilder()
+    .select('cu.contract_id', 'contract_id')
+    .addSelect('MIN(cu.utility_id)', 'utility_id')
+    .from('contract_utilities', 'cu')
+    .innerJoin(Utility, 'cuu', 'cuu.id = cu.utility_id AND cuu.deleted = 0')
+    .groupBy('cu.contract_id')
+    .having('COUNT(*) = 1');
+
+// Righe senza utenza delle fatture di un contratto con una sola utenza.
+export function contractOnlyLines(m: EntityManager, ids: number[]): Promise<Row[]> {
+  return validLines(m)
+    .innerJoin(
+      `(${singleUtilityContracts(m).getQuery()})`,
+      'sc',
+      'sc.contract_id = i.contratto_id_fk',
+    )
+    .select('sc.utility_id', 'utility_id')
+    .addSelect('il.amount', 'amount')
+    .addSelect(ymd('il.period_start'), 'period_start')
+    .addSelect(ymd('il.period_end'), 'period_end')
+    .addSelect(ymd('i.invoice_date'), 'invoice_date')
+    .where('il.utility_id_fk IS NULL AND sc.utility_id IN (:...ids)', { ids })
+    .getRawMany();
+}
+
+// Fatture senza righe di un contratto con una sola utenza: il totale, nel
+// giorno della fattura.
+export function contractOnlyInvoices(m: EntityManager, ids: number[]): Promise<Row[]> {
+  const noLines = m
+    .createQueryBuilder()
+    .subQuery()
+    .select('1')
+    .from(InvoiceLine, 'x')
+    .where('x.invoice_id_fk = i.id')
+    .getQuery();
+  return m
+    .createQueryBuilder(Invoice, 'i')
+    .innerJoin(
+      `(${singleUtilityContracts(m).getQuery()})`,
+      'sc',
+      'sc.contract_id = i.contratto_id_fk',
+    )
+    .select('sc.utility_id', 'utility_id')
+    .addSelect('i.total_amount', 'amount')
+    .addSelect('NULL', 'period_start')
+    .addSelect('NULL', 'period_end')
+    .addSelect(ymd('i.invoice_date'), 'invoice_date')
+    .where(`i.deleted = 0 AND ${NOT_REJECTED_SQL('i')}`)
+    .andWhere('i.total_amount IS NOT NULL')
+    .andWhere(`NOT EXISTS ${noLines}`)
+    .andWhere('sc.utility_id IN (:...ids)', { ids })
+    .getRawMany();
+}

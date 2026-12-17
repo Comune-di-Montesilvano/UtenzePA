@@ -396,12 +396,15 @@ export class SpendingService {
     const ids = [...byId.keys()];
     if (ids.length) {
       const shared = await sharedOf(ids);
-      const [lines, consumptions, events] = await Promise.all([
+      const [direct, contractLines, contractInvoices, consumptions, events] = await Promise.all([
         q.perimeterLines(this.m, ids),
+        q.contractOnlyLines(this.m, ids),
+        q.contractOnlyInvoices(this.m, ids),
         q.perimeterConsumptions(this.m, ids),
         q.perimeterEvents(this.m, ids),
       ]);
       for (const u of byId.values()) u.shared = shared.has(u.id);
+      const lines = [...direct, ...contractLines, ...contractInvoices];
       for (const l of lines)
         byId.get(Number(l.utility_id))?.lines.push({
           amount: Number(l.amount),

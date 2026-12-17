@@ -5,6 +5,7 @@ import { SYSTEM_USER_ID } from '@apis/system-users/system-user.constants';
 import { itDataSource, resetTables } from '../../test/integration/data-source';
 import {
   insert,
+  insertContract,
   insertInvoice,
   insertInvoiceLine,
   insertPlant,
@@ -47,6 +48,8 @@ describe('Costi e consumi di immobile e impianto (integrazione)', () => {
     resetTables(ds, [
       'invoice_lines',
       'invoices',
+      'contract_utilities',
+      'contracts',
       'utility_consumptions',
       'utility_supply_events',
       'utility_plants',
@@ -125,5 +128,37 @@ describe('Costi e consumi di immobile e impianto (integrazione)', () => {
   it('dà 404 per un immobile cancellato', async () => {
     const asset = await insertAsset({ deleted: 1 });
     await expect(service.assetCosts(asset, FROM, TO)).rejects.toThrow(NotFoundException);
+  });
+
+  it('contratto con una sola utenza: righe senza utenza e fatture senza righe sono sue', async () => {
+    const asset = await insertAsset();
+    const line = await insertUtility(ds);
+    const shared = await insertUtility(ds);
+    await linkAsset(line, asset);
+    const own = await insertContract(ds);
+    await insert(ds, 'contract_utilities', { contract_id: own, utility_id: line });
+    const many = await insertContract(ds);
+    await insert(ds, 'contract_utilities', { contract_id: many, utility_id: line });
+    await insert(ds, 'contract_utilities', { contract_id: many, utility_id: shared });
+    await insertInvoiceLine(ds, await insertInvoice(ds, { contratto_id_fk: own }), 40, {
+      period_start: '2026-05-01',
+      period_end: '2026-05-31',
+    });
+    await insertInvoice(ds, {
+      contratto_id_fk: own,
+      total_amount: 25,
+      invoice_date: '2026-06-10',
+    });
+    await insertInvoiceLine(ds, await insertInvoice(ds, { contratto_id_fk: many }), 100, {
+      period_start: '2026-05-01',
+      period_end: '2026-05-31',
+    });
+    await insertInvoice(ds, {
+      contratto_id_fk: many,
+      total_amount: 70,
+      invoice_date: '2026-06-10',
+    });
+    const r = await service.assetCosts(asset, FROM, TO);
+    expect(r.total).toEqual({ spend: 65, utilities: 1 });
   });
 });
