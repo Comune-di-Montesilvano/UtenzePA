@@ -549,6 +549,15 @@ Decisione dell'utente (2026-12-02): l'anagrafica `utility_types` non serve, la f
 - Da rivedere: ~48 file backend (fabbisogno per tipo, anomalie, spesa, import PEC, contabilità, mappa) e ~36 frontend (filtro Tipo utenza, chip, pagina «Tipi utenza» e voce di menu, schede capitolo e utenza), backup/restore.
 - Installazione nuova: la migration `DefaultUtilityTypes` non serve più.
 
+## 32. Passaggio a PostgreSQL e Drizzle
+
+Decisione dell'utente (2026-12-17, issue #583 chiusa): niente MySQL 9 (migrazione dei dati senza vantaggi, la 8.4 LTS è supportata fino al 2032 circa); il passo da valutare è PostgreSQL, come comunicaPA (`postgres:18`), poi Drizzle al posto di TypeORM. Due fasi separate, mai insieme.
+
+- Perché PostgreSQL: DDL transazionale (oggi una migration interrotta lascia lo schema a metà: regole dello scratch path e del watcher), indici parziali per l'unicità tra i non cancellati (oggi indici funzionali con `synchronize: false`: `UQ_utilities_code`, `UQ_budget_chapters_destination`), tipi range ed exclusion constraint per i periodi (righe di fattura, periodi a carico, attivazioni), `generate_series` per le serie mensili, tipi rigorosi (niente troncamenti silenziosi), PostGIS se servirà alla mappa.
+- Costi: confronti case-insensitive oggi impliciti nella collation MySQL (ricerche `LIKE`, unicità di P.IVA, CF e matricola: `citext` o indici su `lower()`), SQL a mano MySQL nei `*.sql.ts` e nei `*.queries.ts` (`GROUP_CONCAT`, `DATE_FORMAT`, `IFNULL`, `DATEDIFF`, `CURDATE`, backtick), 93 migration da sostituire con una baseline PostgreSQL, modulo backup/restore (dump MySQL), trasferimento una tantum dei dati di produzione (pgloader o export/import, conteggi a confronto), job CI `migrations`, `integration` e `mysql-image`, `docker-compose.yml` e note di rilascio.
+- Primo passo: spike su un branch (baseline PostgreSQL + CI) per misurare quanto si rompe; stima 1–2 settimane.
+- Fase 2, Drizzle (o Kysely): SQL tipizzato e migration generate leggibili al posto di TypeORM (drift, `invalidWhereValuesBehavior`, entity fuori dal DataSource senza `forFeature`); un modulo alla volta, solo a PostgreSQL stabile.
+
 ## Riunione di presentazione all'ufficio (2026-10-21)
 
 Presentazione del software ai colleghi dei lavori pubblici. Accesso per ora in sola lettura per tutti (credenziali del PC, dal Cruscotto); chi inserisce cosa lo decide il dirigente in una riunione successiva. Principio condiviso: l'app diventa la fonte di verità e chi lavora su un immobile o un impianto carica i dati che recupera.
