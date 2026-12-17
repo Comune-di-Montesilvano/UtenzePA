@@ -1,4 +1,12 @@
-import { enrichHtml, enrichText, forwardHeader, forwardSubject, SupplyInfo } from './notice-enrich';
+import {
+  CHECK_NOTE,
+  checkNote,
+  enrichHtml,
+  enrichText,
+  forwardHeader,
+  forwardSubject,
+  SupplyInfo,
+} from './notice-enrich';
 
 const info = new Map<string, SupplyInfo>([
   [
@@ -133,12 +141,63 @@ describe('forwardSubject / forwardHeader', () => {
   it('header with Rome time', () => {
     const h = forwardHeader(new Date('2026-12-14T13:34:59Z'));
     expect(h.text).toBe(
-      'Avviso di e-distribuzione ricevuto il 14/12/2026 14:34. Sotto ogni fornitura UtenzePA indica cosa alimenta.\n' +
-        'e-distribuzione non sempre segnala tutti i contatori coinvolti: se nella zona dei POD indicati ci sono utenze da verificare, controlla il loro POD su https://www.e-distribuzione.it/interruzione-corrente-primo.html',
+      'Avviso di e-distribuzione ricevuto il 14/12/2026 14:34. Sotto ogni fornitura UtenzePA indica cosa alimenta.',
     );
     expect(h.html).toContain('14/12/2026 14:34');
-    expect(h.html).toContain(
+    expect(h.html).not.toContain(CHECK_NOTE);
+  });
+});
+
+describe('promemoria sotto i POD', () => {
+  const note = checkNote();
+
+  it('html: promemoria più grande con il link', () => {
+    expect(note.html).toMatch(/font-size:16px/);
+    // l'elenco dei POD di e-distribuzione sta dentro un <b>
+    expect(note.html).toMatch(/font-weight:normal/);
+    expect(note.html).toContain(
       '<a href="https://www.e-distribuzione.it/interruzione-corrente-primo.html">https://www.e-distribuzione.it/interruzione-corrente-primo.html</a>',
     );
+  });
+
+  it("html: dopo l'elenco con i POD, prima del resto", () => {
+    const out = enrichHtml(
+      '<p>Gentile Cliente,</p><ul><li>IT001E00000001 - V ROMA</li><li>IT001E00000002 - V MILANO</li></ul><p>Non esitare</p>',
+      info,
+      noLink,
+      note.html,
+    );
+    expect(out.indexOf(CHECK_NOTE)).toBeGreaterThan(out.lastIndexOf('</ul>'));
+    expect(out.indexOf(CHECK_NOTE)).toBeLessThan(out.indexOf('Non esitare'));
+    expect(out.match(new RegExp(CHECK_NOTE, 'g'))).toHaveLength(1);
+  });
+
+  it("html: senza elenco, dopo il paragrafo con l'ultimo POD", () => {
+    const out = enrichHtml('<p>IT001E00000001 - V X</p><p>Fine</p>', info, noLink, note.html);
+    expect(out.indexOf(CHECK_NOTE)).toBeLessThan(out.indexOf('<p>Fine</p>'));
+    expect(out.indexOf(CHECK_NOTE)).toBeGreaterThan(out.indexOf('Sollevamento'));
+  });
+
+  it('html: senza POD, in testa', () => {
+    expect(enrichHtml('<p>Ciao</p>', info, noLink, note.html)).toBe(note.html + '<p>Ciao</p>');
+  });
+
+  it("text: dopo il blocco dell'ultimo POD", () => {
+    const lines = enrichText(
+      'Gentile Cliente,\nIT001E00000001 - V ROMA\nNon esitare',
+      info,
+      noLink,
+      note.text,
+    ).split('\n');
+    const at = lines.findIndex((l) => l.startsWith(CHECK_NOTE));
+    expect(at).toBeGreaterThan(lines.findIndex((l) => l.includes('Utenza:')));
+    expect(lines.slice(at + 1).join('\n')).toContain('Non esitare');
+  });
+
+  it("immobile e impianto in grassetto nell'html", () => {
+    expect(enrichHtml('<li>IT001E00000001</li>', info, noLink)).toMatch(
+      /<strong>Impianto: Pompa di sollevamento/,
+    );
+    expect(enrichHtml('<li>IT001E00000002</li>', info, noLink)).toMatch(/<strong>Immobile: Scuola/);
   });
 });
