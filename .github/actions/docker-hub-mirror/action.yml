@@ -1,0 +1,22 @@
+# Pull docker.io images through mirror.gcr.io (Google's Docker Hub cache) on the runner's
+# Docker daemon. Shared GitHub runners hit Docker Hub's anonymous rate limit (429 on
+# auth.docker.io/token): the mirror serves the same digests, and the daemon falls back to
+# Docker Hub when the mirror lacks an image. Covers `docker build` (classic builder),
+# `docker pull` and `docker compose`; buildx with the docker-container driver needs
+# `buildkitd-config-inline` on setup-buildx-action instead, and `services:` start before
+# any step (their image name carries the mirror prefix).
+name: Docker Hub mirror
+description: Use mirror.gcr.io as registry mirror for docker.io on the runner daemon
+runs:
+  using: composite
+  steps:
+    - name: Registry mirror for docker.io
+      shell: bash
+      run: |
+        set -eu
+        f=/etc/docker/daemon.json
+        cfg='{}'
+        if sudo test -s "$f"; then cfg=$(sudo cat "$f"); fi
+        echo "$cfg" | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' | sudo tee "$f" >/dev/null
+        sudo systemctl restart docker
+        docker info --format 'Registry mirrors: {{.RegistryConfig.Mirrors}}'
