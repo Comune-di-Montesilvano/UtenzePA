@@ -20,6 +20,7 @@ import {
   type ParsedNotice,
 } from './notice-mail';
 import {
+  checkNote,
   enrichHtml,
   enrichText,
   forwardHeader,
@@ -381,8 +382,11 @@ export class OutageNoticesService {
     const map = known ?? (await this.supplyInfo(notice)).map;
     const link = this.linkFn();
     const header = forwardHeader(notice.date);
-    const text = `${header.text}\n\n${enrichText(notice.text, map, link)}`;
-    const html = notice.html ? header.html + enrichHtml(notice.html, map, link) : undefined;
+    const note = checkNote();
+    const text = `${header.text}\n\n${enrichText(notice.text, map, link, note.text)}`;
+    const html = notice.html
+      ? header.html + enrichHtml(notice.html, map, link, note.html)
+      : undefined;
     const subject = prefix + forwardSubject(notice.subject || 'Avviso e-distribuzione');
     const ok = await this.emailer.sendMail(to, subject, text, html, 'UtenzePA', bcc);
     return ok
