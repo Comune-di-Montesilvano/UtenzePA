@@ -46,6 +46,10 @@ overrides:
   # 4.6.6. L'SDK usa solo API presenti anche in zod 4. Togliere quando @infisical/sdk
   # dipende da zod >= 4.6.6.
   'zod@<4.6.6': ^4.6.6
+  # GHSA-8cw4-87c7-c6xx (2026-12-22, security-autofix): rimuovere quando il padre si aggiorna
+  'csv-parse@4.16.3': 7.0.2
+  # GHSA-wp8c-jm64-5g84 (2026-12-22, security-autofix): rimuovere quando il padre si aggiorna
+  'parse5@7.3.0': 8.1.1
 allowBuilds:
   bcrypt: true
   protobufjs: true
