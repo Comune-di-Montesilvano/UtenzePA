@@ -52,6 +52,9 @@ services:
       - BACKUP_KEEP_MONTHLY=${BACKUP_KEEP_MONTHLY:-12}
       - BACKUP_KEEP_YEARLY=${BACKUP_KEEP_YEARLY:-0}
       - BACKUP_MAX_SIZE_MB=${BACKUP_MAX_SIZE_MB:-20480}
+      # Collegamento con ProntoPA (segnalazioni) — vuoto = spento
+      - PRONTOPA_URL=${PRONTOPA_URL:-}
+      - PRONTOPA_TOKEN=${PRONTOPA_TOKEN:-}
       # Import fatture dalla PEC dello SDI (IMAP in sola lettura) — host vuoto = non configurato
       - PEC_IMAP_HOST=${PEC_IMAP_HOST:-}
       - PEC_IMAP_PORT=${PEC_IMAP_PORT:-993}

@@ -31,6 +31,7 @@ import {Utility} from '../utilities/entity/utility.entity';
 import {LocationMapComponent} from '../../core/components/location-map.component';
 import {PhotoGalleryComponent} from '../../core/components/photo-gallery.component';
 import {EntityHistoryComponent} from '../../core/components/entity-history.component';
+import {ProntopaReportsComponent} from '../../core/components/prontopa-reports.component';
 import {PhotosService} from '../../services/photos.service';
 import {ICON_FALLBACK} from '../../core/helpers/material-icons';
 import {UtilityTypesService} from '../utility-types/utility-types.service';
@@ -109,7 +110,7 @@ interface UtilityTypeButton {
     MatTabsModule, MatTooltipModule, MatIconModule, MatExpansionModule, OnlyNumbersDirective, LatitudeInputDirective,
     LongitudeInputDirective, LocationMapComponent, PhotoGalleryComponent, EntityHistoryComponent,
     EntitySheetComponent, StatusBadgeComponent, TabLabelComponent, PreviewCardComponent, LinkedTableComponent, FilterableSelectComponent,
-    PerimeterCostsTabComponent,
+    PerimeterCostsTabComponent, ProntopaReportsComponent,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './asset-edit-dialog.component.html',

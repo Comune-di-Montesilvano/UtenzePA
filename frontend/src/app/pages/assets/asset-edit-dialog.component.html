@@ -82,6 +82,10 @@
           </div>
         </div>
 
+        @if (!isNew && data.item.id) {
+          <app-prontopa-reports type="asset" [entityId]="data.item.id"></app-prontopa-reports>
+        }
+
         <div class="sheet-section-title"><mat-icon>place</mat-icon>Indirizzo e posizione</div>
         <div class="sheet-location">
           <div class="sheet-grid">
