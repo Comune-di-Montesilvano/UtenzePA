@@ -16,6 +16,7 @@ import {MatProgressBarModule} from '@angular/material/progress-bar';
 import {LocationMapComponent} from '../../core/components/location-map.component';
 import {PhotoGalleryComponent} from '../../core/components/photo-gallery.component';
 import {EntityHistoryComponent} from '../../core/components/entity-history.component';
+import {ProntopaReportsComponent} from '../../core/components/prontopa-reports.component';
 import {TOption} from '../../core/types/option.interface';
 import {normalizeToponym, toponymOptions} from '../../core/helpers/toponym';
 import {AssetService} from '../assets/asset.service';
@@ -115,7 +116,7 @@ const toDate = (iso?: string | null): Date | null => {
     LocationMapComponent, PhotoGalleryComponent, EntityHistoryComponent,
     PlantInspectionsTabComponent, PlantFireEquipmentTabComponent,
     EntitySheetComponent, StatusBadgeComponent, TabLabelComponent, PreviewCardComponent, LinkedTableComponent,
-    PerimeterCostsTabComponent],
+    PerimeterCostsTabComponent, ProntopaReportsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './plant-edit-dialog.component.html',
 })

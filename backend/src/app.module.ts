@@ -45,6 +45,7 @@ import { ThirdPartiesModule } from '@apis/third-parties/third-parties.module';
 import { BackupModule } from '@apis/backup/backup.module';
 import { PhotosModule } from '@apis/photos/photos.module';
 import { ContractsModule } from '@apis/contracts/contracts.module';
+import { ProntopaModule } from '@apis/prontopa/prontopa.module';
 import { AuditLogModule } from '@apis/audit-log/audit-log.module';
 
 @Module({
@@ -93,6 +94,7 @@ import { AuditLogModule } from '@apis/audit-log/audit-log.module';
     BackupModule,
     PhotosModule,
     ContractsModule,
+    ProntopaModule,
   ],
   controllers: [AppController],
   providers: [

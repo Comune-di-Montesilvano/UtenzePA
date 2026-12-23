@@ -67,6 +67,10 @@
           </div>
         </div>
 
+        @if (plant?.id; as plantId) {
+          <app-prontopa-reports type="plant" [entityId]="plantId"></app-prontopa-reports>
+        }
+
         <div class="sheet-section-title"><mat-icon>place</mat-icon>Indirizzo e posizione</div>
         <div class="sheet-location">
           <div class="sheet-grid">
