@@ -176,10 +176,18 @@
           }
         }
       ],
+      "/node_modules/\\.pnpm/(domutils|domhandler|domelementtype|dom-serializer|entities)@[^/]+/node_modules/.*\\.js$": [
+        "ts-jest",
+        {
+          "tsconfig": {
+            "allowJs": true
+          }
+        }
+      ],
       "^.+\\.(t|j)s$": "ts-jest"
     },
     "transformIgnorePatterns": [
-      "/node_modules/\\.pnpm/(?!(@nestjs\\+passport@|@nestjs\\+jwt@))"
+      "/node_modules/\\.pnpm/(?!(@nestjs\\+passport@|@nestjs\\+jwt@|domutils@|domhandler@|domelementtype@|dom-serializer@|entities@))"
     ],
     "testPathIgnorePatterns": [
       "/node_modules/",
