@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, inject, OnInit, QueryList, ViewChild, ViewChildren} from '@angular/core';
+import {ChangeDetectionStrategy, Component, inject, OnInit, QueryList, signal, ViewChild, ViewChildren} from '@angular/core';
 import {FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators} from '@angular/forms';
 import {MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef} from '@angular/material/dialog';
 import {MatExpansionModule} from '@angular/material/expansion';
@@ -31,7 +31,7 @@ import {Utility} from '../utilities/entity/utility.entity';
 import {LocationMapComponent} from '../../core/components/location-map.component';
 import {PhotoGalleryComponent} from '../../core/components/photo-gallery.component';
 import {EntityHistoryComponent} from '../../core/components/entity-history.component';
-import {ProntopaReportsComponent} from '../../core/components/prontopa-reports.component';
+import {OpenReportsState, ProntopaReportsComponent, ProntopaReportsService} from '../../core/components/prontopa-reports.component';
 import {PhotosService} from '../../services/photos.service';
 import {ICON_FALLBACK} from '../../core/helpers/material-icons';
 import {UtilityTypesService} from '../utility-types/utility-types.service';
@@ -146,6 +146,7 @@ export class AssetEditDialogComponent implements OnInit {
   private plantService = inject(PlantService);
   private grantService = inject(UtilizerGrantService);
   private navigator = inject(EntityNavigatorService);
+  private prontopaReports = inject(ProntopaReportsService);
   private complexService = inject(ComplexService);
   private dialog = inject(MatDialog);
   protected data = inject<EditDialogData<Asset>>(MAT_DIALOG_DATA);
@@ -156,6 +157,8 @@ export class AssetEditDialogComponent implements OnInit {
   isNew = this.data.mode === 'create';
   // Tab Documenti: allegati + atti collegati (si aggiorna alla prima apertura).
   documentCount: number | null = null;
+  // Tab Segnalazioni: null finché non arriva la risposta o se il collegamento è spento.
+  readonly prontopa = signal<OpenReportsState | null>(null);
   private spendingService = inject(SpendingService);
   // Impostazione dell'ente: catasto senza sezioni = colonna nascosta.
   readonly withSection = inject(BrandingService).current().cadastral_sections !== false;
@@ -349,6 +352,7 @@ export class AssetEditDialogComponent implements OnInit {
       });
       this.loadPlants();
       this.loadGrants();
+      this.prontopaReports.openReports('asset', this.data.item.id).subscribe(r => this.prontopa.set(r));
     }
   }
 

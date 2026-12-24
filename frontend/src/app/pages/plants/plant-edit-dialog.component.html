@@ -67,10 +67,6 @@
           </div>
         </div>
 
-        @if (plant?.id; as plantId) {
-          <app-prontopa-reports type="plant" [entityId]="plantId"></app-prontopa-reports>
-        }
-
         <div class="sheet-section-title"><mat-icon>place</mat-icon>Indirizzo e posizione</div>
         <div class="sheet-location">
           <div class="sheet-grid">
@@ -431,6 +427,17 @@
           (open)="openUtility($event.id)">
         </app-linked-table>
       </mat-tab>
+
+      @if (prontopa(); as p) {
+        <mat-tab aria-label="Segnalazioni">
+          <ng-template mat-tab-label>
+            <app-tab-label icon="report_problem" label="Segnalazioni" [count]="p.reports?.open" tone="warn"></app-tab-label>
+          </ng-template>
+          <ng-template matTabContent>
+            <app-prontopa-reports [reports]="p.reports"></app-prontopa-reports>
+          </ng-template>
+        </mat-tab>
+      }
 
       @if (plant) {
       <mat-tab aria-label="Costi e consumi">
