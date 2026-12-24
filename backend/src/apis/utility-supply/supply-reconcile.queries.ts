@@ -13,9 +13,9 @@ function covering(m: EntityManager): SelectQueryBuilder<ObjectLiteral> {
   return m
     .createQueryBuilder()
     .from('utility_assets', 'ua')
-    .innerJoin('assets', 'a', 'a.id = ua.asset_id AND a.deleted = 0')
+    .innerJoin('assets', 'a', 'a.id = ua.asset_id AND a.deleted = false')
     .innerJoin('utilizer_grant_assets', 'uga', 'uga.asset_id = ua.asset_id')
-    .innerJoin('utilities', 'u', 'u.id = ua.utility_id AND u.deleted = 0');
+    .innerJoin('utilities', 'u', 'u.id = ua.utility_id AND u.deleted = false');
 }
 
 // Utenze coperte dal contratto tramite i suoi immobili, in ordine di id.
@@ -36,7 +36,7 @@ export async function coveringGrantIds(m: EntityManager, utilityId: number): Pro
     .innerJoin(
       'utilizer_grant',
       'g',
-      'g.id = uga.utilizer_grant_id AND g.deleted = 0 AND g.direction = :active',
+      'g.id = uga.utilizer_grant_id AND g.deleted = false AND g.direction = :active',
       { active: ContractDirection.ACTIVE },
     )
     .select('uga.utilizer_grant_id', 'id')
@@ -93,7 +93,7 @@ export function activeDirectionGrant(
   return m
     .getRepository(UtilizerGrant)
     .createQueryBuilder('g')
-    .where('g.id = :grantId AND g.deleted = 0 AND g.direction = :active', {
+    .where('g.id = :grantId AND g.deleted = false AND g.direction = :active', {
       grantId,
       active: ContractDirection.ACTIVE,
     })
@@ -110,7 +110,7 @@ export function liveParties(
     .select('gp.utilizer_grant_id', 'utilizer_grant_id')
     .addSelect('gp.third_party_id', 'third_party_id')
     .from('utilizer_grant_parties', 'gp')
-    .innerJoin('third_parties', 'tp', 'tp.id = gp.third_party_id AND tp.deleted = 0')
+    .innerJoin('third_parties', 'tp', 'tp.id = gp.third_party_id AND tp.deleted = false')
     .where('gp.utilizer_grant_id IN (:...grantIds)', { grantIds })
     .getRawMany();
 }

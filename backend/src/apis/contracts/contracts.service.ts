@@ -60,7 +60,7 @@ export class ContractsService extends BaseService<Contract, CreateContractDto, U
         qb.innerJoin(
           `${alias}.utilities`,
           'typed_utility',
-          'typed_utility.utility_type_id_fk = :utilityTypeId AND typed_utility.deleted = 0',
+          'typed_utility.utility_type_id_fk = :utilityTypeId AND typed_utility.deleted = false',
           { utilityTypeId: filters.utility_type_id_fk },
         );
       }
@@ -82,7 +82,7 @@ export class ContractsService extends BaseService<Contract, CreateContractDto, U
       }
       if (filters.missing_cig) {
         qb.andWhere(
-          `TRIM(IFNULL(${alias}.cig_contract, '')) = '' AND ${alias}.contract_kind = '${ContractKind.STANDARD}' AND ${NOT_DRAFT_SQL(alias)}`,
+          `TRIM(COALESCE(${alias}.cig_contract, '')) = '' AND ${alias}.contract_kind = '${ContractKind.STANDARD}' AND ${NOT_DRAFT_SQL(alias)}`,
         );
       }
       if (filters.closed !== undefined) {
@@ -117,7 +117,7 @@ export class ContractsService extends BaseService<Contract, CreateContractDto, U
     if (!normalized) return;
     const qb = this.repo
       .createQueryBuilder('c')
-      .where('c.deleted = 0')
+      .where('c.deleted = false')
       .andWhere('LOWER(c.cig_contract) LIKE :cig', { cig: `%${normalized}%` });
     if (excludeId !== null) qb.andWhere('c.id <> :excludeId', { excludeId });
     const conflict = (await qb.getMany()).find(

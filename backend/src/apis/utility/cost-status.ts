@@ -142,5 +142,5 @@ export function isInCharge(u: InChargeInput): boolean {
 }
 
 export function inChargeSql(alias = 'Utility'): string {
-  return `(${alias}.supply_active = 1 AND ${alias}.transferred_to_third_party_id IS NULL)`;
+  return `(${alias}.supply_active = true AND ${alias}.transferred_to_third_party_id IS NULL)`;
 }

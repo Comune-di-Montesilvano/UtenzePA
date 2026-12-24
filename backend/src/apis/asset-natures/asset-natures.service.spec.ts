@@ -42,7 +42,7 @@ describe('AssetNaturesService', () => {
     expect(qb.leftJoinAndSelect).toHaveBeenCalledWith(
       'asset_natures.functions',
       'functions',
-      'functions.deleted = 0',
+      'functions.deleted = false',
     );
   });
 
