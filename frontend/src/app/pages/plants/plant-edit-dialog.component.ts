@@ -1,6 +1,6 @@
 import {destinationOptions, SpendingDestinationService} from '../spending-destinations/spending-destination.service';
 import {FilterableSelectComponent} from '../../core/components/filterable-select.component';
-import {ChangeDetectionStrategy, Component, inject, OnInit, QueryList, ViewChild, ViewChildren} from '@angular/core';
+import {ChangeDetectionStrategy, Component, inject, OnInit, QueryList, signal, ViewChild, ViewChildren} from '@angular/core';
 import {FormBuilder, ReactiveFormsModule, Validators} from '@angular/forms';
 import {HttpErrorResponse} from '@angular/common/http';
 import {MAT_DIALOG_DATA, MatDialogModule, MatDialogRef} from '@angular/material/dialog';
@@ -16,7 +16,7 @@ import {MatProgressBarModule} from '@angular/material/progress-bar';
 import {LocationMapComponent} from '../../core/components/location-map.component';
 import {PhotoGalleryComponent} from '../../core/components/photo-gallery.component';
 import {EntityHistoryComponent} from '../../core/components/entity-history.component';
-import {ProntopaReportsComponent} from '../../core/components/prontopa-reports.component';
+import {OpenReportsState, ProntopaReportsComponent, ProntopaReportsService} from '../../core/components/prontopa-reports.component';
 import {TOption} from '../../core/types/option.interface';
 import {normalizeToponym, toponymOptions} from '../../core/helpers/toponym';
 import {AssetService} from '../assets/asset.service';
@@ -126,6 +126,7 @@ export class PlantEditDialogComponent implements OnInit {
   private assetService = inject(AssetService);
   private utilityService = inject(UtilityService);
   private navigator = inject(EntityNavigatorService);
+  private prontopaReports = inject(ProntopaReportsService);
   private attachmentService = inject(AttachmentService);
   private actService = inject(ActService);
   private photosService = inject(PhotosService);
@@ -149,6 +150,8 @@ export class PlantEditDialogComponent implements OnInit {
   readonly canEdit = isEditorRole(inject(AuthService).getCurrentUser()?.role);
   // Tab Documenti: allegati + atti collegati (si aggiorna alla prima apertura).
   documentCount: number | null = null;
+  // Tab Segnalazioni: null finché non arriva la risposta o se il collegamento è spento.
+  readonly prontopa = signal<OpenReportsState | null>(null);
   photoCount: number | null = null;
 
   plant: Plant | null = null;
@@ -259,7 +262,10 @@ export class PlantEditDialogComponent implements OnInit {
     }
     this.loadAssets();
     this.loadUtilities();
-    if (this.data.plantId) this.load(this.data.plantId);
+    if (this.data.plantId) {
+      this.load(this.data.plantId);
+      this.prontopaReports.openReports('plant', this.data.plantId).subscribe(r => this.prontopa.set(r));
+    }
   }
 
   private loadAssets(): void {
