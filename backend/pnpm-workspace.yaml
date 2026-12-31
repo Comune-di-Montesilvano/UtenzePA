@@ -52,6 +52,10 @@ overrides:
   'parse5@7.3.0': 8.1.1
   # GHSA-42h4-gpjh-8xhf GHSA-qx47-vpjg-465w GHSA-f3vc-4w2g-4762 GHSA-5pwf-qwq7-cwxj GHSA-pvqx-4ghw-x6gp GHSA-67qx-9g9r-35qr (2026-12-23, security-autofix): rimuovere quando il padre si aggiorna
   'domutils@3.2.2': 4.1.1
+  # GHSA-8862-65x6-997w GHSA-25qv-j4h4-x525 (2026-12-31, security-autofix): rimuovere quando il padre si aggiorna
+  'ws@8.23.2': 8.23.4
+  # GHSA-8862-65x6-997w GHSA-25qv-j4h4-x525 (2026-12-31, security-autofix): rimuovere quando il padre si aggiorna
+  'ws@7.5.15': 7.5.16
 allowBuilds:
   bcrypt: true
   protobufjs: true
