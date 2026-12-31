@@ -196,7 +196,7 @@ overrides:
   follow-redirects@<1.16.2: ^1.16.2
   multer@<2.5.0: ^2.5.0
   playwright@<1.56.1: ^1.56.1
-  tar: ^8.0.4
+  tar: ^8.2.2
   cron: 4.4.2
   undici@<7.19.0: ^7.19.0
   zod@<4.6.6: ^4.6.6
@@ -322,8 +322,8 @@ importers:
         specifier: ^7.8.2
         version: 7.8.2
       tar:
-        specifier: ^8.0.4
-        version: 8.1.9
+        specifier: ^8.2.2
+        version: 8.2.3
       typeorm:
         specifier: ^1.1.4
         version: 1.1.4(mysql2@3.27.0(@types/node@26.6.12))(supports-color@8.1.1)(ts-node@10.9.2(@types/node@26.6.12)(typescript@5.9.3))
@@ -5642,8 +5642,8 @@ packages:
     resolution: {integrity: sha512-PLvwBVHOkT+I3o03s88ZTNf9xid1+7kS5qGKxIXUsC8iEfpmvRYCzptLiajDcpbS8tVmMUlAFQk9NdgF1UUQWA==}
     engines: {node: '>=6'}
 
-  tar@8.1.9:
-    resolution: {integrity: sha512-Plyss5boVYRxjz6MJKWsEvXdCsIHqIheY/E/ZqbNIbsPhh0IBIvfumnSHzjeZT3tNV3k5+37+YR5sGoFi9ZIBg==}
+  tar@8.2.3:
+    resolution: {integrity: sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ==}
     engines: {node: '>=22'}
 
   tdigest@0.1.3:
@@ -12233,7 +12233,7 @@ snapshots:
 
   tapable@2.3.6: {}
 
-  tar@8.1.9: {}
+  tar@8.2.3: {}
 
   tdigest@0.1.3:
     dependencies:
