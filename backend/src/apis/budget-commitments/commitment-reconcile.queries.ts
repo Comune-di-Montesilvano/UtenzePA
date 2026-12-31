@@ -24,7 +24,7 @@ export async function sharingContracts(m: EntityManager, ids: number[]): Promise
       .createQueryBuilder()
       .select('DISTINCT b2.contract_id', 'contract_id')
       .from('budget_commitment_contracts', 'b1')
-      .innerJoin(BudgetCommitment, 'bc', 'bc.id = b1.commitment_id AND bc.deleted = 0')
+      .innerJoin(BudgetCommitment, 'bc', 'bc.id = b1.commitment_id AND bc.deleted = false')
       .innerJoin('budget_commitment_contracts', 'b2', 'b2.commitment_id = b1.commitment_id')
       .where('b1.contract_id IN (:...ids)', { ids })
       .getRawMany(),
@@ -61,7 +61,7 @@ export function contractCommitmentYears(m: EntityManager, ids: number[]): Promis
           .where('bcc.commitment_id = bc.id'),
       'contract_ids',
     )
-    .where('bc.deleted = 0')
+    .where('bc.deleted = false')
     .andWhere(`EXISTS ${linked}`, { ids })
     .getRawMany();
 }
@@ -131,7 +131,7 @@ export function reconcileInvoices(
           .limit(1),
       'auto_share',
     )
-    .where(`i.deleted = 0 AND ${NOT_REJECTED_SQL('i')}`)
+    .where(`i.deleted = false AND ${NOT_REJECTED_SQL('i')}`)
     .andWhere(`(i.contratto_id_fk IN (:...contracts) OR EXISTS ${fixedOn})`)
     .setParameters({ auto: AUTO, contracts, commitmentIds })
     .getRawMany();

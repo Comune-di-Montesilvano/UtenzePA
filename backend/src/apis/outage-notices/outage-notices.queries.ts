@@ -46,7 +46,7 @@ export async function supplyInfo(
     .addSelect(['u.meter_number AS meter_number', 'u.disconnectable AS disconnectable'])
     .from('utilities', 'u')
     .where('u.utility_id IN (:...pods)', { pods })
-    .andWhere('u.deleted = 0')
+    .andWhere('u.deleted = false')
     .orderBy('u.id', 'ASC')
     .getRawMany();
   if (!utilities.length) return out;
@@ -58,9 +58,13 @@ export async function supplyInfo(
     .addSelect(['a.address AS address', 'a.civic_number AS civic_number'])
     .addSelect(['f.name AS fn', 'd.name AS destination', 'a.specific_details AS details'])
     .from('utility_assets', 'ua')
-    .innerJoin('assets', 'a', 'a.id = ua.asset_id AND a.deleted = 0')
+    .innerJoin('assets', 'a', 'a.id = ua.asset_id AND a.deleted = false')
     .leftJoin('asset_functions', 'f', 'f.id = a.function_id')
-    .leftJoin('spending_destinations', 'd', 'd.id = a.spending_destination_id AND d.deleted = 0')
+    .leftJoin(
+      'spending_destinations',
+      'd',
+      'd.id = a.spending_destination_id AND d.deleted = false',
+    )
     .where('ua.utility_id IN (:...ids)', { ids })
     .orderBy('a.asset_name', 'ASC')
     .getRawMany();
@@ -71,8 +75,12 @@ export async function supplyInfo(
     .addSelect(['p.toponym AS toponym', 'p.address AS address', 'p.civic_number AS civic_number'])
     .addSelect(['d.name AS destination', 'p.notes AS notes'])
     .from('utility_plants', 'up')
-    .innerJoin('plants', 'p', 'p.id = up.plant_id AND p.deleted = 0')
-    .leftJoin('spending_destinations', 'd', 'd.id = p.spending_destination_id AND d.deleted = 0')
+    .innerJoin('plants', 'p', 'p.id = up.plant_id AND p.deleted = false')
+    .leftJoin(
+      'spending_destinations',
+      'd',
+      'd.id = p.spending_destination_id AND d.deleted = false',
+    )
     .where('up.utility_id IN (:...ids)', { ids })
     .orderBy('p.name', 'ASC')
     .getRawMany();
@@ -83,7 +91,7 @@ export async function supplyInfo(
         .createQueryBuilder()
         .select(['pa.plant_id AS plant_id', 'a.asset_name AS name'])
         .from('plant_assets', 'pa')
-        .innerJoin('assets', 'a', 'a.id = pa.asset_id AND a.deleted = 0')
+        .innerJoin('assets', 'a', 'a.id = pa.asset_id AND a.deleted = false')
         .where('pa.plant_id IN (:...plantIds)', { plantIds })
         .orderBy('a.asset_name', 'ASC')
         .getRawMany()

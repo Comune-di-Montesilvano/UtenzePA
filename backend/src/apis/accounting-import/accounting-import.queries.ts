@@ -144,7 +144,7 @@ export async function clearTable(
 export function suppliersInScope(m: EntityManager): Promise<{ id: number; vat: string }[]> {
   return thirdParties(m)
     .andWhere(
-      `EXISTS (SELECT 1 FROM contracts c WHERE c.supplier_id_fk = t.id AND c.deleted = 0 AND ${NOT_DRAFT_SQL('c')})`,
+      `EXISTS (SELECT 1 FROM contracts c WHERE c.supplier_id_fk = t.id AND c.deleted = false AND ${NOT_DRAFT_SQL('c')})`,
     )
     .getRawMany();
 }
@@ -160,7 +160,7 @@ const thirdParties = (m: EntityManager) =>
     .select('t.id', 'id')
     .addSelect(PARTY_VAT, 'vat')
     .from('third_parties', 't')
-    .where(`t.deleted = 0 AND ${PARTY_VAT} IS NOT NULL`);
+    .where(`t.deleted = false AND ${PARTY_VAT} IS NOT NULL`);
 
 export function liveChapters(
   m: EntityManager,
@@ -179,7 +179,7 @@ export function contractsWithCig(
     .createQueryBuilder()
     .select(['c.id AS id', 'c.supplier_id_fk AS supplier_id_fk', 'c.cig_contract AS cig_contract'])
     .from('contracts', 'c')
-    .where(`c.deleted = 0 AND ${NOT_DRAFT_SQL('c')} AND c.cig_contract IS NOT NULL`)
+    .where(`c.deleted = false AND ${NOT_DRAFT_SQL('c')} AND c.cig_contract IS NOT NULL`)
     .getRawMany();
 }
 
@@ -200,7 +200,7 @@ export function liveSpending(m: EntityManager): Promise<CurrentSpending[]> {
         'source',
       ].map((c) => `s.${c} AS ${c}`),
     )
-    .where('s.deleted = 0')
+    .where('s.deleted = false')
     .getRawMany();
 }
 
@@ -227,7 +227,7 @@ export function liquidatedByChapter(
         .map((k) => `c.${k} = l.${k}`)
         .join(' AND '),
     )
-    .where('l.cancelled = 0')
+    .where('l.cancelled = false')
     .groupBy('c.chapter')
     .addGroupBy('c.article')
     .addGroupBy('l.fiscal_year')
@@ -350,7 +350,7 @@ export function numberedCommitments(m: EntityManager): Promise<Row[]> {
     .getRepository(BudgetCommitment)
     .createQueryBuilder('bc')
     .select(['id', ...COMMITMENT_KEY].map((c) => `bc.${c} AS ${c}`))
-    .where('bc.deleted = 0 AND bc.commitment_num IS NOT NULL')
+    .where('bc.deleted = false AND bc.commitment_num IS NOT NULL')
     .getRawMany();
 }
 
@@ -361,7 +361,7 @@ export function numberedCommitmentYears(m: EntityManager): Promise<Row[]> {
     .createQueryBuilder('y')
     .innerJoin(BudgetCommitment, 'bc', 'bc.id = y.commitment_id')
     .select(['y.commitment_id AS commitment_id', 'y.fiscal_year AS fiscal_year'])
-    .where('bc.deleted = 0 AND bc.commitment_num IS NOT NULL')
+    .where('bc.deleted = false AND bc.commitment_num IS NOT NULL')
     .getRawMany();
 }
 
@@ -371,7 +371,7 @@ export function accountingCommitments(m: EntityManager): Promise<Row[]> {
     .getRepository(BudgetCommitment)
     .createQueryBuilder('bc')
     .select(['id', ...COMMITMENT_KEY].map((c) => `bc.${c} AS ${c}`))
-    .where('bc.deleted = 0 AND bc.source = :source', { source: RecordSource.ACCOUNTING })
+    .where('bc.deleted = false AND bc.source = :source', { source: RecordSource.ACCOUNTING })
     .getRawMany();
 }
 
@@ -427,7 +427,7 @@ const accountingShares = (m: EntityManager) =>
     .getRepository(InvoiceCommitmentShare)
     .createQueryBuilder('s')
     .innerJoin(Invoice, 'i', 'i.id = s.invoice_id_fk')
-    .where('s.source = :source AND i.deleted = 0', { source: RecordSource.ACCOUNTING });
+    .where('s.source = :source AND i.deleted = false', { source: RecordSource.ACCOUNTING });
 
 // Contratti delle fatture pagate, per impegno.
 export function paidContracts(m: EntityManager): Promise<Row[]> {
@@ -462,7 +462,7 @@ export function matchableInvoices(m: EntityManager): Promise<Row[]> {
     .addSelect(ymd('i.invoice_date'), 'invoice_date')
     .addSelect('i.sdi_identifier', 'sdi_identifier')
     .leftJoin('third_parties', 't', 't.id = i.supplier_id_fk')
-    .where(`i.deleted = 0 AND ${NOT_REJECTED_SQL('i')}`)
+    .where(`i.deleted = false AND ${NOT_REJECTED_SQL('i')}`)
     .getRawMany();
 }
 
@@ -481,7 +481,7 @@ export function paymentInvoices(m: EntityManager): Promise<Row[]> {
     .createQueryBuilder('i')
     .select(['i.id AS id', 'i.total_amount AS total_amount', 'i.payment_status AS payment_status'])
     .addSelect(ymd('i.invoice_date'), 'invoice_date')
-    .addSelect(`(i.deleted = 1 OR NOT ${NOT_REJECTED_SQL('i')})`, 'excluded')
+    .addSelect(`(i.deleted = true OR NOT ${NOT_REJECTED_SQL('i')})`, 'excluded')
     .addSelect(ymd('i.paid_on'), 'paid_on')
     .getRawMany();
 }

@@ -14,12 +14,12 @@ type Row = Record<string, unknown>;
 export function derivationUtilities(m: EntityManager): Promise<Row[]> {
   return m
     .createQueryBuilder(Utility, 'u')
-    .leftJoin(UtilityType, 't', 't.id = u.utility_type_id_fk AND t.deleted = 0')
+    .leftJoin(UtilityType, 't', 't.id = u.utility_type_id_fk AND t.deleted = false')
     .select('u.id', 'id')
     .addSelect('t.hard_type', 'hard_type')
     .addSelect('u.budget_chapter_code_fk', 'chapter_id')
     .addSelect('u.chapter_source', 'source')
-    .where('u.deleted = 0')
+    .where('u.deleted = false')
     .getRawMany();
 }
 
@@ -28,8 +28,8 @@ export function assetDestinations(m: EntityManager, utilityId?: number): Promise
   const qb = m
     .createQueryBuilder()
     .from('utility_assets', 'ua')
-    .innerJoin(Asset, 'a', 'a.id = ua.asset_id AND a.deleted = 0')
-    .innerJoin(SpendingDestination, 'd', 'd.id = a.spending_destination_id AND d.deleted = 0')
+    .innerJoin(Asset, 'a', 'a.id = ua.asset_id AND a.deleted = false')
+    .innerJoin(SpendingDestination, 'd', 'd.id = a.spending_destination_id AND d.deleted = false')
     .select('ua.utility_id', 'utility_id')
     .addSelect('d.id', 'destination_id')
     .addSelect('a.id', 'link_id')
@@ -43,8 +43,8 @@ export function plantDestinations(m: EntityManager, utilityId?: number): Promise
   const qb = m
     .createQueryBuilder()
     .from('utility_plants', 'up')
-    .innerJoin(Plant, 'p', 'p.id = up.plant_id AND p.deleted = 0')
-    .innerJoin(SpendingDestination, 'd', 'd.id = p.spending_destination_id AND d.deleted = 0')
+    .innerJoin(Plant, 'p', 'p.id = up.plant_id AND p.deleted = false')
+    .innerJoin(SpendingDestination, 'd', 'd.id = p.spending_destination_id AND d.deleted = false')
     .select('up.utility_id', 'utility_id')
     .addSelect('d.id', 'destination_id')
     .addSelect('p.id', 'link_id')
@@ -58,10 +58,10 @@ export function plantAssetDestinations(m: EntityManager, utilityId?: number): Pr
   const qb = m
     .createQueryBuilder()
     .from('utility_plants', 'up')
-    .innerJoin(Plant, 'p', 'p.id = up.plant_id AND p.deleted = 0')
+    .innerJoin(Plant, 'p', 'p.id = up.plant_id AND p.deleted = false')
     .innerJoin('plant_assets', 'pa', 'pa.plant_id = p.id')
-    .innerJoin(Asset, 'a', 'a.id = pa.asset_id AND a.deleted = 0')
-    .innerJoin(SpendingDestination, 'd', 'd.id = a.spending_destination_id AND d.deleted = 0')
+    .innerJoin(Asset, 'a', 'a.id = pa.asset_id AND a.deleted = false')
+    .innerJoin(SpendingDestination, 'd', 'd.id = a.spending_destination_id AND d.deleted = false')
     .select('up.utility_id', 'utility_id')
     .addSelect('d.id', 'destination_id')
     .addSelect('p.id', 'link_id')
@@ -79,7 +79,7 @@ export function utilityChapterRow(m: EntityManager, utilityId: number): Promise<
     .addSelect('u.budget_chapter_code_fk', 'chapter_id')
     .addSelect('u.chapter_source', 'source')
     .addSelect("CONCAT(b.chapter_code, '/', b.article)", 'chapter_label')
-    .where('u.id = :utilityId AND u.deleted = 0', { utilityId })
+    .where('u.id = :utilityId AND u.deleted = false', { utilityId })
     .getRawOne();
 }
 
@@ -97,11 +97,11 @@ export function destinationName(m: EntityManager, id: number): Promise<Row | und
 export function destinationChapters(m: EntityManager): Promise<Row[]> {
   return m
     .createQueryBuilder(BudgetChapter, 'b')
-    .innerJoin(SpendingDestination, 'd', 'd.id = b.spending_destination_id AND d.deleted = 0')
+    .innerJoin(SpendingDestination, 'd', 'd.id = b.spending_destination_id AND d.deleted = false')
     .select('b.id', 'id')
     .addSelect('b.spending_destination_id', 'destination_id')
     .addSelect('b.hard_type', 'hard_type')
-    .where('b.deleted = 0')
+    .where('b.deleted = false')
     .getRawMany();
 }
 

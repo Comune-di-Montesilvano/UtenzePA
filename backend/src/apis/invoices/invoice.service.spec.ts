@@ -598,9 +598,12 @@ describe('InvoicesService', () => {
         'SUM(COALESCE(Invoice.total_amount, Invoice.net_amount_excl_vat))',
         'total',
       );
-      expect(qb.andWhere).toHaveBeenCalledWith('MONTH(Invoice.invoice_date) = :month', {
-        month: new Date().getMonth() + 1,
-      });
+      expect(qb.andWhere).toHaveBeenCalledWith(
+        'EXTRACT(MONTH FROM Invoice.invoice_date) = :month',
+        {
+          month: new Date().getMonth() + 1,
+        },
+      );
       expect(qb.andWhere).toHaveBeenCalledWith(
         "(Invoice.sdi_status IS NULL OR Invoice.sdi_status <> 'REJECTED')",
       );

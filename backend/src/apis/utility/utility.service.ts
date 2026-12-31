@@ -176,7 +176,7 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
                   'rn',
                 )
                 .from('contract_utilities', 'cu')
-                .innerJoin('contracts', 'c', 'c.id = cu.contract_id AND c.deleted = 0')
+                .innerJoin('contracts', 'c', 'c.id = cu.contract_id AND c.deleted = false')
                 .where(CURRENT_CONTRACT_FILTER),
             'ranked',
           )
@@ -192,7 +192,7 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     qb.leftJoin(
       'currentContract.consipAgreement',
       'currentConsipAgreement',
-      'currentConsipAgreement.deleted = 0',
+      'currentConsipAgreement.deleted = false',
     );
   }
 
@@ -292,22 +292,26 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     qb.leftJoinAndSelect('Utility.created_by', 'created_by');
     qb.leftJoinAndSelect('Utility.updated_by', 'updated_by');
     qb.leftJoinAndSelect('Utility.transferredTo', 'transferredTo');
-    qb.leftJoinAndSelect('Utility.utilityType', 'utilityType', 'utilityType.deleted = 0');
-    qb.leftJoinAndSelect('Utility.assets', 'assets', 'assets.deleted = 0');
-    qb.leftJoinAndSelect('Utility.plants', 'plants', 'plants.deleted = 0');
-    qb.leftJoinAndSelect('assets.utilizerGrants', 'utilizerGrants', 'utilizerGrants.deleted = 0');
-    qb.leftJoinAndSelect('utilizerGrants.parties', 'grantParties', 'grantParties.deleted = 0');
-    qb.leftJoinAndSelect('Utility.budgetChapter', 'budgetChapter', 'budgetChapter.deleted = 0');
-    qb.leftJoinAndSelect('Utility.contratti', 'contratti', 'contratti.deleted = 0');
+    qb.leftJoinAndSelect('Utility.utilityType', 'utilityType', 'utilityType.deleted = false');
+    qb.leftJoinAndSelect('Utility.assets', 'assets', 'assets.deleted = false');
+    qb.leftJoinAndSelect('Utility.plants', 'plants', 'plants.deleted = false');
+    qb.leftJoinAndSelect(
+      'assets.utilizerGrants',
+      'utilizerGrants',
+      'utilizerGrants.deleted = false',
+    );
+    qb.leftJoinAndSelect('utilizerGrants.parties', 'grantParties', 'grantParties.deleted = false');
+    qb.leftJoinAndSelect('Utility.budgetChapter', 'budgetChapter', 'budgetChapter.deleted = false');
+    qb.leftJoinAndSelect('Utility.contratti', 'contratti', 'contratti.deleted = false');
     qb.leftJoinAndSelect(
       'contratti.supplier',
       'contrattiSupplier',
-      'contrattiSupplier.deleted = 0',
+      'contrattiSupplier.deleted = false',
     );
     qb.leftJoinAndSelect(
       'contratti.consipAgreement',
       'contrattiConsipAgreement',
-      'contrattiConsipAgreement.deleted = 0',
+      'contrattiConsipAgreement.deleted = false',
     );
 
     this.joinCurrentContract(qb);
@@ -326,7 +330,7 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
       qb.andWhere(
         `Utility.id IN (SELECT ua.utility_id FROM utility_assets ua
            JOIN utilizer_grant_assets uga ON uga.asset_id = ua.asset_id
-           JOIN utilizer_grant g ON g.id = uga.utilizer_grant_id AND g.deleted = 0
+           JOIN utilizer_grant g ON g.id = uga.utilizer_grant_id AND g.deleted = false
            JOIN utilizer_grant_parties gp ON gp.utilizer_grant_id = g.id
            WHERE gp.third_party_id = :party_id)`,
         { party_id: filters.party_id },
@@ -437,7 +441,7 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     if (filters?.asset_function_ids?.length) {
       qb.andWhere(
         `Utility.id IN (SELECT ua.utility_id FROM utility_assets ua
-           JOIN assets s ON s.id = ua.asset_id AND s.deleted = 0
+           JOIN assets s ON s.id = ua.asset_id AND s.deleted = false
            WHERE s.function_id IN (:...asset_function_ids))`,
         { asset_function_ids: filters.asset_function_ids },
       );
@@ -445,7 +449,7 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     if (filters?.plant_types?.length) {
       qb.andWhere(
         `Utility.id IN (SELECT up.utility_id FROM utility_plants up
-           JOIN plants p ON p.id = up.plant_id AND p.deleted = 0
+           JOIN plants p ON p.id = up.plant_id AND p.deleted = false
            WHERE p.type IN (:...plant_types))`,
         { plant_types: filters.plant_types },
       );
@@ -453,7 +457,7 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     if (filters?.grant_id) {
       qb.andWhere(
         `Utility.id IN (SELECT ua.utility_id FROM utility_assets ua
-           JOIN assets a ON a.id = ua.asset_id AND a.deleted = 0
+           JOIN assets a ON a.id = ua.asset_id AND a.deleted = false
            JOIN utilizer_grant_assets uga ON uga.asset_id = ua.asset_id
            WHERE uga.utilizer_grant_id = :grant_id)`,
         { grant_id: filters.grant_id },
@@ -468,7 +472,9 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     if (filters?.supply_active === true) {
       qb.andWhere(inChargeSql('Utility'));
     } else if (filters?.supply_active === false) {
-      qb.andWhere('(Utility.supply_active = 0 AND Utility.transferred_to_third_party_id IS NULL)');
+      qb.andWhere(
+        '(Utility.supply_active = false AND Utility.transferred_to_third_party_id IS NULL)',
+      );
     }
     if (filters?.maintenance_status) {
       qb.andWhere(maintenanceStatusSql(filters.maintenance_status));
@@ -594,22 +600,26 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     const qb = this.repo.createQueryBuilder('Utility');
     this.joinCurrentContract(qb, { inner: true });
     qb.leftJoinAndSelect('Utility.transferredTo', 'transferredTo');
-    qb.leftJoinAndSelect('Utility.utilityType', 'utilityType', 'utilityType.deleted = 0');
-    qb.leftJoinAndSelect('Utility.assets', 'assets', 'assets.deleted = 0');
-    qb.leftJoinAndSelect('Utility.plants', 'plants', 'plants.deleted = 0');
-    qb.leftJoinAndSelect('assets.utilizerGrants', 'utilizerGrants', 'utilizerGrants.deleted = 0');
-    qb.leftJoinAndSelect('utilizerGrants.parties', 'grantParties', 'grantParties.deleted = 0');
-    qb.leftJoinAndSelect('Utility.budgetChapter', 'budgetChapter', 'budgetChapter.deleted = 0');
-    qb.leftJoinAndSelect('Utility.contratti', 'contratti', 'contratti.deleted = 0');
+    qb.leftJoinAndSelect('Utility.utilityType', 'utilityType', 'utilityType.deleted = false');
+    qb.leftJoinAndSelect('Utility.assets', 'assets', 'assets.deleted = false');
+    qb.leftJoinAndSelect('Utility.plants', 'plants', 'plants.deleted = false');
+    qb.leftJoinAndSelect(
+      'assets.utilizerGrants',
+      'utilizerGrants',
+      'utilizerGrants.deleted = false',
+    );
+    qb.leftJoinAndSelect('utilizerGrants.parties', 'grantParties', 'grantParties.deleted = false');
+    qb.leftJoinAndSelect('Utility.budgetChapter', 'budgetChapter', 'budgetChapter.deleted = false');
+    qb.leftJoinAndSelect('Utility.contratti', 'contratti', 'contratti.deleted = false');
     qb.leftJoinAndSelect(
       'contratti.supplier',
       'contrattiSupplier',
-      'contrattiSupplier.deleted = 0',
+      'contrattiSupplier.deleted = false',
     );
     qb.leftJoinAndSelect(
       'contratti.consipAgreement',
       'contrattiConsipAgreement',
-      'contrattiConsipAgreement.deleted = 0',
+      'contrattiConsipAgreement.deleted = false',
     );
     qb.where('Utility.deleted = :deleted', { deleted: false });
     qb.andWhere('currentConsipAgreement.safeguard = :safeguard', { safeguard: 1 });
@@ -632,25 +642,29 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     const qb = this.repo.createQueryBuilder('Utility');
     // Stessi join di findAll (immobili con concessioni): il dialog aperto da
     // un GET singolo deve mostrare le concessioni come quello aperto dalla riga.
-    qb.leftJoinAndSelect('Utility.assets', 'assets', 'assets.deleted = 0');
-    qb.leftJoinAndSelect('Utility.plants', 'plants', 'plants.deleted = 0');
-    qb.leftJoinAndSelect('assets.utilizerGrants', 'utilizerGrants', 'utilizerGrants.deleted = 0');
-    qb.leftJoinAndSelect('utilizerGrants.parties', 'grantParties', 'grantParties.deleted = 0');
-    qb.leftJoinAndSelect('Utility.utilityType', 'utilityType', 'utilityType.deleted = 0');
-    qb.leftJoinAndSelect('Utility.budgetChapter', 'budgetChapter', 'budgetChapter.deleted = 0');
+    qb.leftJoinAndSelect('Utility.assets', 'assets', 'assets.deleted = false');
+    qb.leftJoinAndSelect('Utility.plants', 'plants', 'plants.deleted = false');
+    qb.leftJoinAndSelect(
+      'assets.utilizerGrants',
+      'utilizerGrants',
+      'utilizerGrants.deleted = false',
+    );
+    qb.leftJoinAndSelect('utilizerGrants.parties', 'grantParties', 'grantParties.deleted = false');
+    qb.leftJoinAndSelect('Utility.utilityType', 'utilityType', 'utilityType.deleted = false');
+    qb.leftJoinAndSelect('Utility.budgetChapter', 'budgetChapter', 'budgetChapter.deleted = false');
     qb.leftJoinAndSelect('Utility.created_by', 'created_by');
     qb.leftJoinAndSelect('Utility.updated_by', 'updated_by');
     qb.leftJoinAndSelect('Utility.transferredTo', 'transferredTo');
-    qb.leftJoinAndSelect('Utility.contratti', 'contratti', 'contratti.deleted = 0');
+    qb.leftJoinAndSelect('Utility.contratti', 'contratti', 'contratti.deleted = false');
     qb.leftJoinAndSelect(
       'contratti.supplier',
       'contrattiSupplier',
-      'contrattiSupplier.deleted = 0',
+      'contrattiSupplier.deleted = false',
     );
     qb.leftJoinAndSelect(
       'contratti.consipAgreement',
       'contrattiConsipAgreement',
-      'contrattiConsipAgreement.deleted = 0',
+      'contrattiConsipAgreement.deleted = false',
     );
 
     this.joinCurrentContract(qb);
@@ -736,7 +750,7 @@ export class UtilitiesService extends BaseService<Utility, CreateUtilityDto, Upd
     if (!code) return;
     const qb = this.repo
       .createQueryBuilder('u')
-      .where('u.deleted = 0 AND UPPER(TRIM(u.utility_id)) = UPPER(:code)', { code });
+      .where('u.deleted = false AND UPPER(TRIM(u.utility_id)) = UPPER(:code)', { code });
     if (utilityId !== null) qb.andWhere('u.id <> :utilityId', { utilityId });
     const conflict = await qb.getOne();
     if (conflict) {

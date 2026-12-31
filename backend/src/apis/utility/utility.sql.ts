@@ -7,10 +7,10 @@ import { NOT_DRAFT_SQL } from '@apis/contracts/contract-draft';
 // Contratto corrente: prima quelli già partiti (o senza data d'inizio), il più recente;
 // uno che parte in futuro solo se non ce n'è un altro (ordine nuovo firmato in anticipo).
 export const CURRENT_CONTRACT_ORDER =
-  'ORDER BY (c.supply_start_date IS NOT NULL AND c.supply_start_date > CURDATE()), c.supply_start_date DESC, c.id DESC';
+  'ORDER BY (c.supply_start_date IS NOT NULL AND c.supply_start_date > CURRENT_DATE), c.supply_start_date DESC, c.id DESC';
 
 // Contratti candidati (alias `c`): non chiusi, non bozze, non scaduti.
-export const CURRENT_CONTRACT_FILTER = `c.closed = 0 AND ${NOT_DRAFT_SQL('c')} AND (c.supply_expiry_date IS NULL OR c.supply_expiry_date >= CURDATE())`;
+export const CURRENT_CONTRACT_FILTER = `c.closed = false AND ${NOT_DRAFT_SQL('c')} AND (c.supply_expiry_date IS NULL OR c.supply_expiry_date >= CURRENT_DATE)`;
 
 // Coppie utenza → contratto corrente, per le utenze date (non vuote).
 export function currentContractPairs(
@@ -22,7 +22,7 @@ export function currentContractPairs(
        SELECT cu.utility_id, c.id AS contract_id,
               ROW_NUMBER() OVER (PARTITION BY cu.utility_id ${CURRENT_CONTRACT_ORDER}) AS rn
        FROM contract_utilities cu
-       INNER JOIN contracts c ON c.id = cu.contract_id AND c.deleted = 0
+       INNER JOIN contracts c ON c.id = cu.contract_id AND c.deleted = false
        WHERE cu.utility_id IN (?) AND ${CURRENT_CONTRACT_FILTER}
      ) ranked WHERE ranked.rn = 1`,
     [utilityIds],

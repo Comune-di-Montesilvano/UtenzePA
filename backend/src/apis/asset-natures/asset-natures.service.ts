@@ -31,7 +31,7 @@ export class AssetNaturesService extends BaseService<
   async findAll(filters?: SearchAssetNatureDto): Promise<AssetNature[]> {
     const alias = this.entityName;
     const qb = this.repo.createQueryBuilder(alias);
-    qb.leftJoinAndSelect(`${alias}.functions`, 'functions', 'functions.deleted = 0');
+    qb.leftJoinAndSelect(`${alias}.functions`, 'functions', 'functions.deleted = false');
     if (filters?.deleted !== undefined && filters.deleted !== null) {
       qb.where(`${alias}.deleted = :deleted_filter`, { deleted_filter: filters.deleted ? 1 : 0 });
     } else {

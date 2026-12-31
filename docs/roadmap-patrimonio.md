@@ -1,6 +1,6 @@
 # Roadmap: estensione del perimetro di UtenzePA al patrimonio
 
-Aggiornata: 2026-12-01
+Aggiornata: 2026-12-17
 
 Obiettivo: portare UtenzePA da gestionale delle utenze a gestionale del **patrimonio** comunale (immobili, contratti, impianti, inventario), sfruttando i dati già presenti in `W:\PATRIMONIO`.
 
@@ -555,7 +555,8 @@ Decisione dell'utente (2026-12-17, issue #583 chiusa): niente MySQL 9 (migrazion
 
 - Perché PostgreSQL: DDL transazionale (oggi una migration interrotta lascia lo schema a metà: regole dello scratch path e del watcher), indici parziali per l'unicità tra i non cancellati (oggi indici funzionali con `synchronize: false`: `UQ_utilities_code`, `UQ_budget_chapters_destination`), tipi range ed exclusion constraint per i periodi (righe di fattura, periodi a carico, attivazioni), `generate_series` per le serie mensili, tipi rigorosi (niente troncamenti silenziosi), PostGIS se servirà alla mappa.
 - Costi: confronti case-insensitive oggi impliciti nella collation MySQL (ricerche `LIKE`, unicità di P.IVA, CF e matricola: `citext` o indici su `lower()`), SQL a mano MySQL nei `*.sql.ts` e nei `*.queries.ts` (`GROUP_CONCAT`, `DATE_FORMAT`, `IFNULL`, `DATEDIFF`, `CURDATE`, backtick), 93 migration da sostituire con una baseline PostgreSQL, modulo backup/restore (dump MySQL), trasferimento una tantum dei dati di produzione (pgloader o export/import, conteggi a confronto), job CI `migrations`, `integration` e `mysql-image`, `docker-compose.yml` e note di rilascio.
-- Primo passo: spike su un branch (baseline PostgreSQL + CI) per misurare quanto si rompe; stima 1–2 settimane.
+- Spike fatto (2026-12-17, branch locale `spike/postgresql`): entity con 15 cambi di tipo (`datetime`, `tinyint`, `longtext`), baseline di 64 tabelle e 37 enum, dati locali copiati senza perdite (script `.cache/copy-mysql-to-pg.ts`), API avviata su PG: 43 GET su 70 già giusti, i 500 tutti da funzioni MySQL; 168 test d'integrazione su 169 fermi sulle fixture in SQL MySQL (`?`, backtick). Stima confermata: 1–2 settimane.
+- Fatto su MySQL senza cambiare comportamento (2026-12-17, provato con `scripts/api-snapshot.mjs`: 180 GET identici): boolean con `true`/`false`, `COALESCE`, `CURRENT_DATE`, `EXTRACT`, `CASE`. Restano: `DATE_FORMAT`, `GROUP_CONCAT`, JSON (`JSON_OBJECT`, `JSON_ARRAYAGG`, `JSON_LENGTH`), `DATE_ADD`/`INTERVAL`, `LAST_DAY`, `line-year.ts`, backtick, fixture dei test, seed delle 19 migration con dati, `ON UPDATE CURRENT_TIMESTAMP`, backup/restore.
 - Fase 2, Drizzle (o Kysely): SQL tipizzato e migration generate leggibili al posto di TypeORM (drift, `invalidWhereValuesBehavior`, entity fuori dal DataSource senza `forFeature`); un modulo alla volta, solo a PostgreSQL stabile.
 
 ## Riunione di presentazione all'ufficio (2026-10-21)

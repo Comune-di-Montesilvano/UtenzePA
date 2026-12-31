@@ -28,7 +28,7 @@ export function owned(m: EntityManager, ids: number[]): Promise<OwnedRow[]> {
     .select(['c.id AS id', 'c.utility_id_fk AS utility_id_fk'])
     .addSelect(['c.period_start AS period_start', 'c.period_end AS period_end'])
     .addSelect(['c.source AS source', 'c.consumption AS consumption'])
-    .where('c.id IN (:...ids) AND c.deleted = 0', { ids })
+    .where('c.id IN (:...ids) AND c.deleted = false', { ids })
     .getRawMany();
 }
 
@@ -46,7 +46,10 @@ export async function adoptable(
       period: ConsumptionKind.PERIOD,
       invoice: ConsumptionSource.INVOICE,
     })
-    .andWhere('c.deleted = 0 AND c.period_start = :start AND c.period_end = :end', { start, end })
+    .andWhere('c.deleted = false AND c.period_start = :start AND c.period_end = :end', {
+      start,
+      end,
+    })
     .andWhere('NOT EXISTS (SELECT 1 FROM invoice_lines l WHERE l.consumption_id_fk = c.id)')
     .orderBy('c.id')
     .limit(1)
@@ -71,7 +74,7 @@ export async function sharable(
       period: ConsumptionKind.PERIOD,
       invoice: ConsumptionSource.INVOICE,
     })
-    .andWhere('c.deleted = 0 AND c.is_estimated = 0')
+    .andWhere('c.deleted = false AND c.is_estimated = false')
     .andWhere('c.period_start = :start AND c.period_end = :end', { start, end })
     .andWhere(
       'NOT EXISTS (SELECT 1 FROM invoice_lines l WHERE l.consumption_id_fk = c.id AND l.invoice_id_fk <> :invoiceId)',
@@ -98,7 +101,7 @@ export async function covering(
       utilityId,
       period: ConsumptionKind.PERIOD,
     })
-    .andWhere('c.deleted = 0 AND c.is_estimated = 0')
+    .andWhere('c.deleted = false AND c.is_estimated = false')
     .andWhere('c.period_start <= :end AND c.period_end >= :start', { start, end })
     .andWhere('c.id NOT IN (:...exclude)', { exclude })
     .orderBy('c.id')
@@ -119,7 +122,7 @@ export function coveredIssues(
     .where('ii.type = :type AND ii.line_index IS NOT NULL', {
       type: ImportIssueType.PERIOD_COVERED,
     })
-    .andWhere('i.deleted = 0 AND i.import_locked = 0')
+    .andWhere('i.deleted = false AND i.import_locked = false')
     .orderBy('ii.invoice_id_fk')
     .addOrderBy('ii.id')
     .getRawMany();
@@ -147,7 +150,7 @@ export async function readingOn(
       utilityId,
       reading: ConsumptionKind.READING,
     })
-    .andWhere('c.deleted = 0 AND c.reading_date = :date', { date })
+    .andWhere('c.deleted = false AND c.reading_date = :date', { date })
     .orderBy('c.id')
     .limit(1)
     .getRawOne();
@@ -172,8 +175,10 @@ export async function previousReading(
       utilityId,
       reading: ConsumptionKind.READING,
     })
-    .andWhere('c.deleted = 0 AND c.reading_value IS NOT NULL AND c.reading_date < :date', { date })
-    .andWhere('c.is_estimated = 0')
+    .andWhere('c.deleted = false AND c.reading_value IS NOT NULL AND c.reading_date < :date', {
+      date,
+    })
+    .andWhere('c.is_estimated = false')
     .andWhere(
       "c.reading_date >= COALESCE((SELECT s.data_complete_from FROM app_settings s WHERE s.id = 1), '1000-01-01')",
     )
@@ -191,7 +196,7 @@ export function ownReadings(
 ): Promise<{ id: number; utility_id_fk: number }[]> {
   return consumptions(m)
     .select(['c.id AS id', 'c.utility_id_fk AS utility_id_fk'])
-    .where('c.invoice_id_fk = :invoiceId AND c.kind = :reading AND c.deleted = 0', {
+    .where('c.invoice_id_fk = :invoiceId AND c.kind = :reading AND c.deleted = false', {
       invoiceId,
       reading: ConsumptionKind.READING,
     })

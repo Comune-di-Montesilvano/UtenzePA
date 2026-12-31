@@ -74,7 +74,7 @@ const PARTY_FIELDS = ['id', 'type', 'company_name', 'last_name', 'first_name'] a
 // Aggregati delle righe e capitoli dalle quote, per fattura (elenco leggero).
 const LINES_AGG_SQL =
   'SELECT invoice_id_fk AS id, COUNT(DISTINCT utility_id_fk) AS utilities, SUM(amount) AS total, ' +
-  'SUM(utility_id_fk IS NULL) AS contract_lines, MIN(period_start) AS period_start, MAX(period_end) AS period_end, ' +
+  'SUM(CASE WHEN utility_id_fk IS NULL THEN 1 ELSE 0 END) AS contract_lines, MIN(period_start) AS period_start, MAX(period_end) AS period_end, ' +
   "GROUP_CONCAT(DISTINCT supply_code SEPARATOR ' ') AS supply_codes FROM invoice_lines GROUP BY invoice_id_fk";
 const CHAPTERS_AGG_SQL =
   "SELECT s.invoice_id_fk AS id, GROUP_CONCAT(DISTINCT CONCAT(c.chapter_code, '/', COALESCE(c.article, 0)) " +
@@ -190,8 +190,8 @@ export class InvoicesService extends BaseService<Invoice, CreateInvoiceDto, Upda
 
   async findAll(filters?: Partial<SearchInvoiceDto>): Promise<Invoice[]> {
     const qb = this.repo.createQueryBuilder('Invoice');
-    qb.leftJoinAndSelect('Invoice.contratto', 'contratto', 'contratto.deleted = 0');
-    qb.leftJoinAndSelect('contratto.supplier', 'supplier', 'supplier.deleted = 0');
+    qb.leftJoinAndSelect('Invoice.contratto', 'contratto', 'contratto.deleted = false');
+    qb.leftJoinAndSelect('contratto.supplier', 'supplier', 'supplier.deleted = false');
     qb.leftJoinAndSelect('Invoice.supplier', 'invoiceSupplier');
     qb.leftJoinAndSelect('Invoice.lines', 'lines');
     qb.leftJoinAndSelect('Invoice.commitmentShares', 'commitmentShares');
@@ -227,8 +227,8 @@ export class InvoicesService extends BaseService<Invoice, CreateInvoiceDto, Upda
     // Una sola query con righe grezze: le entità TypeORM di migliaia di fatture
     // costavano più della query stessa.
     const qb = this.repo.createQueryBuilder('Invoice');
-    qb.leftJoin('Invoice.contratto', 'contratto', 'contratto.deleted = 0');
-    qb.leftJoin('contratto.supplier', 'supplier', 'supplier.deleted = 0');
+    qb.leftJoin('Invoice.contratto', 'contratto', 'contratto.deleted = false');
+    qb.leftJoin('contratto.supplier', 'supplier', 'supplier.deleted = false');
     qb.leftJoin('Invoice.supplier', 'invoiceSupplier');
     qb.leftJoin(`(${LINES_AGG_SQL})`, 'agg', 'agg.id = Invoice.id');
     qb.leftJoin(`(${CHAPTERS_AGG_SQL})`, 'chap', 'chap.id = Invoice.id');
@@ -502,8 +502,8 @@ export class InvoicesService extends BaseService<Invoice, CreateInvoiceDto, Upda
       .createQueryBuilder('Invoice')
       .select('SUM(COALESCE(Invoice.total_amount, Invoice.net_amount_excl_vat))', 'total')
       .where('Invoice.deleted = :deleted', { deleted: false })
-      .andWhere('MONTH(Invoice.invoice_date) = :month', { month: now.getMonth() + 1 })
-      .andWhere('YEAR(Invoice.invoice_date) = :year', { year: now.getFullYear() })
+      .andWhere('EXTRACT(MONTH FROM Invoice.invoice_date) = :month', { month: now.getMonth() + 1 })
+      .andWhere('EXTRACT(YEAR FROM Invoice.invoice_date) = :year', { year: now.getFullYear() })
       .andWhere(NOT_REJECTED_SQL('Invoice'))
       .getRawOne<{ total: string }>();
     return Number(row?.total ?? 0);

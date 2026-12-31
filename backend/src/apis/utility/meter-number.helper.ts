@@ -20,7 +20,7 @@ export async function findMeterConflict(
   if (!normalized) return null;
   const qb = utilityRepo
     .createQueryBuilder('u')
-    .where('u.deleted = 0')
+    .where('u.deleted = false')
     .andWhere('LOWER(u.meter_number) LIKE :meter', { meter: `%${normalized}%` });
   if (excludeUtilityId !== null) {
     qb.andWhere('u.id <> :excludeId', { excludeId: excludeUtilityId });

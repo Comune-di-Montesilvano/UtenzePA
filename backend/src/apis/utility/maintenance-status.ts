@@ -78,19 +78,19 @@ export function maintenanceInfo(utility: MaintenanceInput): MaintenanceInfo {
 const supplierSql = (alias: string) =>
   `SELECT 1 FROM contract_utilities cu
      JOIN contracts c ON c.id = cu.contract_id
-       AND c.deleted = 0 AND c.closed = 0 AND ${NOT_DRAFT_SQL('c')} AND c.maintenance_included = 1
+       AND c.deleted = false AND c.closed = false AND ${NOT_DRAFT_SQL('c')} AND c.maintenance_included = true
    WHERE cu.utility_id = ${alias}.id`;
 
 // Contratti immobiliari attivi, in entrambe le direzioni, su immobili non
 // cancellati dell'utenza, con parti non cancellate.
 const counterpartySql = (alias: string) =>
   `SELECT 1 FROM utility_assets ua
-     JOIN assets sa ON sa.id = ua.asset_id AND sa.deleted = 0
+     JOIN assets sa ON sa.id = ua.asset_id AND sa.deleted = false
      JOIN utilizer_grant_assets uga ON uga.asset_id = ua.asset_id
      JOIN utilizer_grant g ON g.id = uga.utilizer_grant_id
-       AND g.deleted = 0 AND g.status = 'ACTIVE' AND g.maintenance_by_counterparty = 1
+       AND g.deleted = false AND g.status = 'ACTIVE' AND g.maintenance_by_counterparty = true
      JOIN utilizer_grant_parties gp ON gp.utilizer_grant_id = g.id
-     JOIN third_parties tp ON tp.id = gp.third_party_id AND tp.deleted = 0
+     JOIN third_parties tp ON tp.id = gp.third_party_id AND tp.deleted = false
    WHERE ua.utility_id = ${alias}.id`;
 
 export function maintenanceStatusSql(status: MaintenanceStatus, alias = 'Utility'): string {

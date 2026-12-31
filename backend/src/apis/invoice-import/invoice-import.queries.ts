@@ -12,7 +12,7 @@ const SUPPLIER_NAME = "COALESCE(tp.company_name, CONCAT_WS(' ', tp.last_name, tp
 const INVOICE: SdiMessageKind = 'INVOICE';
 const OPEN = [SdiMessageStatus.PENDING, SdiMessageStatus.LINKED];
 // Fornitore (alias tp) con almeno un contratto di fornitura non cancellato e non in bozza.
-const HAS_CONTRACT = `EXISTS (SELECT 1 FROM contracts c WHERE c.supplier_id_fk = tp.id AND c.deleted = 0 AND ${NOT_DRAFT_SQL('c')})`;
+const HAS_CONTRACT = `EXISTS (SELECT 1 FROM contracts c WHERE c.supplier_id_fk = tp.id AND c.deleted = false AND ${NOT_DRAFT_SQL('c')})`;
 
 const messages = (m: EntityManager) => m.getRepository(SdiMessage);
 const ids = (rows: { id: number }[]): number[] => rows.map((r) => Number(r.id));
@@ -80,7 +80,7 @@ export async function staleIssueIds(m: EntityManager): Promise<number[]> {
     .where("m.kind = :kind AND m.status <> 'IGNORED'", { kind: INVOICE })
     .andWhere('m.pattern_id_fk IS NOT NULL')
     .andWhere(
-      "EXISTS (SELECT 1 FROM invoice_import_issues ii WHERE ii.sdi_message_id_fk = m.id AND ii.muted = 0 AND ii.type IN ('READING_DECREASING', 'CIG_MISMATCH'))",
+      "EXISTS (SELECT 1 FROM invoice_import_issues ii WHERE ii.sdi_message_id_fk = m.id AND ii.muted = false AND ii.type IN ('READING_DECREASING', 'CIG_MISMATCH'))",
     )
     .orderBy('m.id')
     .limit(500)
@@ -96,7 +96,7 @@ export async function rescopable(m: EntityManager): Promise<{ id: number; suppli
     .createQueryBuilder('m')
     .select('m.id', 'id')
     .addSelect('tp.id', 'supplier_id')
-    .innerJoin('third_parties', 'tp', 'tp.vat_number = m.supplier_vat AND tp.deleted = 0')
+    .innerJoin('third_parties', 'tp', 'tp.vat_number = m.supplier_vat AND tp.deleted = false')
     .where('m.kind = :kind AND m.status = :status', {
       kind: INVOICE,
       status: SdiMessageStatus.OUT_OF_SCOPE,
@@ -115,7 +115,7 @@ export async function supplierInScope(m: EntityManager, vat: string): Promise<nu
     .createQueryBuilder()
     .select('tp.id', 'id')
     .from('third_parties', 'tp')
-    .where('tp.deleted = 0 AND tp.vat_number = :vat', { vat })
+    .where('tp.deleted = false AND tp.vat_number = :vat', { vat })
     .andWhere(HAS_CONTRACT)
     .limit(1)
     .getRawOne();
@@ -135,7 +135,7 @@ export async function pendingRelinks(
       'invoices',
       'i',
       'i.supplier_id_fk = m.supplier_id_fk AND i.invoice_id = m.document_number ' +
-        'AND i.invoice_date = m.document_date AND i.deleted = 0',
+        'AND i.invoice_date = m.document_date AND i.deleted = false',
     )
     .where('m.status = :status', { status: SdiMessageStatus.PENDING })
     .andWhere('m.sdi_identifier IS NOT NULL')
@@ -182,7 +182,7 @@ export function patternList(m: EntityManager): Promise<Row[]> {
       'sample_message_id',
     )
     .innerJoin('third_parties', 'tp', 'tp.id = p.supplier_id_fk')
-    .where('p.deleted = 0')
+    .where('p.deleted = false')
     .orderBy('p.ignored')
     .addOrderBy('supplier')
     .addOrderBy('p.name')
@@ -215,7 +215,7 @@ export function similarMessages(
       kind: INVOICE,
       supplierId,
     })
-    .andWhere("IFNULL(m.document_type, '') = :documentType", { documentType })
+    .andWhere("COALESCE(m.document_type, '') = :documentType", { documentType })
     .andWhere('m.status IN (:...open) AND m.pattern_id_fk IS NULL', { open: OPEN })
     .orderBy('m.id', 'DESC')
     .limit(1000)

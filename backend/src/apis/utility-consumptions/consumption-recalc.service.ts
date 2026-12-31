@@ -64,7 +64,7 @@ export class ConsumptionRecalcService {
       .createQueryBuilder('u')
       .innerJoin('u.utilityType', 'ut')
       .select('u.id', 'id')
-      .where('u.deleted = 0')
+      .where('u.deleted = false')
       .andWhere('ut.hard_type <> :internet', { internet: HardTypeEnum.INTERNET })
       .getRawMany();
 

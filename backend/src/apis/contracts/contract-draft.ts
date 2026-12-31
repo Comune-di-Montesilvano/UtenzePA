@@ -2,7 +2,7 @@
 // facoltativo, date previste obbligatorie). Serve solo al calcolo del
 // fabbisogno della convenzione: non vale come contratto in nessun altro
 // controllo, quindi ogni query che cerca un contratto «valido» lo esclude.
-export const NOT_DRAFT_SQL = (alias: string): string => `${alias}.draft = 0`;
+export const NOT_DRAFT_SQL = (alias: string): string => `${alias}.draft = false`;
 
 export interface DraftState {
   draft?: boolean | null;

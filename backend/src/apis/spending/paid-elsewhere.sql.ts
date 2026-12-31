@@ -17,7 +17,7 @@ type Row = Record<string, unknown>;
 function elsewhereCte(invoiceFilter: string): string {
   return `WITH inv AS (
        SELECT i.id FROM invoices i
-        WHERE i.deleted = 0 AND ${NOT_REJECTED_SQL('i')} AND ${NOT_OFFSET_SQL('i')} AND ${invoiceFilter}),
+        WHERE i.deleted = false AND ${NOT_REJECTED_SQL('i')} AND ${NOT_OFFSET_SQL('i')} AND ${invoiceFilter}),
      sh AS (
        SELECT s.invoice_id_fk AS invoice_id, bc.budget_chapter_id_fk AS chapter_id, SUM(s.amount) AS amount
          FROM invoice_commitment_shares s
@@ -47,7 +47,7 @@ function elsewhereCte(invoiceFilter: string): string {
                     ELSE GREATEST(-bk.diff, 0) / bk.own_amount END) * cx.diff / ex.total AS share
          FROM invoice_lines l
          JOIN inv ON inv.id = l.invoice_id_fk
-         JOIN utilities u ON u.id = l.utility_id_fk AND u.deleted = 0
+         JOIN utilities u ON u.id = l.utility_id_fk AND u.deleted = false
          JOIN ex ON ex.invoice_id = l.invoice_id_fk
          JOIN bal cx ON cx.invoice_id = l.invoice_id_fk AND cx.diff > 0
          LEFT JOIN bal bk ON bk.invoice_id = l.invoice_id_fk AND bk.chapter_id = u.budget_chapter_code_fk

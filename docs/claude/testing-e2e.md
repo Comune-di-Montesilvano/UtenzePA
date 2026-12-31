@@ -33,6 +33,10 @@ Nessuna credenziale dev/seed documentata. Per un test one-off creare un utente v
 - Viewport di default troppo stretto: form compresso, input larghi 0 e `fill` che fallisce con «element is not visible». Prima di provare pagine larghe (editor pattern): `browser_resize` 1500×950.
 - `mat-select` in un `mat-form-field` outline: il click sul trigger viene intercettato dal `mat-label`. Cliccare `mat-label:text-is("<etichetta>")`, poi `role=option[name=/…/]`.
 
+## Confronto prima/dopo delle risposte API
+
+`scripts/api-snapshot.mjs`: fotografa ~180 GET (elenchi, schede di alcuni id presi dagli elenchi, anomalie, fabbisogno, spesa) in JSON normalizzato, un file per endpoint, e confronta due fotografie. Per un refactoring dell'SQL (o il cambio di database): utente temporaneo Admin, token in `API_TOKEN`, `node scripts/api-snapshot.mjs snap --out <scratchpad>/prima` sul codice di partenza (`git stash`, attendere il riavvio dell'API e i job di avvio), poi `snap --out <scratchpad>/dopo` col codice nuovo, `diff <prima> <dopo>` (exit 1 se diversi). Fotografie sempre fuori dal repo (dati reali). Due fotografie di seguito sullo stesso codice devono coincidere: un campo che cambia da solo va in `VOLATILE`. `API_URL` per un'altra istanza (es. lo stack su PostgreSQL).
+
 ## Prove reali senza UI
 
 - Script `.ts` in `backend/.cache/` (git-ignorata: può contenere POD e matricole): `docker exec utenzepa-api-1 sh -c 'cd /usr/src/app && pnpm exec ts-node -T -r tsconfig-paths/register .cache/<script>.ts'`.

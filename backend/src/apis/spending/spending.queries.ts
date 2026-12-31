@@ -35,7 +35,7 @@ export const commitmentYears = (m: EntityManager): SelectQueryBuilder<BudgetComm
 
 // Speso di un'annualità (bcm, bcy): quote di fatture valide con il suo esercizio.
 export const COMMITMENT_SPENT = `(SELECT COALESCE(SUM(ss.amount), 0) FROM invoice_commitment_shares ss
-  JOIN invoices si ON si.id = ss.invoice_id_fk AND si.deleted = 0 AND ${NOT_REJECTED_SQL('si')}
+  JOIN invoices si ON si.id = ss.invoice_id_fk AND si.deleted = false AND ${NOT_REJECTED_SQL('si')}
   WHERE ss.commitment_id_fk = bcm.id AND ss.fiscal_year = bcy.fiscal_year)`;
 // Rimanenza delle annualità con importo (null se nessuna ne ha).
 export const COMMITMENTS_REMAINING = `SUM(CASE WHEN bcy.amount IS NULL THEN NULL ELSE bcy.amount - ${COMMITMENT_SPENT} END)`;
@@ -48,7 +48,7 @@ const validLines = (m: EntityManager) =>
     .innerJoin(
       Invoice,
       'i',
-      `i.id = il.invoice_id_fk AND i.deleted = 0 AND ${NOT_REJECTED_SQL('i')}`,
+      `i.id = il.invoice_id_fk AND i.deleted = false AND ${NOT_REJECTED_SQL('i')}`,
     );
 
 // --- Esercizi del capitolo ---
@@ -66,7 +66,7 @@ export function chapterBudgets(m: EntityManager, chapterId: number): Promise<Row
   return m
     .createQueryBuilder(BudgetChapterSpending, 's')
     .select(['s.year AS year', ...BUDGET_COLUMNS])
-    .where('s.budget_chapter_id_fk = :chapterId AND s.deleted = 0', { chapterId })
+    .where('s.budget_chapter_id_fk = :chapterId AND s.deleted = false', { chapterId })
     .getRawMany();
 }
 
@@ -74,7 +74,7 @@ export function yearBudgets(m: EntityManager, year: number): Promise<Row[]> {
   return m
     .createQueryBuilder(BudgetChapterSpending, 's')
     .select(['s.budget_chapter_id_fk AS chapter_id', ...BUDGET_COLUMNS])
-    .where('s.year = :year AND s.deleted = 0', { year })
+    .where('s.year = :year AND s.deleted = false', { year })
     .getRawMany();
 }
 
@@ -82,13 +82,13 @@ const withCommitted = <T extends SelectQueryBuilder<BudgetCommitmentYear>>(qb: T
   qb
     .addSelect('COUNT(*)', 'commitments')
     .addSelect('SUM(bcy.amount)', 'total')
-    .addSelect('SUM(bcy.amount IS NULL)', 'without_amount')
+    .addSelect('SUM(CASE WHEN bcy.amount IS NULL THEN 1 ELSE 0 END)', 'without_amount')
     .addSelect(COMMITMENTS_REMAINING, 'remaining');
 
 // Impegnato del capitolo per esercizio.
 export function chapterCommitted(m: EntityManager, chapterId: number): Promise<Row[]> {
   return withCommitted(commitmentYears(m).select('bcy.fiscal_year', 'year'))
-    .where('bcm.budget_chapter_id_fk = :chapterId AND bcm.deleted = 0', { chapterId })
+    .where('bcm.budget_chapter_id_fk = :chapterId AND bcm.deleted = false', { chapterId })
     .groupBy('bcy.fiscal_year')
     .getRawMany();
 }
@@ -96,7 +96,7 @@ export function chapterCommitted(m: EntityManager, chapterId: number): Promise<R
 // Impegnato dell'esercizio per capitolo.
 export function yearCommitted(m: EntityManager, year: number): Promise<Row[]> {
   return withCommitted(commitmentYears(m).select('bcm.budget_chapter_id_fk', 'chapter_id'))
-    .where('bcy.fiscal_year = :year AND bcm.deleted = 0', { year })
+    .where('bcy.fiscal_year = :year AND bcm.deleted = false', { year })
     .groupBy('bcm.budget_chapter_id_fk')
     .getRawMany();
 }
@@ -113,7 +113,10 @@ export function chapterCommitments(m: EntityManager, chapterId: number): Promise
     ])
     .addSelect('MIN(bcy.fiscal_year)', 'fiscal_year')
     .addSelect('JSON_ARRAYAGG(bcy.fiscal_year)', 'fiscal_years')
-    .addSelect('IF(SUM(bcy.amount IS NULL) > 0, NULL, SUM(bcy.amount))', 'amount')
+    .addSelect(
+      'CASE WHEN SUM(CASE WHEN bcy.amount IS NULL THEN 1 ELSE 0 END) > 0 THEN NULL ELSE SUM(bcy.amount) END',
+      'amount',
+    )
     .addSelect(`SUM(${COMMITMENT_SPENT})`, 'spent')
     .addSelect(`MAX(${partyNameSql('tp')})`, 'supplier')
     .addSelect(
@@ -124,7 +127,7 @@ export function chapterCommitments(m: EntityManager, chapterId: number): Promise
           .where('x.commitment_id = bcm.id'),
       'contract_ids',
     )
-    .where('bcm.budget_chapter_id_fk = :chapterId AND bcm.deleted = 0', { chapterId })
+    .where('bcm.budget_chapter_id_fk = :chapterId AND bcm.deleted = false', { chapterId })
     .groupBy('bcm.id')
     .orderBy('fiscal_year', 'DESC')
     .addOrderBy('bcm.commitment_num IS NULL')
@@ -156,7 +159,7 @@ export function statsUtilities(
       'u.budget_chapter_code_fk AS chapter_id',
     ])
     .addSelect("CONCAT(b.chapter_code, '/', b.article)", 'chapter_label')
-    .where('u.budget_chapter_code_fk = :chapterId AND u.deleted = 0', { chapterId });
+    .where('u.budget_chapter_code_fk = :chapterId AND u.deleted = false', { chapterId });
   if (extraIds.length) qb.orWhere('u.id IN (:...extraIds)', { extraIds });
   return qb.getRawMany();
 }
@@ -166,7 +169,7 @@ export function statsUtilities(
 // il capitolo dell'utenza della riga (regola di CHAPTER_ITEMS); stornate e note
 // compensate non pesano su nessun capitolo.
 const HERE = `CASE WHEN NOT ${NOT_OFFSET_SQL('i')} THEN 0
-  WHEN sh.invoice_id IS NULL THEN IF(lu.budget_chapter_code_fk = :chapterId, 1, 0)
+  WHEN sh.invoice_id IS NULL THEN CASE WHEN lu.budget_chapter_code_fk = :chapterId THEN 1 ELSE 0 END
   WHEN sh.total <> 0 THEN sh.here / sh.total
   ELSE sh.n_here / sh.n END`;
 
@@ -245,7 +248,7 @@ export function utilityConsumptions(m: EntityManager, utilityIds: number[]): Pro
     .addSelect(ymd('c.reading_date'), 'reading_date')
     .addSelect(ymd('c.period_start'), 'period_start')
     .addSelect(ymd('c.period_end'), 'period_end')
-    .where('c.utility_id_fk IN (:...utilityIds) AND c.deleted = 0', { utilityIds })
+    .where('c.utility_id_fk IN (:...utilityIds) AND c.deleted = false', { utilityIds })
     .getRawMany();
 }
 
@@ -266,7 +269,7 @@ export function commitmentChapters(m: EntityManager, commitmentIds: number[]): P
     .select('bcm.id', 'id')
     .addSelect('bcm.budget_chapter_id_fk', 'chapter_id')
     .addSelect('JSON_ARRAYAGG(bcy.fiscal_year)', 'years')
-    .where('bcm.id IN (:...commitmentIds) AND bcm.deleted = 0', { commitmentIds })
+    .where('bcm.id IN (:...commitmentIds) AND bcm.deleted = false', { commitmentIds })
     .groupBy('bcm.id')
     .getRawMany();
 }
@@ -290,12 +293,12 @@ export function chapterBudget(
     .leftJoin(
       BudgetChapterSpending,
       's',
-      's.budget_chapter_id_fk = b.id AND s.year = :year AND s.deleted = 0',
+      's.budget_chapter_id_fk = b.id AND s.year = :year AND s.deleted = false',
       { year },
     )
     .select(['b.chapter_code AS chapter_code', 'b.article AS article'])
     .addSelect('s.adjusted_budget', 'adjusted_budget')
-    .where('b.id = :chapterId AND b.deleted = 0', { chapterId })
+    .where('b.id = :chapterId AND b.deleted = false', { chapterId })
     .getRawOne();
 }
 
@@ -322,7 +325,7 @@ export function contractUtilityChapters(m: EntityManager, contractId: number): P
   return m
     .createQueryBuilder()
     .from('contract_utilities', 'cu')
-    .innerJoin(Utility, 'u', `u.id = cu.utility_id AND u.deleted = 0 AND ${inChargeSql('u')}`)
+    .innerJoin(Utility, 'u', `u.id = cu.utility_id AND u.deleted = false AND ${inChargeSql('u')}`)
     .leftJoin(BudgetChapter, 'b', 'b.id = u.budget_chapter_code_fk')
     .select([
       'b.id AS budget_chapter_id',
@@ -360,7 +363,7 @@ export function contractCommitments(m: EntityManager, contractId: number): Promi
       'b.article AS article',
       'b.description AS description',
     ])
-    .where('bcm.deleted = 0')
+    .where('bcm.deleted = false')
     .orderBy('bcy.fiscal_year', 'DESC')
     .getRawMany();
 }
@@ -381,7 +384,7 @@ const perimeterUtilities = (m: EntityManager) =>
     .leftJoin(UtilityType, 't', 't.id = u.utility_type_id_fk')
     .select(PERIMETER_COLUMNS)
     .addSelect(ymd('u.activated_on'), 'activated_on')
-    .where('u.deleted = 0');
+    .where('u.deleted = false');
 
 // Immobile o impianto non cancellato.
 export async function perimeterExists(
@@ -393,7 +396,7 @@ export async function perimeterExists(
     .createQueryBuilder()
     .select('COUNT(*)', 'n')
     .from(kind === 'asset' ? Asset : Plant, 'e')
-    .where('e.id = :id AND e.deleted = 0', { id })
+    .where('e.id = :id AND e.deleted = false', { id })
     .getRawOne();
   return Number(row?.n ?? 0) > 0;
 }
@@ -411,7 +414,7 @@ export function assetDirectUtilities(m: EntityManager, assetId: number): Promise
 export function assetPlantUtilities(m: EntityManager, assetId: number): Promise<Row[]> {
   return perimeterUtilities(m)
     .innerJoin('utility_plants', 'up', 'up.utility_id = u.id')
-    .innerJoin(Plant, 'p', 'p.id = up.plant_id AND p.deleted = 0')
+    .innerJoin(Plant, 'p', 'p.id = up.plant_id AND p.deleted = false')
     .innerJoin('plant_assets', 'pa', 'pa.plant_id = p.id AND pa.asset_id = :assetId', { assetId })
     .addSelect('p.name', 'plant_name')
     .getRawMany();
@@ -437,16 +440,16 @@ export async function utilitiesOnOtherAssets(
     .createQueryBuilder()
     .select('DISTINCT ua.utility_id', 'id')
     .from('utility_assets', 'ua')
-    .innerJoin(Asset, 'a', 'a.id = ua.asset_id AND a.deleted = 0')
+    .innerJoin(Asset, 'a', 'a.id = ua.asset_id AND a.deleted = false')
     .where('ua.utility_id IN (:...ids) AND ua.asset_id <> :assetId', { ids, assetId })
     .getRawMany();
   const viaPlant = await m
     .createQueryBuilder()
     .select('DISTINCT up.utility_id', 'id')
     .from('utility_plants', 'up')
-    .innerJoin(Plant, 'p', 'p.id = up.plant_id AND p.deleted = 0')
+    .innerJoin(Plant, 'p', 'p.id = up.plant_id AND p.deleted = false')
     .innerJoin('plant_assets', 'pa', 'pa.plant_id = p.id AND pa.asset_id <> :assetId', { assetId })
-    .innerJoin(Asset, 'a', 'a.id = pa.asset_id AND a.deleted = 0')
+    .innerJoin(Asset, 'a', 'a.id = pa.asset_id AND a.deleted = false')
     .where('up.utility_id IN (:...ids)', { ids })
     .getRawMany();
   return new Set([...direct, ...viaPlant].map((r: Row) => Number(r.id)));
@@ -462,7 +465,7 @@ export async function utilitiesOnOtherPlants(
     .createQueryBuilder()
     .select('DISTINCT up.utility_id', 'id')
     .from('utility_plants', 'up')
-    .innerJoin(Plant, 'p', 'p.id = up.plant_id AND p.deleted = 0')
+    .innerJoin(Plant, 'p', 'p.id = up.plant_id AND p.deleted = false')
     .where('up.utility_id IN (:...ids) AND up.plant_id <> :plantId', { ids, plantId })
     .getRawMany();
   return new Set(rows.map((r: Row) => Number(r.id)));
@@ -502,7 +505,7 @@ export function perimeterConsumptions(m: EntityManager, ids: number[]): Promise<
     .addSelect(ymd('c.reading_date'), 'reading_date')
     .addSelect(ymd('c.period_start'), 'period_start')
     .addSelect(ymd('c.period_end'), 'period_end')
-    .where('c.utility_id_fk IN (:...ids) AND c.deleted = 0', { ids })
+    .where('c.utility_id_fk IN (:...ids) AND c.deleted = false', { ids })
     .getRawMany();
 }
 
@@ -510,7 +513,7 @@ export function perimeterConsumptions(m: EntityManager, ids: number[]): Promise<
 export function perimeterEvents(m: EntityManager, ids: number[]): Promise<UtilitySupplyEvent[]> {
   return m
     .createQueryBuilder(UtilitySupplyEvent, 'e')
-    .where('e.utility_id_fk IN (:...ids) AND e.deleted = 0', { ids })
+    .where('e.utility_id_fk IN (:...ids) AND e.deleted = false', { ids })
     .getMany();
 }
 
@@ -522,7 +525,7 @@ const singleUtilityContracts = (m: EntityManager) =>
     .select('cu.contract_id', 'contract_id')
     .addSelect('MIN(cu.utility_id)', 'utility_id')
     .from('contract_utilities', 'cu')
-    .innerJoin(Utility, 'cuu', 'cuu.id = cu.utility_id AND cuu.deleted = 0')
+    .innerJoin(Utility, 'cuu', 'cuu.id = cu.utility_id AND cuu.deleted = false')
     .groupBy('cu.contract_id')
     .having('COUNT(*) = 1');
 
@@ -565,7 +568,7 @@ export function contractOnlyInvoices(m: EntityManager, ids: number[]): Promise<R
     .addSelect('NULL', 'period_start')
     .addSelect('NULL', 'period_end')
     .addSelect(ymd('i.invoice_date'), 'invoice_date')
-    .where(`i.deleted = 0 AND ${NOT_REJECTED_SQL('i')}`)
+    .where(`i.deleted = false AND ${NOT_REJECTED_SQL('i')}`)
     .andWhere('i.total_amount IS NOT NULL')
     .andWhere(`NOT EXISTS ${noLines}`)
     .andWhere('sc.utility_id IN (:...ids)', { ids })

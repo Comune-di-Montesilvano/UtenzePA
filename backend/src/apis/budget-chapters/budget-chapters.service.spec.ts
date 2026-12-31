@@ -80,7 +80,7 @@ describe('BudgetChaptersService', () => {
       expect(qb.leftJoinAndSelect).toHaveBeenCalledWith(
         'budget_chapters.utilityTypes',
         'utilityTypes',
-        'utilityTypes.deleted = 0',
+        'utilityTypes.deleted = false',
       );
     });
 

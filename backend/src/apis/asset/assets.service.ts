@@ -119,19 +119,23 @@ export class AssetsService extends BaseService<Asset, CreateAssetDto, UpdateAsse
   async findAll(filters?: SearchAssetDto): Promise<AssetWithMef[]> {
     const qb = this.repo.createQueryBuilder('assets');
     qb.leftJoinAndSelect('assets.cadastralUnits', 'cadastralUnits');
-    qb.leftJoinAndSelect('assets.assetNature', 'assetNature', 'assetNature.deleted = 0');
-    qb.leftJoinAndSelect('assets.assetFunction', 'assetFunction', 'assetFunction.deleted = 0');
-    qb.leftJoinAndSelect('assets.complex', 'complex', 'complex.deleted = 0');
+    qb.leftJoinAndSelect('assets.assetNature', 'assetNature', 'assetNature.deleted = false');
+    qb.leftJoinAndSelect('assets.assetFunction', 'assetFunction', 'assetFunction.deleted = false');
+    qb.leftJoinAndSelect('assets.complex', 'complex', 'complex.deleted = false');
     // Servono per mostrare "ultima modifica" nell'header del dialog aperto
     // dalla riga di tabella (che usa findAll(), non findOne()) — mancavano
     // qui, presenti solo in findOne(), stesso identico bug già noto per
     // utilityType (vedi commento in findOne() più sotto).
     qb.leftJoinAndSelect('assets.created_by', 'created_by');
     qb.leftJoinAndSelect('assets.updated_by', 'updated_by');
-    qb.leftJoinAndSelect('assets.utilities', 'utilities', 'utilities.deleted = 0');
-    qb.leftJoinAndSelect('utilities.utilityType', 'utilityType', 'utilityType.deleted = 0');
-    qb.leftJoinAndSelect('assets.utilizerGrants', 'utilizerGrants', 'utilizerGrants.deleted = 0');
-    qb.leftJoinAndSelect('utilizerGrants.parties', 'grantParties', 'grantParties.deleted = 0');
+    qb.leftJoinAndSelect('assets.utilities', 'utilities', 'utilities.deleted = false');
+    qb.leftJoinAndSelect('utilities.utilityType', 'utilityType', 'utilityType.deleted = false');
+    qb.leftJoinAndSelect(
+      'assets.utilizerGrants',
+      'utilizerGrants',
+      'utilizerGrants.deleted = false',
+    );
+    qb.leftJoinAndSelect('utilizerGrants.parties', 'grantParties', 'grantParties.deleted = false');
 
     if (filters?.deleted !== undefined && filters.deleted !== null) {
       qb.where('assets.deleted = :deleted_filter', {
@@ -186,12 +190,12 @@ export class AssetsService extends BaseService<Asset, CreateAssetDto, UpdateAsse
     const asset = await this.repo
       .createQueryBuilder('assets')
       .leftJoinAndSelect('assets.cadastralUnits', 'cadastralUnits')
-      .leftJoinAndSelect('assets.assetNature', 'assetNature', 'assetNature.deleted = 0')
-      .leftJoinAndSelect('assets.assetFunction', 'assetFunction', 'assetFunction.deleted = 0')
-      .leftJoinAndSelect('assets.complex', 'complex', 'complex.deleted = 0')
+      .leftJoinAndSelect('assets.assetNature', 'assetNature', 'assetNature.deleted = false')
+      .leftJoinAndSelect('assets.assetFunction', 'assetFunction', 'assetFunction.deleted = false')
+      .leftJoinAndSelect('assets.complex', 'complex', 'complex.deleted = false')
       .leftJoinAndSelect('assets.created_by', 'created_by')
       .leftJoinAndSelect('assets.updated_by', 'updated_by')
-      .leftJoinAndSelect('assets.utilities', 'utilities', 'utilities.deleted = 0')
+      .leftJoinAndSelect('assets.utilities', 'utilities', 'utilities.deleted = false')
       // Mancava rispetto a findAll() sopra — mai emerso prima perche' finora
       // nessun punto della UI apriva il dialog immobile passando da un
       // singolo GET (sempre via la riga gia' caricata dalla tabella, che usa
@@ -201,9 +205,13 @@ export class AssetsService extends BaseService<Asset, CreateAssetDto, UpdateAsse
       // u.utilityType?.hard_type) mostra 0 utenze per ogni tipo anche
       // quando ce ne sono — scoperto aprendo il dialog immobile da dentro
       // il dialog contatore (nuovo flusso di navigazione impilata).
-      .leftJoinAndSelect('utilities.utilityType', 'utilityType', 'utilityType.deleted = 0')
-      .leftJoinAndSelect('assets.utilizerGrants', 'utilizerGrants', 'utilizerGrants.deleted = 0')
-      .leftJoinAndSelect('utilizerGrants.parties', 'grantParties', 'grantParties.deleted = 0')
+      .leftJoinAndSelect('utilities.utilityType', 'utilityType', 'utilityType.deleted = false')
+      .leftJoinAndSelect(
+        'assets.utilizerGrants',
+        'utilizerGrants',
+        'utilizerGrants.deleted = false',
+      )
+      .leftJoinAndSelect('utilizerGrants.parties', 'grantParties', 'grantParties.deleted = false')
       .where('assets.id = :id', { id })
       .orderBy('cadastralUnits.id', 'ASC')
       .getOne();
@@ -289,7 +297,7 @@ export class AssetsService extends BaseService<Asset, CreateAssetDto, UpdateAsse
   countLegacy(): Promise<number> {
     return this.repo
       .createQueryBuilder('assets')
-      .where('assets.deleted = 0')
+      .where('assets.deleted = false')
       .andWhere('(assets.nature_id IS NULL OR assets.function_id IS NULL)')
       .getCount();
   }
@@ -308,8 +316,8 @@ export class AssetsService extends BaseService<Asset, CreateAssetDto, UpdateAsse
     if (natureId == null || functionId == null) return;
     const allowed = await this.natureRepo
       .createQueryBuilder('n')
-      .innerJoin('n.functions', 'f', 'f.id = :functionId AND f.deleted = 0', { functionId })
-      .where('n.id = :natureId AND n.deleted = 0', { natureId })
+      .innerJoin('n.functions', 'f', 'f.id = :functionId AND f.deleted = false', { functionId })
+      .where('n.id = :natureId AND n.deleted = false', { natureId })
       .getCount();
     if (allowed === 0) {
       throw new BadRequestException('Combinazione tipologia/funzione non ammessa.');

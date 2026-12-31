@@ -13,7 +13,7 @@ const countOf =
     sub
       .select('COUNT(*)')
       .from(entity, 'x')
-      .where('x.spending_destination_id = d.id AND x.deleted = 0');
+      .where('x.spending_destination_id = d.id AND x.deleted = false');
 
 // Immobili non cancellati senza destinazione, una riga per utenza con un
 // capitolo che ha una destinazione (proposte per il primo popolamento).
@@ -21,13 +21,13 @@ export function suggestionRows(m: EntityManager): Promise<Row[]> {
   return m
     .createQueryBuilder(Asset, 'a')
     .innerJoin('utility_assets', 'ua', 'ua.asset_id = a.id')
-    .innerJoin(Utility, 'u', 'u.id = ua.utility_id AND u.deleted = 0')
-    .innerJoin(BudgetChapter, 'b', 'b.id = u.budget_chapter_code_fk AND b.deleted = 0')
-    .innerJoin(SpendingDestination, 'd', 'd.id = b.spending_destination_id AND d.deleted = 0')
+    .innerJoin(Utility, 'u', 'u.id = ua.utility_id AND u.deleted = false')
+    .innerJoin(BudgetChapter, 'b', 'b.id = u.budget_chapter_code_fk AND b.deleted = false')
+    .innerJoin(SpendingDestination, 'd', 'd.id = b.spending_destination_id AND d.deleted = false')
     .select('a.id', 'asset_id')
     .addSelect('a.asset_name', 'label')
     .addSelect('d.id', 'destination_id')
-    .where('a.deleted = 0 AND a.spending_destination_id IS NULL')
+    .where('a.deleted = false AND a.spending_destination_id IS NULL')
     .getRawMany();
 }
 
@@ -36,7 +36,7 @@ export function assetDestinationsOf(m: EntityManager, ids: number[]): Promise<Ro
     .createQueryBuilder(Asset, 'a')
     .select('a.id', 'id')
     .addSelect('a.spending_destination_id', 'spending_destination_id')
-    .where('a.id IN (:...ids) AND a.deleted = 0', { ids })
+    .where('a.id IN (:...ids) AND a.deleted = false', { ids })
     .getRawMany();
 }
 
@@ -68,10 +68,10 @@ export function destinationUsage(m: EntityManager, ids?: number[]): Promise<Row[
           .select('COUNT(*)')
           .from(Utility, 'u')
           .innerJoin(BudgetChapter, 'b', 'b.id = u.budget_chapter_code_fk')
-          .where('b.spending_destination_id = d.id AND u.deleted = 0'),
+          .where('b.spending_destination_id = d.id AND u.deleted = false'),
       'utilities',
     )
-    .where('d.deleted = 0');
+    .where('d.deleted = false');
   if (ids?.length) qb.andWhere('d.id IN (:...ids)', { ids });
   return qb.getRawMany();
 }

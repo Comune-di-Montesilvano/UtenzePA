@@ -43,7 +43,7 @@ describe('maintenanceInfo', () => {
   });
 
   it('SQL gemella: esclude le bozze', () => {
-    expect(maintenanceStatusSql(MaintenanceStatus.SUPPLIER, 'u')).toContain('c.draft = 0');
+    expect(maintenanceStatusSql(MaintenanceStatus.SUPPLIER, 'u')).toContain('c.draft = false');
   });
 
   it('nessun contratto con flag: Comune', () => {
@@ -131,15 +131,15 @@ describe('maintenanceInfo', () => {
 });
 
 describe('maintenanceStatusSql', () => {
-  const supplier = 'c.maintenance_included = 1';
-  const grantFlag = 'g.maintenance_by_counterparty = 1';
+  const supplier = 'c.maintenance_included = true';
+  const grantFlag = 'g.maintenance_by_counterparty = true';
 
   it('Fornitore: EXISTS sulle forniture aperte con flag', () => {
     const sql = maintenanceStatusSql(MaintenanceStatus.SUPPLIER);
     expect(sql).toContain('EXISTS (');
     expect(sql).not.toContain('NOT EXISTS');
     expect(sql).toContain(supplier);
-    expect(sql).toContain('c.closed = 0');
+    expect(sql).toContain('c.closed = false');
     expect(sql).toContain('cu.utility_id = Utility.id');
   });
 
@@ -149,8 +149,8 @@ describe('maintenanceStatusSql', () => {
     expect(sql).toContain(grantFlag);
     expect(sql).toContain("g.status = 'ACTIVE'");
     expect(sql).not.toContain('g.direction');
-    expect(sql).toContain('tp.deleted = 0');
-    expect(sql).toContain('sa.deleted = 0');
+    expect(sql).toContain('tp.deleted = false');
+    expect(sql).toContain('sa.deleted = false');
   });
 
   it('Comune: nessuna delle due', () => {

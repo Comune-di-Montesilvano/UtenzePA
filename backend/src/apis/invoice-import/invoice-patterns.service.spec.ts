@@ -155,7 +155,7 @@ describe('InvoicePatternsService', () => {
     ]);
     const sql = String(query.mock.calls[0][0]);
     // Tag facoltativi diversi non fanno righe separate: si raggruppa per fornitore e tipo.
-    expect(sql).toMatch(/PARTITION BY m\.supplier_id_fk, IFNULL\(m\.document_type/);
+    expect(sql).toMatch(/PARTITION BY m\.supplier_id_fk, COALESCE\(m\.document_type/);
     expect(sql).toContain('rn = 1');
   });
 
